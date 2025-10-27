@@ -1,93 +1,117 @@
-# bachelor-2
 
+# Gruppe 2: Labeling Unsicherheiten
 
+Die alte Readme ist jetzt in README_old.md zu finden.
 
-## Getting started
+## Informationen zur Installation bzw. zum Ausführen des Codes: 
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+1. Repository klonen: 
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+zum Klonen des Repositories einfach folgenden Befehl in der Kommandozeile ausführen: 
 
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
+```bash
+git clone https://zivgitlab.uni-muenster.de/ag-pria/projektseminare/ws-2025-2026-luna/bachelor-2.git
 ```
-cd existing_repo
-git remote add origin https://zivgitlab.uni-muenster.de/ag-pria/projektseminare/ws-2025-2026-luna/bachelor-2.git
-git branch -M main
-git push -uf origin main
+Falls ihr wie ich dann einen Fehler kommt logt euch statt mit Passwort mit einem Personal Access Token ein, welches ihr unter Profile Settings -> Access Tokens erstellen könnt.
+
+2. Abhängigkeiten installieren:
+Um die benötigten Pyhton Dependencies  zu installieren: 
+
+Um konflikte zu verhindern evtl. venv
+nutzen: 
+```bash
+python -m venv venv 
+```
+venv aktivieren: 
+
+Windows:    
+
+```bash 
+.\venv\Scripts\activate
 ```
 
-## Integrate with your tools
+Mac, Linux: 
 
-- [ ] [Set up project integrations](https://zivgitlab.uni-muenster.de/ag-pria/projektseminare/ws-2025-2026-luna/bachelor-2/-/settings/integrations)
+```bash
+source venv/bin/activate
+```
+Dann die requirements.txt installieren:
 
-## Collaborate with your team
+```bash
+pip install -r requirements.txt
+```
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+3. Konfigurationsdatei anpassen: 
 
-## Test and Deploy
+Damit nicht jeder ausversehen seine config pusht, würde ich für jedes neue feature einfach die `sample_config.yaml` eintragen. Diese kann man sich dann kopieren und in `config.yaml` umbenennen. Dort können wir dann eigene Parameter setzen, da diese in der `.gitignore` Datei eingetragen ist, wird die `config.yaml` nicht synchronisiert.
 
-Use the built-in continuous integration in GitLab.
+```bash
+ cp sample_config.yaml config.yaml
+```
+## Vorgehen Kollaboration
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+Um änderungen am Code zu machen, am besten eigenen branch erstellen und diese kennzeichnen
+(z.B. feature/sampling-strategy oder bugfix/model-train etc.) 
+dazu würde ich die folgenden Kategorien vorschlagen: 
+- feature/
+- docs/
+- bugfix/
+- .... 
 
-***
+Einen branch erstellen: 
+```bash
+git checkout -b feature/<Name>
+```
 
-# Editing this README
+- Stellen die man im Code für andere Makieren möchte oder an dennen man Anmerkungen hat gerne mit `# TODO: <Anmerkung>` kennzeichnen 
+- Für Anpassungen an den Docs oder Komentaren brauchen wir jetzt nicht unbeding Reviews würde ich sagen 
+- Find auch Generell Reviews bei kleineren Sachen nervig aber gerne eure Meinung dazu Sagen.
+- Für große Sachen einfach gucken, dass man nichts zerstört, wo sich wer anderes bei gedacht hat. 
+- !!!! Beim Mergen Gucken, was ihr überschreibt !!!
+- Einheitliche Schreibweise sprich snake_case für Variablen und Funktionen
+  
+## Umsetzungsschritte
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+Ich (Alex) hab jetzt einfach mal niedergeschrieben wie ich das Angehen würde, gerne Anmerkungen, Korrekturen, Ergänzungen oder Änderungen etc. hinzufügen, bzw. können Dienstag auch mal drüber sprechen, was ihr davon haltet. 
 
-## Suggestions for a good README
+1. Konfigurierbares Script, dass sich Argumente bei Start aus der Konfigurationsdatei holt (z.B. config.yaml o.ä.). (schon angefangen)
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+2. Daten aus verschiedenen Quellen vereinheitlichen und in eine gemeinsame Repräsentation bringen 
+3. Modular und auswählbare Samplingstrategien implementieren bzw. erstmal Konzepte für Modularen Aufbau sammeln ( schon angefangen)
+4. Einfaches Modell (Feed Forward Neural Network) auf FCGR trainieren
+5. Benchmarking schreiben und evtl. Speichern, damit man schöne Graphen machen kann, wie die Sampling Strattegien sich auf das Modell in einzelnen Epochen auswirken etc. 
 
-## Name
-Choose a self-explaining name for your project.
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+## Aufgaben: 
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+Aufgabenbereiche die in dem Vortreffen festgelegt wruden:
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+### 1. Generierung negativer Samples mit verschieden Samplingstrategien
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+Liste Potentieller Samplingstrategien (gerne erweitern:)) gerne auch mit links zu Papern o.ä.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+- Random Negative Sampling: Zufällige Auswahl von Sequenzen aus dem Genom, die nicht mit bekannten positiven Beispielen übereinstimmen.
+-
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+| Samplingstrategie | Beschreibung | Vorteile| Nachteile |
+|-|--|---|---|
+|-|--|---|---|
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+### 2. Start mit Training von FNN auf FCGR
+- FCGR repräsentation durch scripts/data_to_fcgr.R 
+### 3. Einfluss auf andere Encodings (z.B. One Hot Encoding) und Modelle (z.B. CNN oder auch Random Forests) testen
+### 4. ausführliche Evaluation und Vergleich der Samplingstrategien
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+## Wiki für weitere Informationen zu Features und Implementationen
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+### Configuration
+In der Konfigurationsdatei (z.B. config.yaml) können verschiedene Parameter für das Training und die Datenvorverarbeitung festgelegt werden.
+Dazu gehören z.B.:
+- Auswahl des Ursprungs Datensatzes ( Ich würde alle Datensätze erst einmal zu FCGR umwandeln, und dann nur die Bilddateien verwenden, die in dem jeweiligen Datensatz sind)
+- Auswahl des Attributs für das Labeling ( Antibiotisch, Antifungal, Antibiotisch + Antifungal)
+- Auswahl der negativen Samplestrategie
+- Verbosity Level
+- Trainieren vs. Trainiertes Modell weiter verwenden
+- .... (weitere Ideen gerne ergänzen)

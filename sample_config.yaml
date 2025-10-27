@@ -1,0 +1,20 @@
+# sample config.yaml
+paths:
+  data_dir: "./data"
+  output_dir: "./results"
+
+logging:
+  verbosity: "info"   
+  # Optionen: debug, info, warning, error 
+  # debug gibt alles aus 
+  # info nur infos warnungen und fehler 
+  # warning warnungen und Fehler 
+  # error nur Fehler
+
+training:
+  train: False # gibt an ob trainiert werden soll 
+  batch_size: 32
+  learning_rate: 0.001
+
+sampling:
+  method: "random"
