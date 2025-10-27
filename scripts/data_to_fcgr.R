@@ -4,7 +4,7 @@ suppressPackageStartupMessages({
   library(jsonlite)
   library(readr)
 })
-
+# TODO: Eindeutige Nomeklatur, der Datei, damit wir Dupplikate nicht mehrfach aufführen und somit mehr gewichten
 # -------- args --------
 args <- commandArgs(trailingOnly = TRUE)
 kv <- if (length(args)) strsplit(args, "=", fixed = TRUE) else list()
