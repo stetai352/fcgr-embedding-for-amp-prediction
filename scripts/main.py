@@ -23,7 +23,7 @@ def sample_data():
 # region Hilfsfunktionen
 
 # Methode, um Print Nachrichten je nach verbosity Level auszugeben
-def printv(message: str, level="debug"):
+def printv(message: str, level="debug", **kwargs):
     # Hierarchie: debug < info < warning < error
     levels = {"debug": 10, "info": 20, "warning": 30, "error": 40}
 
@@ -38,11 +38,11 @@ def printv(message: str, level="debug"):
     conf_level = conf_level.lower() if isinstance(conf_level, str) else ""
     # Kein Konfig-Wert gesetzt: alle Nachrichten ausgeben
     if conf_level == "" or conf_level is None:
-        print(message)
+        print(message, **kwargs)
         return
 
     conf_val = levels.get(conf_level)
-    if level is int:
+    if isinstance(level, int):
         msg_val = level
     else: 
         msg_val = levels.get(level.lower(), 10)  # Standard auf debug, falls Level unbekannt
@@ -50,8 +50,18 @@ def printv(message: str, level="debug"):
 
     # Nachricht nur ausgeben, wenn ihre Priorität >= konfigurierter Verbosity-Level ist
     if msg_val >= conf_val:
-        print(message)
+        print(message, **kwargs)
         
+# Hilfsfunktion für Fortschrittsanzeige
+def progress_bar(current, total, bar_length=20):
+    fraction = current / total
+
+    arrow = int(fraction * bar_length - 1) * '-' + '>'
+    padding = int(bar_length - len(arrow)) * ' '
+
+    ending = '\n' if current == total else '\r'
+
+    printv(f'Progress: [{arrow}{padding}] {int(fraction*100)}%', end=ending)
 
 # Adapter der Funktion aus data_to_fcgr.R ausruft und die Bilder mit dessen Hilfe generiert
 def convert_to_fcgr():
