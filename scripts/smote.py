@@ -4,9 +4,9 @@ import pyreadr
 from imblearn.over_sampling import SMOTE
 import os
 from collections import Counter
-import matplotlib.pyplot as plt # NEU: Für die Visualisierung
+import matplotlib.pyplot as plt
 
-# --- (A) Hilfsfunktion zum Laden der .rds-Dateien ---
+# --- Helpers for .rds ---
 def load_fcgr_from_rds(filepath):
     """
     Lädt eine einzelne .rds-Datei, die eine FCGR-Matrix enthält.
@@ -19,24 +19,22 @@ def load_fcgr_from_rds(filepath):
         print(f"Fehler beim Laden von {filepath}: {e}")
         return None
 
-# --- (B) Pfade definieren ---
+# --- define Paths ---
 csv_file_path = "outputs/pu/antibacterial/train_ids.csv"
 rds_folder_path = "outputs/fcgr/mat_res32_sfdefault/"
 
 
-# Pfade für den Output
 output_csv_path = "outputs/smote/resampled_train_data.csv"
 output_data_dir = "outputs/smote/resampled_npy_files/"
 
-#Ordner für die Visualisierungen
+#Visualisation Folder
 output_viz_dir = "outputs/smote/synthetic_viz/"
 
-# --- 1. Master-CSV-Datei laden ---
+# --- Load files ---
 print(f"Lade Master-CSV: {csv_file_path}")
 master_df = pd.read_csv(csv_file_path)
 print(f"Master-Datei geladen. {len(master_df)} Einträge gefunden.")
 
-# --- 2. Daten laden ---
 all_matrices = []
 all_labels = []
 all_original_ids = [] 
@@ -63,12 +61,12 @@ print(f"Verteilung (vor SMOTE): {pd.Series(y_train_data).value_counts()}")
 matrix_shape = (X_train_data.shape[1], X_train_data.shape[2])
 num_samples = X_train_data.shape[0]
 
-# --- 4. Daten flatten für SMOTE ---
+# --- Flat Data ---
 X_train_flat = X_train_data.reshape(num_samples, -1)
 print(f"\nDaten für SMOTE geflattet. Form: {X_train_flat.shape}")
 
 
-# --- 6. SMOTE ---
+# --- SMOTE ---
 class_counts = Counter(y_train_data)
 n_minority_samples = min(class_counts.values())
 print(f"\nMinderheitsklasse hat {n_minority_samples} Samples.")
@@ -102,11 +100,11 @@ else:
 print("SMOTE abgeschlossen.")
 print(f"Verteilung y_train (nach SMOTE): {pd.Series(y_train_resampled).value_counts()}")
 
-# --- 7. Daten zurückformen ---
+# --- Transform Data ---
 X_train_cnn = X_train_resampled.reshape(-1, matrix_shape[0], matrix_shape[1])
 print(f"\nDaten zurückgeformt für CNN. Finale Form: {X_train_cnn.shape}")
 
-# --- 8. Daten als .npy speichern ---
+# --- save as .npy ---
 print("\nStarte Speichervorgang für resampelte Daten als .npy und CSV...")
 os.makedirs(output_data_dir, exist_ok=True)
 new_csv_data = []
@@ -128,11 +126,11 @@ new_df.to_csv(output_csv_path, index=False)
 print(f"Neue Master-CSV gespeichert unter: {output_csv_path}")
 
 
-# --- 9. Synthetische Samples visualisieren ---
+# --- visualize samples ---
 print("\nStarte Visualisierung der synthetischen Samples...")
-os.makedirs(output_viz_dir, exist_ok=True) # Ordner für Bilder erstellen
+os.makedirs(output_viz_dir, exist_ok=True) 
 
-# Zähler für gespeicherte Bilder
+# Counter
 saved_viz_count = 0
 max_viz_samples = 5 
 
@@ -140,7 +138,7 @@ for i in range(len(y_train_resampled)):
     current_id = ids_resampled[i]
     current_label = y_train_resampled[i]
     
-    # Wir sind nur an den synthetischen Samples der Minderheitsklasse interessiert
+    
     # IDs der synthetischen Samples beginnen mit 'synthetic_rn_' und Label muss 0 sein
     if current_id.startswith("synthetic_rn_") and current_label == 0:
         if saved_viz_count >= max_viz_samples:
@@ -148,22 +146,16 @@ for i in range(len(y_train_resampled)):
             
         matrix = X_train_cnn[i]
         
-        fig, ax = plt.subplots(figsize=(4, 4)) # Erstelle ein Bild von 4x4 Zoll
+        fig, ax = plt.subplots(figsize=(4, 4))
         
-        # 'imshow' zeigt die Matrix als Bild an. 'cmap' ist die Farbpalette ('gray' oder 'viridis' sind gut)
-        # 'interpolation=nearest' sorgt für scharfe Pixel
         im = ax.imshow(matrix, cmap='gray', interpolation='nearest')
         
         ax.set_title(f"Synthetisch RN: {current_id}")
-        ax.axis('off') # Achsenbeschriftungen ausblenden
-        
-        # Farbbar hinzufügen (optional, aber hilfreich für Intensitätswerte)
-        # plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
-        
-        # Bild speichern
+        ax.axis('off')
+       
         viz_path = os.path.join(output_viz_dir, f"{current_id}.png")
-        plt.savefig(viz_path, bbox_inches='tight', dpi=150) # Speichern als PNG, hohe DPI
-        plt.close(fig) # Bild wieder schließen, um Speicher zu sparen
+        plt.savefig(viz_path, bbox_inches='tight', dpi=150)
+        plt.close(fig)
         
         saved_viz_count += 1
 

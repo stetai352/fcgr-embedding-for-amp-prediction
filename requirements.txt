@@ -3,4 +3,5 @@ numpy,
 imbalanced-learn,
 pandas,
 pyreadr,
-scikit-learn
+scikit-learn,
+mathplotlib
