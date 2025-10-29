@@ -1,2 +1,2 @@
 task,res,q_rn,rn_min,seed,json,manifest
-antibacterial,32,0.05,0,123,data/compass_data.json,outputs/fcgr/manifest_res32_sfdefault.csv
+antibacterial,32,0.1,0,123,data/compass_data.json,outputs/fcgr/manifest_res32_sfdefault.csv

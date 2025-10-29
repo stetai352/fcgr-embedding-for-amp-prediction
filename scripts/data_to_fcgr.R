@@ -4,7 +4,7 @@ suppressPackageStartupMessages({
   library(jsonlite)
   library(readr)
 })
-# TODO: Eindeutige Nomeklatur, der Datei, damit wir Dupplikate nicht mehrfach aufführen und somit mehr gewichten
+# TODO: Eindeutige Nomenklatur, der Datei, damit wir Duplikate nicht mehrfach aufführen und somit mehr gewichten
 # -------- args --------
 args <- commandArgs(trailingOnly = TRUE)
 kv <- if (length(args)) strsplit(args, "=", fixed = TRUE) else list()
@@ -14,7 +14,7 @@ datadir    <- arg("datadir", "data")          # folder with *.json
 res        <- as.integer(arg("res", "32"))    # 16/32/64...
 sf_raw     <- arg("sf",  "default")           # "default" or numeric like 0.5
 sf_val     <- if (sf_raw == "default") NA else as.numeric(sf_raw)
-max_n_raw  <- arg("max_n", "100")             # 0 = all
+max_n_raw  <- arg("max_n", "10000")             # 0 = all
 max_n      <- suppressWarnings(as.integer(max_n_raw)); if (is.na(max_n)) max_n <- 500
 
 # -------- I/O --------
