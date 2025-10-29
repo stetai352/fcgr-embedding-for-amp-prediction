@@ -1,1 +1,6 @@
-torch
+torch,
+numpy,
+imbalanced-learn,
+pandas,
+pyreadr,
+scikit-learn
