@@ -5,5 +5,7 @@ imbalanced-learn,
 pandas,
 pyreadr,
 scikit-learn,
-mathplotlib
+mathplotlib,
+seaborn,
+biopython
 >>>>>>> requirements.txt
