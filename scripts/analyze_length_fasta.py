@@ -1,16 +1,14 @@
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
-from Bio import SeqIO  # NEU: Die Bibliothek zum Parsen von FASTA-Dateien
-import re # NEU: Um nach ungültigen Zeichen zu suchen
+from Bio import SeqIO 
+import re 
 
 # --- 1. Konfiguration ---
-# BITTE ANPASSEN: Der Pfad zu deiner neuen FASTA-Datei
 fasta_file_path = "data/uniprotkb_cat_len.fasta"
 output_image_path = "outputs/analysis/length_unlabeled_uniprot_filterd.png"
-laengen_cutoff = 400  # Wir behalten den gleichen Cutoff bei
+laengen_cutoff = 400 
 
-# NEU: Regex, um ungültige Aminosäuren zu finden
 # Findet alles, was NICHT (^) eine der 20 Standard-AAs ist (A, C, D...)
 invalid_char_pattern = re.compile(r"[^ACDEFGHIKLMNPQRSTVWY]", re.IGNORECASE)
 

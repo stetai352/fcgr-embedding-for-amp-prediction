@@ -1,11 +1,9 @@
-<<<<<<< requirements.txt
-torch,
-numpy,
-imbalanced-learn,
-pandas,
-pyreadr,
-scikit-learn,
-mathplotlib,
-seaborn,
+torch
+numpy 
+imbalanced-learn
+pandas
+pyreadr
+scikit-learn
+matplotlib
+seaborn
 biopython
->>>>>>> requirements.txt
