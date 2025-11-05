@@ -6,7 +6,7 @@ import seaborn as sns
 # --- 1. Konfiguration ---
 json_file_path = "data/compass_data.json"
 output_image_path = "outputs/analysis/length_peptides_filterd.png"
-laengen_cutoff = 800  
+laengen_cutoff = 200  
 
 # --- 2. Daten laden und Längen extrahieren/filtern ---
 print(f"Lade JSON-Datei: {json_file_path}")
@@ -46,7 +46,7 @@ max_laenge = df['laenge'].max()
 if pd.isna(max_laenge) or max_laenge == 0:
     bins = 10
 else:
-    bins = min(int(max_laenge), 150) # Maximal 100 Balken
+    bins = min(int(max_laenge), 40) # Maximal 100 Balken
 
 hist_plot = sns.histplot(data=df, x='laenge', bins=bins, kde=True, color='blue')
 
