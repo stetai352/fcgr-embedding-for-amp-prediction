@@ -3,14 +3,21 @@
 
 paths:
   data_dir: "./data"
-  data_unlabled_raw: "./data/uniprotkb_cat_len.fasta"
-  data_unlabled_filtered: ""
-  data_positive_raw: "data/compass_data.fasta"
-  data_positive_filtered: ""
-  output_dir_viz: "./outputs/analysis/length_viz/"
+  data_raw: "./data/raw/"
+  data_filtered: ".data/filtered/"
 
-preprocessing:
-  keyword: "uniprot"
+filter:
+  output: "./data/filtered/"
+  key: "unlabled" #positive, unlabled, all
+  min: 5
+  max : 200
+
+viz:
+  output: "./outputs/analysis/length_viz/"
+  key: "unlabled_filtered" #positive_filtered, unlabled_filtered
+  min: 0
+  max: 200
+  bins: 40
 
 logging:
   verbosity: "info"   

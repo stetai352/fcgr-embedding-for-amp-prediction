@@ -2,7 +2,6 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 from Bio import SeqIO
-import re
 import os
 import sys
 from utils import load_config
@@ -10,8 +9,6 @@ from utils import load_config
 def load_and_filter_fasta(filepath, min_len, max_len, invalid_pattern):
     laengen = []
     total_sequenzen = 0
-    sequenzen_mit_invalid_chars = 0
-    sequenzen_ausserhalb_cutoff = 0
     
     if not os.path.exists(filepath):
         print(f"WARNUNG: Datei nicht gefunden: {filepath}")
@@ -19,45 +16,27 @@ def load_and_filter_fasta(filepath, min_len, max_len, invalid_pattern):
 
     for record in SeqIO.parse(filepath, "fasta"):
         total_sequenzen += 1
-        seq_laenge = len(record.seq)
-        
-        # 1. Auf ungültige Zeichen prüfen
-        if invalid_pattern.search(str(record.seq)):
-            sequenzen_mit_invalid_chars += 1
-            continue
-
-        # 2. Längenfilter anwenden
-        if not (min_len <= seq_laenge <= max_len):
-            sequenzen_ausserhalb_cutoff += 1
-            continue
-            
+        seq_laenge = len(record.seq)   
         laengen.append(seq_laenge)
     
     print(f"\nVerarbeitung für: {os.path.basename(filepath)}")
     print(f"  Insgesamt Sequenzen: {total_sequenzen}")
-    print(f"  Ignoriert (ungültige Zeichen): {sequenzen_mit_invalid_chars}")
-    print(f"  Ignoriert (außerhalb {min_len}-{max_len} AA): {sequenzen_ausserhalb_cutoff}")
     print(f"  Gültige Sequenzen behalten: {len(laengen)}")
     
     return laengen
 
-config = load_config("sample_config.yaml") # oder sample_config.yaml
+config = load_config("sample_config.yaml")
 if config is None:
     sys.exit(1)
 
 # Lade Pfade aus der Config
 pos_fasta_path = config['paths']['data_positive']
 unl_fasta_path = config['paths']['data_unlabled']
-output_dir = config['paths']['output_dir_viz']
+output_dir = config['viz']['output']
 
-# Lade Filter-Einstellungen
 MIN_LENGTH = 2
 MAX_LENGTH = 200
 output_filename = f"comparison_length-{MAX_LENGTH}AA.png"
-
-# Erstelle Regex für ungültige Zeichen
-invalid_char_pattern = re.compile(r"[^ACDEFGHIKLMNPQRSTVWY]", re.IGNORECASE)
-
 full_output_path = os.path.join(output_dir, output_filename)
 
 print("Starte Längenanalyse für beide Datensätze...")
@@ -76,13 +55,13 @@ df_combined = pd.concat([df_pos, df_unl])
 print(f"\nKombinierte Statistik (gefiltert, {MIN_LENGTH}-{MAX_LENGTH} AA):")
 print(df_combined.groupby('Datentyp')['laenge'].describe())
 
-# --- 4. Graphische Darstellung (Vergleichs-Histogramm) ---
+#Histogramm
 print(f"\nErstelle Vergleichs-Histogramm und speichere es als {full_output_path}...")
 
 sns.set_style("whitegrid")
 plt.figure(figsize=(12, 7))
 
-# Bestimme Bins
+# Amount of bins
 bins = min(int(MAX_LENGTH), 40)
 
 # Erstelle den Plot
@@ -104,7 +83,7 @@ sns.histplot(
 
 plt.title(f'Vergleich der Längenverteilung (Gefiltert {MIN_LENGTH}-{MAX_LENGTH} AA)', fontsize=16)
 plt.xlabel('Sequenzlänge (Anzahl Aminosäuren)', fontsize=12)
-plt.ylabel('Normalisierte Dichte (Density)', fontsize=12)
+plt.ylabel('Anzahl Peptide', fontsize=12)
 plt.xlim(MIN_LENGTH, MAX_LENGTH)
 
 plt.savefig(full_output_path, dpi=150)
