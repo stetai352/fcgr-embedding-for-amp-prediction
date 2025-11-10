@@ -6,7 +6,7 @@ import os
 import sys
 from utils import load_config
 
-def load_and_filter_fasta(filepath, min_len, max_len, invalid_pattern):
+def load_and_filter_fasta(filepath):
     laengen = []
     total_sequenzen = 0
     
@@ -30,18 +30,18 @@ if config is None:
     sys.exit(1)
 
 # Lade Pfade aus der Config
-pos_fasta_path = config['paths']['data_positive']
-unl_fasta_path = config['paths']['data_unlabled']
+pos_fasta_path = config['filter']['output'] + "positive_filtered.fasta"
+unl_fasta_path = config['filter']['output'] + "unlabled_filtered.fasta"
 output_dir = config['viz']['output']
 
-MIN_LENGTH = 2
-MAX_LENGTH = 200
+MIN_LENGTH = config['viz']['min']
+MAX_LENGTH = config['viz']['max']
 output_filename = f"comparison_length-{MAX_LENGTH}AA.png"
 full_output_path = os.path.join(output_dir, output_filename)
 
 print("Starte Längenanalyse für beide Datensätze...")
-pos_laengen = load_and_filter_fasta(pos_fasta_path, MIN_LENGTH, MAX_LENGTH, invalid_char_pattern)
-unl_laengen = load_and_filter_fasta(unl_fasta_path, MIN_LENGTH, MAX_LENGTH, invalid_char_pattern)
+pos_laengen = load_and_filter_fasta(pos_fasta_path)
+unl_laengen = load_and_filter_fasta(unl_fasta_path)
 
 if not pos_laengen or not unl_laengen:
     print("FEHLER: Einer der Datensätze ist leer. Plot kann nicht erstellt werden.")
