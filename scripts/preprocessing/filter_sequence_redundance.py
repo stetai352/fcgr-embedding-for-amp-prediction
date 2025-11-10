@@ -6,13 +6,13 @@ import sys
 # Passe diese Pfade an deine Dateien an
 
 # Die große, kombinierte FASTA-Datei (P + U-Set)
-input_fasta = "data/combined_all_seq.fasta" 
+input_fasta = "data/cleaned_data_length_filtered.fasta" 
 
 # Wo die saubere, nicht-redundante Datei gespeichert werden soll
-output_fasta = "data/cleaned_data_c90.fasta"
+output_fasta = "data/cleaned_data_c99.fasta"
 
 # Der Ähnlichkeits-Schwellenwert (Identity Threshold)
-c_threshold = 0.90
+c_threshold = 0.99
 
 # (NEU) Der Name deiner Conda-Umgebung, in der cd-hit installiert ist
 conda_env_name = "bio-tools"

@@ -1,7 +1,23 @@
 # sample config.yaml
+
+
 paths:
   data_dir: "./data"
-  output_dir: "./results"
+  data_raw: "./data/raw/"
+  data_filtered: ".data/filtered/"
+
+filter:
+  output: "./data/filtered/"
+  key: "unlabled" #positive, unlabled, all
+  min: 5
+  max : 200
+
+viz:
+  output: "./outputs/analysis/length_viz/"
+  key: "unlabled_filtered" #positive_filtered, unlabled_filtered
+  min: 0
+  max: 200
+  bins: 40
 
 logging:
   verbosity: "info"   
