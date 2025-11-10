@@ -1,21 +1,27 @@
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
+import yaml
 from Bio import SeqIO 
 import re 
+import os
+from utils import load_config
 
-# --- 1. Konfiguration ---
-fasta_file_path = "data/cleaned_data_c90.fasta"
-output_image_path = "outputs/analysis/length_unlabeled_uniprot_filterd.png"
+config_path = "sample_config.yaml"
 laengen_cutoff_max = 200 
 laengen_cutoff_min = 0
-keyword = "cleaned"
+ 
+config = load_config(config_path)
+fasta_file = config['paths']['data_raw']
+output_file_path = config['paths']['output_dir_viz']
+keyword = config['preprocessing']['keyword']
+output_file = os.path.join(output_file_path, keyword + ".png")
 
 # Findet alles, was NICHT (^) eine der 20 Standard-AAs ist (A, C, D...)
 invalid_char_pattern = re.compile(r"[^ACDEFGHIKLMNPQRSTVWY]", re.IGNORECASE)
 
 # --- 2. Daten laden und Längen extrahieren/filtern ---
-print(f"Lade FASTA-Datei: {fasta_file_path}")
+print(f"Lade FASTA-Datei: {fasta_file}")
 
 laengen = []
 total_sequenzen = 0
@@ -25,7 +31,7 @@ sequenzen_unter_cutoff = 0
 
 try:
     # SeqIO.parse öffnet die FASTA-Datei und liest sie Sequenz für Sequenz
-    for record in SeqIO.parse(fasta_file_path, "fasta"):
+    for record in SeqIO.parse(fasta_file, "fasta"):
         total_sequenzen += 1
         seq_laenge = len(record.seq)
         
@@ -67,7 +73,7 @@ print("\n--- Statistische Zusammenfassung der GEFILTERTEN Längen (Unlabeled-Set
 print(df['laenge'].describe())
 
 # --- 4. Graphische Darstellung (Histogramm) ---
-print(f"\nErstelle Histogramm und speichere es als {output_image_path}...")
+print(f"\nErstelle Histogramm und speichere es als {output_file}...")
 
 sns.set_style("whitegrid")
 plt.figure(figsize=(12, 7))
@@ -82,5 +88,5 @@ plt.xlabel('Sequenzlänge (Anzahl Aminosäuren)', fontsize=12)
 plt.ylabel('Anzahl (Frequenz)', fontsize=12)
 plt.xlim(laengen_cutoff_min, laengen_cutoff_max)
 
-plt.savefig(output_image_path, dpi=150)
+plt.savefig(output_file, dpi=150)
 print("Plot erfolgreich gespeichert.")

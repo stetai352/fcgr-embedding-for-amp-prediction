@@ -1,14 +1,11 @@
 from Bio import SeqIO
 import os
 
-# --- 1. Konfiguration ---
-# BITTE ANPASSEN:
-input_fasta = "data/combined_all_seq.fasta"  # Die Datei, die du filtern willst
-output_fasta = "data/cleaned_data_length_filtered.fasta" # Die neue, gefilterte Datei
+input_fasta = "data/combined_all_seq.fasta" 
+output_fasta = "data/cleaned_data_length_filtered.fasta" 
 
-# Setze hier deine gewünschten Längengrenzen
 MIN_LENGTH = 5
-MAX_LENGTH = 200  # z.B. der Cutoff, den wir aus dem Graphen abgeleitet haben
+MAX_LENGTH = 200 
 
 # --- 2. Filter-Prozess ---
 print(f"Starte Filterung der Datei: {input_fasta}")

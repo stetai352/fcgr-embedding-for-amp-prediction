@@ -1,7 +1,16 @@
 # sample config.yaml
+
+
 paths:
   data_dir: "./data"
-  output_dir: "./results"
+  data_unlabled_raw: "./data/uniprotkb_cat_len.fasta"
+  data_unlabled_filtered: ""
+  data_positive_raw: "data/compass_data.fasta"
+  data_positive_filtered: ""
+  output_dir_viz: "./outputs/analysis/length_viz/"
+
+preprocessing:
+  keyword: "uniprot"
 
 logging:
   verbosity: "info"   
