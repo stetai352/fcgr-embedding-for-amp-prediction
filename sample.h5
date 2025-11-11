@@ -1,0 +1,50 @@
+HDF5-Format für Antimicrobial Peptide (AMP) Datensätze
+===============================================
+amps_dataset.h5
+│
+├── sequences                  # Originalsequenzen & Metadaten
+│   ├── id                     # unique seq_id
+│   ├── seq                    # Aminosäure-String
+│   ├── length                 # Sequenzlänge
+│   └── source                 # optional, Quelle
+│
+├── features                   # Embeddings / numerische Repräsentation
+│   ├── fcgr_128x128
+│   ├── protbert
+│   └── other
+│
+├── clusters                   # Redundanz / Cluster
+│   ├── mmseqs2_cluster_id
+│   └── mmseqs2_cluster_size
+│
+├── categories                 # Jede Kategorie hat eigene Sampling-Gruppen
+│   ├── is_amp
+│   │   ├── sampling
+│   │   │   ├── PU SPY
+│   │   │   │   ├── positives  # seq_ids
+│   │   │   │   └── negatives
+│   │   │   ├── PU Random Negativs
+│   │   │   │   ├── positives
+│   │   │   │   └── negatives
+│   │   │   └── PU nnPU
+│   │   │       ├── positives
+│   │   │       └── negatives
+│   │   └── metadata           # z. B. Label-Mapping, Kategorie-Info
+│   │
+│   ├── is_antifungal
+│   │   ├── sampling
+│   │   │   ├── PU SPY
+│   │   │   │   ├── positives
+│   │   │   │   └── negatives
+│   │   │   └── ...
+│   │   └── metadata
+│   │
+│   └── is_antiviral
+│       └── sampling
+│           └── ...
+│
+└── metadata                   # globale Infos: FCGR-Params, Embedding-Modell, Erstellungsdatum
+    ├── fcgr_params
+    ├── embedding_model
+    ├── creation_date
+    └── notes
