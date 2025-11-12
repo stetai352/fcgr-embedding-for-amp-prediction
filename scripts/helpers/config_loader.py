@@ -28,7 +28,7 @@ class ConfigLoader:
         # Checken, ob die config Datei existiert
     
 
-    def get(self, key, default=None):
+    def get(self):
         if not self._loaded:
             raise RuntimeError("Config not loaded yet!")
-        return self.config.get(key, default)
+        return self.config

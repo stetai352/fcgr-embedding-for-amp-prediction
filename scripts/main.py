@@ -31,11 +31,11 @@ def convert_to_fcgr():
 
 @log_time("main") # Laufzeit der main funktion wird geloggt
 def main(): 
-    printv("Sampling test Script wurde gestartet")
     config = ConfigLoader()
-    config.load(config_file_path)   
-    training_config = config.get("training", {})
-    sample_data()
+    config.load(config_file_path)  
+    config = config.get() 
+    #training_config = config.get("training", {})
+    #sample_data()
     
     # Wenn der Trainingsmodus in der config aktiviert ist, wird das Training gestartet
     if(config["training"]["train"]== True):

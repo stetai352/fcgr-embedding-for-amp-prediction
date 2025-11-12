@@ -4,6 +4,14 @@ from functools import wraps
 from .config_loader import ConfigLoader
 
 logger = logging.getLogger(__name__) # Genutzt um automatisch Logs zu erzeugen 
+logging.basicConfig(
+    level=logging.INFO,  # zeigt alle Info-Logs und darüber an
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=[
+        logging.FileHandler("app.log"),  # schreibt in Datei
+        logging.StreamHandler()          # zusätzlich auf die Konsole
+    ]
+)
 
 # Um diesen Logger zu nutzen einfach for eine Methode oder Funktion den Dekorator @log_time("Name der im Log stehen soll") verwenden
 def log_time(stage_name: str): # Dekorator um die Laufzeit einer Funktion zu messen und zu loggen
@@ -23,37 +31,23 @@ def log_time(stage_name: str): # Dekorator um die Laufzeit einer Funktion zu mes
 
 
 
-
-# Methode, um Print Nachrichten je nach verbosity Level auszugeben
 def printv(message: str, level="debug", **kwargs):
-    # Hierarchie: debug < info < warning < error
-    levels = {"debug": 10, "info": 20, "warning": 30, "error": 40}
+    levels = {"debug": logging.DEBUG, "info": logging.INFO,
+              "warning": logging.WARNING, "error": logging.ERROR}
 
-    # Sicher aus der config lesen (falls noch nicht gesetzt oder fehlerhaft)
-    config = ConfigLoader()
+    log_level = levels.get(level.lower(), logging.DEBUG)
+
+    # Lese Konfigurations-Level
+    config = ConfigLoader().get()
     try:
-        conf_level = ""
-        if isinstance(config, dict):
-            conf_level = config.get("logging", {}).get("verbosity", "") or ""
+        conf_level = config.get("logging", {}).get("verbosity", "debug").lower()
+        conf_val = levels.get(conf_level, logging.DEBUG)
     except Exception:
-        conf_level = ""
-    
-    conf_level = conf_level.lower() if isinstance(conf_level, str) else ""
-    # Kein Konfig-Wert gesetzt: alle Nachrichten ausgeben
-    if conf_level == "" or conf_level is None:
-        print(message, **kwargs)
-        return
+        conf_val = logging.DEBUG
 
-    conf_val = levels.get(conf_level)
-    if isinstance(level, int):
-        msg_val = level
-    else: 
-        msg_val = levels.get(level.lower(), 10)  # Standard auf debug, falls Level unbekannt
-    
-
-    # Nachricht nur ausgeben, wenn ihre Priorität >= konfigurierter Verbosity-Level ist
-    if msg_val >= conf_val:
-        print(message, **kwargs)
+    # Nur loggen, wenn Nachricht-Level >= konfigurierter Level
+    if log_level >= conf_val:
+        logger.log(log_level, message, **kwargs)
         
 # Hilfsfunktion für Fortschrittsanzeige
 def progress_bar(current, total, bar_length=20):
