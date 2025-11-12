@@ -3,21 +3,33 @@
 
 paths:
   data_dir: "./data"
-  data_raw: "./data/raw/"
-  data_filtered: ".data/filtered/"
+  data_raw_pos: &data_raw_pos "./data/1-raw/positive.fasta"
+  data_raw_unl: &data_raw_unl "./data/1-raw/unlabeled.fasta"
+  data_fil_pos: &data_fil_pos "./data/2-cleaned/positive_filtered.fasta"
+  data_fil_unl: &data_fil_unl "./data/2-cleaned/unlabeled_filtered.fasta"
+  data_fil_red_unl: &data_fil_red_unl "./data/3-filtered/unlabeled_filtered_red.fasta"
 
 filter:
-  output: "./data/filtered/"
-  key: "unlabled" #positive, unlabled, all
+  input_file: *data_raw_unl
+  output: *data_fil_unl
+  key: "unlabled" #positive, unlabeled, all
   min: 5
   max : 200
 
+redundancy:
+  output: *data_fil_red_unl
+  input_unl: *data_fil_unl
+  input_pos: *data_fil_pos
+
 viz:
+  input_file_unl: *data_fil_unl
   output: "./outputs/analysis/length_viz/"
-  key: "unlabled_filtered" #positive_filtered, unlabled_filtered
+  key: "filtered_unlabled" #positive_filtered, unlabeled_filtered
   min: 0
   max: 200
   bins: 40
+
+
 
 logging:
   verbosity: "info"   
