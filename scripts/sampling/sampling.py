@@ -1,6 +1,6 @@
 
 from typing import List
-from main import printv
+from helpers.helpers import printv
 
 # Beispielstrategien:
 class RandomSampler:
