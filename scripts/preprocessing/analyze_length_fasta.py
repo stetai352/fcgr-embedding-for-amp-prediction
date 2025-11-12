@@ -7,13 +7,13 @@ import re
 import os
 from utils import load_config
 
-config_path = "sample_config.yaml"
+config_path = "config.yaml"
 
  
 config = load_config(config_path)
 _max = config['viz']['max']
 _min = config['viz']['min']
-fasta_file = os.path.join(config['filter']['output'],config['viz']['key'] +".fasta")
+fasta_file =config['viz']['input_file']
 output_file = os.path.join(config['viz']['output'], config['viz']['key'] + ".png")
 
 print(f"Lade FASTA-Datei: {fasta_file}")

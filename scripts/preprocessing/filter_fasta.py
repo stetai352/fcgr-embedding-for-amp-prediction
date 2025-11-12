@@ -5,18 +5,14 @@ from Bio import SeqIO
 from utils import load_config
 
 # Definiere die 20 Standard-Aminosäuren
-config_path = "sample_config.yaml"   
+config_path = "config.yaml"   
 config = load_config(config_path)
 VALID_AA_PATTERN = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]+$", re.IGNORECASE)
 
 def filter_fasta_sequences(config):
     try:
-        # --- 1. Lade Parameter aus der Config ---
-        # Annahme: Input ist der Output des vorherigen Schritts (oder eine Rohdatei)
-        # Passe 'input_fasta_key' an, je nachdem, welche Datei du filtern willst.
-        # Hier filtern wir die CD-HIT-Ausgabe:
-        input_path = os.path.join(config['paths']['data_raw'], config['filter']['key'] + ".fasta")
-        output_file = os.path.join(config['filter']['output'], config['filter']['key'] + "_filtered.fasta")
+        input_path = config['filter']['input_file']
+        output_file = config['filter']['output']
         min_len = config['filter']['min']
         max_len = config['filter']['max']
     
