@@ -1,11 +1,11 @@
 
 # Einige statische variablen und Funktionen für das Sampling-Skript
-from sampling.sampling import get_sampler
+from sampling.sampling import get_samplers
 from helpers.helpers import log_time, printv
 from helpers.config_loader import ConfigLoader
 
+# Einlesen der Konfigurationsdatei über ConfigLoader Singleton
 config_file_path = "sample_config.yaml"
-# initialisiere ein leeres config dictionary, dass dann mit den Werten aus der config Datei gefüllt wird
 config = ConfigLoader()
 config.load(config_file_path)  
 config = config.get() 
@@ -18,14 +18,19 @@ def train_model():
     pass
 
 # hier wird sich das Anfangsset gesucht und dann die Sampling Methode aufgerufen
+log_time("sample_data")
 def sample_data():
     sampling_method=config["sampling"]["method"]
     if sampling_method is None:
         raise ValueError("Sampling Methode ist nicht in der Konfigurationsdatei angegeben.")
     else:
         printv(f"Verwende Sampling Methode: {sampling_method}")
-        sampler = get_sampler(sampling_method)
-        sampler.sample([])  # Beispielaufruf mit leerer Liste
+        sampler = get_samplers(sampling_method)
+        for name, sampler_class in sampler:  # Falls "all" ausgewählt wurde
+            printv(f"Starte Sampling mit Strategie: {name}")
+            sampler_instance = sampler_class()
+            sampler_instance.sample([])  # Beispielaufruf mit leerer Liste
+        #sampler.sample([])  # Beispielaufruf mit leerer Liste
        
 
 # Adapter der Funktion aus data_to_fcgr.R ausruft und die Bilder mit dessen Hilfe generiert

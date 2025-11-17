@@ -67,3 +67,48 @@
 2025-11-17 13:00:26,592 [DEBUG] helpers.helpers: Verwende Sampling Methode: all
 2025-11-17 13:00:26,593 [DEBUG] helpers.helpers: Angeforderte Sampling Strategie: all
 2025-11-17 13:00:26,593 [DEBUG] helpers.helpers: dict_items([('random', <class 'sampling.sampling.RandomSampler'>), ('sequential', <class 'sampling.sampling.SequentialSampler'>)])
+2025-11-17 13:33:15,383 [DEBUG] helpers.helpers: Starte Sampling Prozess...
+2025-11-17 13:33:15,383 [DEBUG] helpers.helpers: Verwende Sampling Methode: all
+2025-11-17 13:33:15,383 [DEBUG] helpers.helpers: Angeforderte Sampling Strategie: all
+2025-11-17 13:33:15,383 [DEBUG] helpers.helpers: dict_items([('random', <class 'sampling.sampling.RandomSampler'>), ('sequential', <class 'sampling.sampling.SequentialSampler'>), ('puSpy', <class 'sampling.sampling.PU_Spy_Sampler'>)])
+2025-11-17 13:33:33,551 [DEBUG] helpers.helpers: Programm erfolgreich beendet.
+2025-11-17 13:33:33,551 [INFO] helpers.helpers: [main] Done. Took 0.0004 seconds.
+2025-11-17 13:33:46,412 [DEBUG] helpers.helpers: Programm erfolgreich beendet.
+2025-11-17 13:33:46,413 [INFO] helpers.helpers: [mainn] Done. Took 0.0004 seconds.
+2025-11-17 13:34:00,622 [DEBUG] helpers.helpers: Programm erfolgreich beendet.
+2025-11-17 13:34:00,623 [INFO] helpers.helpers: [mainn] Done. Took 0.0004 seconds.
+2025-11-17 13:34:14,836 [DEBUG] helpers.helpers: Programm erfolgreich beendet.
+2025-11-17 13:35:55,683 [DEBUG] helpers.helpers: Programm erfolgreich beendet.
+2025-11-17 13:35:55,683 [INFO] helpers.helpers: [main] Done. Took 0.0005 seconds.
+2025-11-17 13:36:02,510 [DEBUG] helpers.helpers: Starte Sampling Prozess...
+2025-11-17 13:36:02,510 [DEBUG] helpers.helpers: Verwende Sampling Methode: all
+2025-11-17 13:36:02,511 [DEBUG] helpers.helpers: Angeforderte Sampling Strategie: all
+2025-11-17 13:36:02,511 [DEBUG] helpers.helpers: dict_items([('random', <class 'sampling.sampling.RandomSampler'>), ('sequential', <class 'sampling.sampling.SequentialSampler'>), ('puSpy', <class 'sampling.sampling.PU_Spy_Sampler'>)])
+2025-11-17 13:36:02,511 [DEBUG] helpers.helpers: Starte Sampling mit Strategie: random
+2025-11-17 13:36:02,511 [DEBUG] helpers.helpers: Starte Sampling mit Strategie: sequential
+2025-11-17 13:36:02,511 [DEBUG] helpers.helpers: Starte Sampling mit Strategie: puSpy
+2025-11-17 13:36:02,511 [DEBUG] helpers.helpers: Programm erfolgreich beendet.
+2025-11-17 13:36:02,511 [INFO] helpers.helpers: [main] Done. Took 0.0010 seconds.
+2025-11-17 13:36:15,003 [DEBUG] helpers.helpers: Starte Sampling Prozess...
+2025-11-17 13:36:15,003 [DEBUG] helpers.helpers: Verwende Sampling Methode: random
+2025-11-17 13:36:15,003 [DEBUG] helpers.helpers: Angeforderte Sampling Strategie: random
+2025-11-17 13:36:15,004 [DEBUG] helpers.helpers: Sampling Strategie: random
+2025-11-17 13:37:12,924 [DEBUG] helpers.helpers: Starte Sampling Prozess...
+2025-11-17 13:37:12,924 [DEBUG] helpers.helpers: Verwende Sampling Methode: random
+2025-11-17 13:37:12,924 [DEBUG] helpers.helpers: Angeforderte Sampling Strategie: random
+2025-11-17 13:37:12,925 [DEBUG] helpers.helpers: Sampling Strategie: random
+2025-11-17 13:37:25,626 [DEBUG] helpers.helpers: Starte Sampling Prozess...
+2025-11-17 13:37:25,626 [DEBUG] helpers.helpers: Verwende Sampling Methode: random
+2025-11-17 13:37:25,626 [DEBUG] helpers.helpers: Angeforderte Sampling Strategie: random
+2025-11-17 13:37:25,626 [DEBUG] helpers.helpers: Sampling Strategie: random
+2025-11-17 13:42:35,804 [DEBUG] helpers.helpers: Starte Sampling Prozess...
+2025-11-17 13:42:35,805 [DEBUG] helpers.helpers: Verwende Sampling Methode: random
+2025-11-17 13:42:35,805 [DEBUG] helpers.helpers: Angeforderte Sampling Strategien: random
+2025-11-17 13:42:35,805 [DEBUG] helpers.helpers: Sampling Strategie: random
+2025-11-17 13:42:59,341 [DEBUG] helpers.helpers: Starte Sampling Prozess...
+2025-11-17 13:42:59,342 [DEBUG] helpers.helpers: Verwende Sampling Methode: random
+2025-11-17 13:42:59,342 [DEBUG] helpers.helpers: Angeforderte Sampling Strategien: random
+2025-11-17 13:42:59,342 [DEBUG] helpers.helpers: Sampling Strategie: random
+2025-11-17 13:42:59,342 [DEBUG] helpers.helpers: Starte Sampling mit Strategie: random
+2025-11-17 13:42:59,342 [DEBUG] helpers.helpers: Programm erfolgreich beendet.
+2025-11-17 13:42:59,342 [INFO] helpers.helpers: [main] Done. Took 0.0010 seconds.

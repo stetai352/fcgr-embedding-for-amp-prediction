@@ -47,4 +47,4 @@ training:
 sampling:
   sample: True
   resample: False # Erneuetes Samplen von bereits gesampleten Daten, z.B. wenn der Code einer Strategie angepasst wurde
-  method: "all" # "all", "puSpy", "puPostiveUnlabled", "random"
+  method: "random" # "all", "puSpy", "puPostiveUnlabled", "random,puSpy,..." Eine durch Kommata getrennte Aufzählung
