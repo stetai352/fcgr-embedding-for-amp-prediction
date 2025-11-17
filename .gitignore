@@ -2,4 +2,5 @@
 # Man würde trainierte Modelle, große Datendateien oder temporäre Dateien hier eintragen.
 config.yaml
 app.log
+*.pyc
 __pycache__/

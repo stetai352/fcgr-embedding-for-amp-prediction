@@ -21,7 +21,7 @@ def log_time(stage_name: str): # Dekorator um die Laufzeit einer Funktion zu mes
             result = func(*args, **kwargs)
             end = time.perf_counter()
             elapsed = end - start
-            logger.info(f"[{stage_name}] Done. Took {elapsed:.4f} seconds.")
+            logger.info(f"[{stage_name}] Done. Took {elapsed:.4f} seconds.",stacklevel=2)
             return result
         return wrapper
     return decorator
@@ -47,7 +47,7 @@ def printv(message: str, level="debug", **kwargs):
 
     # Nur loggen, wenn Nachricht-Level >= konfigurierter Level
     if log_level >= conf_val:
-        logger.log(log_level, message, **kwargs)
+        logger.log(log_level, message,stacklevel=2, **kwargs)
         
         
 # Hilfsfunktion für Fortschrittsanzeige
