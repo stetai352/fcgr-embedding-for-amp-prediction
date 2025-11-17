@@ -6,7 +6,9 @@ from helpers.config_loader import ConfigLoader
 
 config_file_path = "sample_config.yaml"
 # initialisiere ein leeres config dictionary, dass dann mit den Werten aus der config Datei gefüllt wird
-config ={}
+config = ConfigLoader()
+config.load(config_file_path)  
+config = config.get() 
 
 
 # Trainingsfunktion, die das Modell trainiert
@@ -17,9 +19,13 @@ def train_model():
 
 # hier wird sich das Anfangsset gesucht und dann die Sampling Methode aufgerufen
 def sample_data():
-    sampling_method=config["sampling"]["method"] 
-    sampler = get_sampler(sampling_method)
-    sampler.sample([])  # Beispielaufruf mit leerer Liste
+    sampling_method=config["sampling"]["method"]
+    if sampling_method is None:
+        raise ValueError("Sampling Methode ist nicht in der Konfigurationsdatei angegeben.")
+    else:
+        printv(f"Verwende Sampling Methode: {sampling_method}")
+        sampler = get_sampler(sampling_method)
+        sampler.sample([])  # Beispielaufruf mit leerer Liste
        
 
 # Adapter der Funktion aus data_to_fcgr.R ausruft und die Bilder mit dessen Hilfe generiert
@@ -31,11 +37,11 @@ def convert_to_fcgr():
 
 @log_time("main") # Laufzeit der main funktion wird geloggt
 def main(): 
-    config = ConfigLoader()
-    config.load(config_file_path)  
-    config = config.get() 
+    
     #training_config = config.get("training", {})
-    #sample_data()
+    if(config["sampling"]["sample"]== True):
+        printv("Starte Sampling Prozess...")
+        sample_data()
     
     # Wenn der Trainingsmodus in der config aktiviert ist, wird das Training gestartet
     if(config["training"]["train"]== True):

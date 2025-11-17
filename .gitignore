@@ -1,3 +1,5 @@
 # In dieser Datei kann angegeben werden, welche Dateien und Ordner von Git beim Pushen ignoriert werden sollen. 
 # Man würde trainierte Modelle, große Datendateien oder temporäre Dateien hier eintragen.
 config.yaml
+app.log
+__pycache__/

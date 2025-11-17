@@ -3,15 +3,12 @@ import logging
 from functools import wraps
 from .config_loader import ConfigLoader
 
-logger = logging.getLogger(__name__) # Genutzt um automatisch Logs zu erzeugen 
-logging.basicConfig(
-    level=logging.INFO,  # zeigt alle Info-Logs und darüber an
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    handlers=[
-        logging.FileHandler("app.log"),  # schreibt in Datei
-        logging.StreamHandler()          # zusätzlich auf die Konsole
-    ]
-)
+# Lese Konfigurations-Level
+levels = {"debug": logging.DEBUG, "info": logging.INFO, "warning": logging.WARNING, "error": logging.ERROR}
+config = ""  # globale Variable für die Konfiguration
+logger = logging.getLogger(__name__) # Genutzt um automatisch Logs zu erzeugen
+
+
 
 # Um diesen Logger zu nutzen einfach for eine Methode oder Funktion den Dekorator @log_time("Name der im Log stehen soll") verwenden
 def log_time(stage_name: str): # Dekorator um die Laufzeit einer Funktion zu messen und zu loggen
@@ -32,22 +29,26 @@ def log_time(stage_name: str): # Dekorator um die Laufzeit einer Funktion zu mes
 
 
 def printv(message: str, level="debug", **kwargs):
-    levels = {"debug": logging.DEBUG, "info": logging.INFO,
-              "warning": logging.WARNING, "error": logging.ERROR}
 
     log_level = levels.get(level.lower(), logging.DEBUG)
 
-    # Lese Konfigurations-Level
-    config = ConfigLoader().get()
-    try:
-        conf_level = config.get("logging", {}).get("verbosity", "debug").lower()
-        conf_val = levels.get(conf_level, logging.DEBUG)
-    except Exception:
-        conf_val = logging.DEBUG
+    if config == "":
+        
+        conf_val = levels.get(ConfigLoader().get()["logging"]["verbosity"].lower(), logging.DEBUG)
+        logging.basicConfig( 
+            level=conf_val,  # zeigt alle Info-Logs und darüber an
+            format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+            handlers=[
+                logging.FileHandler("app.log"),  # schreibt in Datei
+                logging.StreamHandler()          # zusätzlich auf die Konsole
+            ]
+        )
+        logger = logging.getLogger(__name__) # Genutzt um automatisch Logs zu erzeugen 
 
     # Nur loggen, wenn Nachricht-Level >= konfigurierter Level
     if log_level >= conf_val:
         logger.log(log_level, message, **kwargs)
+        
         
 # Hilfsfunktion für Fortschrittsanzeige
 def progress_bar(current, total, bar_length=20):
