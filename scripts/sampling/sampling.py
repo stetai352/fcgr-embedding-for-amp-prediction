@@ -2,12 +2,19 @@
 from typing import List
 from helpers.helpers import printv
 
+class Sampler:
+    def sample(self, data: List[int]) -> List[int]:
+        raise NotImplementedError("Sample method must be implemented by subclasses.")
+    
+    def store(): # Speichern der Referenzen der gesampleten Daten in einer H5 Datei
+        pass
+
 # Beispielstrategien:
-class RandomSampler:
+class RandomSampler(Sampler):
     def sample(self, data: List[int]) -> List[int]:
         pass
 
-class SequentialSampler:
+class SequentialSampler(Sampler):
     def sample(self, data: List[int]) -> List[int]:
         pass
 

@@ -48,3 +48,45 @@ amps_dataset.h5
     ├── embedding_model
     ├── creation_date
     └── notes
+
+
+# Neues Alternatie Design : 
+## Dateistruktur: 
+project_root/
+│
+├── amps_embeddings.h5               # zentrale read-only HDF5
+│
+├── categories/
+│   ├── is_amp/
+│   │   ├── PU_SPY/
+│   │   │   ├── is_amp.h5
+│   │   │   ├── is_antifungal.h5
+│   │   │
+│   │   ├── nnPU/
+│   │   │   ├── is_amp.h5
+│   │   │   ├── ...
+│   │   │
+│   │   ├── SMOTE/
+│   │   │   ├── ...
+│   │   │
+│   │   ├── metadata.json
+│   │   └── notes.md
+│   │
+│   ├── is_antibacterial/
+│   │   ├── PU_SPY/
+│   │   │   └── job_XXXX.h5
+│   │   ├── nnPU/
+│   │   ├── SMOTE/
+│   │   └── metadata.json
+│   │
+│   ├── is_antifungal/
+│   │   ├── PU_SPY/
+│   │   ├── SMOTE/
+│   │   └── metadata.json
+│   │
+│   └── is_antiviral/
+│       └── ...
+│
+└── training_runs/
+    ├── model_001/
+    └── model_002/
