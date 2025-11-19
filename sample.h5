@@ -56,15 +56,11 @@ project_root/
 │
 ├── amps_embeddings.h5               # zentrale read-only HDF5
 │
-├── categories/
+├── /Problem1/categories/
 │   ├── is_amp/
-│   │   ├── PU_SPY/
-│   │   │   ├── is_amp.h5
-│   │   │   ├── is_antifungal.h5
+│   │   ├── PU_SPY.h5
 │   │   │
-│   │   ├── nnPU/
-│   │   │   ├── is_amp.h5
-│   │   │   ├── ...
+│   │   ├── nnPU.h5
 │   │   │
 │   │   ├── SMOTE/
 │   │   │   ├── ...
