@@ -5,7 +5,7 @@ from helpers.helpers import log_time, printv
 from helpers.config_loader import ConfigLoader
 
 # Einlesen der Konfigurationsdatei über ConfigLoader Singleton
-config_file_path = "sample_config.yaml"
+config_file_path = "config.yaml" # TODO: Change back to "sample_config.yaml"
 config = ConfigLoader()
 config.load(config_file_path)  
 config = config.get() 

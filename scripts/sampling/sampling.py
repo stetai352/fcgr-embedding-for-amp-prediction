@@ -2,15 +2,48 @@
 from typing import List
 from helpers.helpers import printv
 import string
+import h5py
+import os
 
 class Sampler:
+    def __init__(self):
+        self.samples = []
+
     def sample(self, data: List[int]) -> List[int]:
         raise NotImplementedError("Sample method must be implemented by subclasses.")
     
-    def store(): # Speichern der Referenzen der gesampleten Daten in einer H5 Datei
+    def store(self): # Speichern der Referenzen der gesampleten Daten in einer H5 Datei
         pass
 
 # Beispielstrategien:
+class DummySampler(Sampler):
+    # For testing syntax
+    # TODO: Remove
+    def sample(self, data: List[int]): # -> List[int]: # No need for return statement when saving is done within sample() method
+        self.samples = [1,2,3]
+        self.store()
+
+    def store(self):
+        samples = self.samples
+        path = r"outputs\pu\dummy_samples.h5"
+        # ensure file exists
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with h5py.File(path, "a") as f:
+            # ensure group exists
+            grp = f.require_group("negatives")
+
+            # if dataset exists, delete it (in order to overwrite)
+            if "samples" in grp:
+                del grp["samples"]
+
+            # create new dataset
+            dset = grp.create_dataset(
+                "samples",
+                data=samples,      # writes immediately
+                dtype="i"
+            )
+            
+
 class RandomSampler(Sampler):
     def sample(self, data: List[int]) -> List[int]:
         pass
@@ -20,11 +53,13 @@ class SequentialSampler(Sampler):
         pass
 
 class PU_Spy_Sampler(Sampler):
+
     def sample(self, data: List[int]) -> List[int]:
         pass
     
 # Strategien-Registry (Mapping)
 SAMPLING_STRATEGIES = {
+    "dummy": DummySampler, # TODO: Remove
     "random": RandomSampler,
     "sequential": SequentialSampler,
     "puSpy": PU_Spy_Sampler
