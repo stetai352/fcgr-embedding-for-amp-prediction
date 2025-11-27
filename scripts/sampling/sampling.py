@@ -8,21 +8,46 @@ import os
 class Sampler:
     def __init__(self):
         self.samples = []
+        self.savepath = ""
 
-    def sample(self, data: List[int]) -> List[int]:
+    def sample(self, data: List[int]):
         raise NotImplementedError("Sample method must be implemented by subclasses.")
     
     def store(self): # Speichern der Referenzen der gesampleten Daten in einer H5 Datei
-        pass
+        samples = self.samples
+        if self.savepath != "":
+            path = self.savepath
+        else:
+            raise ValueError("Path for saving samples not specified. Try initializing sampling strategy first.")
+        # ensure file exists
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with h5py.File(path, "a") as f:
+            # ensure group exists
+            grp = f.require_group("negatives")
+
+            # if dataset exists, delete it (in order to overwrite)
+            if "samples" in grp:
+                del grp["samples"]
+
+            # create new dataset
+            dset = grp.create_dataset(
+                "samples",
+                data=samples,      # writes immediately
+                dtype="i"
+            )
 
 # Beispielstrategien:
 class DummySampler(Sampler):
     # For testing syntax
     # TODO: Remove
+    def __init__(self):
+        self.savepath = r"outputs\pu\samples\dummy_samples.h5"
+
     def sample(self, data: List[int]): # -> List[int]: # No need for return statement when saving is done within sample() method
         self.samples = [1,2,3]
         self.store()
 
+    """
     def store(self):
         samples = self.samples
         path = r"outputs\pu\dummy_samples.h5"
@@ -42,6 +67,7 @@ class DummySampler(Sampler):
                 data=samples,      # writes immediately
                 dtype="i"
             )
+    """
             
 
 class RandomSampler(Sampler):
