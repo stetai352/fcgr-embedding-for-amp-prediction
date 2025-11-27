@@ -124,9 +124,7 @@ def kaos_default_scaling_factor(base_num: int) -> float:
     )
 
 
-# ==============================================================
 # FCGR (NumPy version)
-# ==============================================================
 
 def fcgr_numpy(seq: str, res: int = 32) -> np.ndarray:
     if not seq:
@@ -161,9 +159,7 @@ def fcgr_numpy(seq: str, res: int = 32) -> np.ndarray:
     return A.astype(np.float32)
 
 
-# ==============================================================
 # FCGR (Torch / MPS version)
-# ==============================================================
 
 def fcgr_torch(seq: str, res: int, device: str) -> np.ndarray:
     if not HAS_TORCH:
@@ -207,10 +203,7 @@ def fcgr_torch(seq: str, res: int, device: str) -> np.ndarray:
     return A.cpu().numpy().astype(np.float32)
 
 
-# ==============================================================
 # DEVICE SELECTION
-# ==============================================================
-
 def select_device(arg: str) -> str:
     if arg == "cpu":
         return "cpu"
