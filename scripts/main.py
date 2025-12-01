@@ -30,7 +30,8 @@ def sample_data():
             printv(f"Starte Sampling mit Strategie: {name}")
             sampler_instance = sampler_class()
             sampler_instance.sample([])  # Beispielaufruf mit leerer Liste
-        #sampler.sample([])  # Beispielaufruf mit leerer Liste
+
+        
        
 
 # Adapter der Funktion aus data_to_fcgr.R ausruft und die Bilder mit dessen Hilfe generiert

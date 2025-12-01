@@ -29,6 +29,9 @@ viz:
   max: 200
   bins: 40
 
+benchmark: 
+  sampling_benchmark: True
+
 
 
 logging:
