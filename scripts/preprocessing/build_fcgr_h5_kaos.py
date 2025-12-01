@@ -231,7 +231,7 @@ def select_device(arg: str) -> str:
 
 def build_dataset(data_dir, output_dir,
                   compass_json, unlabeled_fasta,
-                  out_h5, res=32, device="auto"):
+                  out_h5, res=32, device="auto"): # TODO: res aus config laden
 
     data_dir = Path(data_dir)
     output_dir = Path(output_dir)
@@ -297,6 +297,8 @@ def build_dataset(data_dir, output_dir,
     # --------------------------
     sequences = list(seq_labels.keys())
     labels = np.array([seq_labels[s] for s in sequences], dtype=np.int8)
+    
+    # TODO: Printv!!!!!
 
     print("=== Sequence Cleaning Summary ===")
     print(f"Compass sequences: {compass_total}")

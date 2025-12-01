@@ -9,6 +9,10 @@ paths:
   data_fil_unl: &data_fil_unl "./data/2-cleaned/unlabeled_filtered.fasta"
   data_fil_red_unl: &data_fil_red_unl "./data/3-filtered/unlabeled_filtered_red.fasta"
 
+
+preprocessing: 
+  fcgr_resolution: 32
+
 filter:
   input_file: *data_raw_unl
   output: *data_fil_unl
@@ -48,6 +52,7 @@ training:
   learning_rate: 0.001
 
 sampling:
+  problem: "is_amp" # "all" is_amp, is_antibacterial, is_hydrophil, .....
   sample: True
   resample: False # Erneuetes Samplen von bereits gesampleten Daten, z.B. wenn der Code einer Strategie angepasst wurde
-  method: "random" # "all", "puSpy", "puPostiveUnlabled", "random,puSpy,..." Eine durch Kommata getrennte Aufzählung
+  method: "all" # "all", "puSpy", "puPostiveUnlabled", "random,puSpy,..." Eine durch Kommata getrennte Aufzählung
