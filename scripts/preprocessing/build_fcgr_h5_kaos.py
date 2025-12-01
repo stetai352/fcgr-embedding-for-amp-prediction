@@ -343,7 +343,7 @@ def build_dataset(data_dir, output_dir,
 # ==============================================================
 # ARGPARSE
 # ==============================================================
-
+# TODO: Argparse durch Config ablösen
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
 

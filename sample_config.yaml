@@ -8,9 +8,11 @@ paths:
   data_fil_pos: &data_fil_pos "./data/2-cleaned/positive_filtered.fasta"
   data_fil_unl: &data_fil_unl "./data/2-cleaned/unlabeled_filtered.fasta"
   data_fil_red_unl: &data_fil_red_unl "./data/3-filtered/unlabeled_filtered_red.fasta"
+  problems: "./data/problems.h5"
 
 
 preprocessing: 
+  preprocess: True
   fcgr_resolution: 32
 
 filter:
