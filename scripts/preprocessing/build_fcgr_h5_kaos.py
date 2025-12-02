@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import h5py
-
+from helpers.helpers import printv
 # Optional: PyTorch for MPS (Mac GPU) support
 try:
     import torch
@@ -231,7 +231,7 @@ def select_device(arg: str) -> str:
 
 def build_dataset(data_dir, output_dir,
                   compass_json, unlabeled_fasta,
-                  out_h5, res=32, device="auto"):
+                  out_h5, res=32, device="auto"): # TODO: res aus config laden
 
     data_dir = Path(data_dir)
     output_dir = Path(output_dir)
@@ -297,19 +297,21 @@ def build_dataset(data_dir, output_dir,
     # --------------------------
     sequences = list(seq_labels.keys())
     labels = np.array([seq_labels[s] for s in sequences], dtype=np.int8)
+    
+    # TODO: Printv!!!!!
 
-    print("=== Sequence Cleaning Summary ===")
-    print(f"Compass sequences: {compass_total}")
-    print(f"  kept:    {compass_kept}")
-    print(f"  dropped: {compass_dropped}")
-    print()
-    print(f"FASTA sequences:   {fasta_total}")
-    print(f"  kept:    {fasta_kept}")
-    print(f"  dropped: {fasta_dropped}")
-    print("---------------------------------")
-    print(f"Total unique cleaned sequences kept: {len(sequences)}")
-    print(f"Positives: {labels.sum()}")
-    print("=================================\n")
+    printv("=== Sequence Cleaning Summary ===")
+    printv(f"Compass sequences: {compass_total}")
+    printv(f"  kept:    {compass_kept}")
+    printv(f"  dropped: {compass_dropped}")
+    printv()
+    printv(f"FASTA sequences:   {fasta_total}")
+    printv(f"  kept:    {fasta_kept}")
+    printv(f"  dropped: {fasta_dropped}")
+    printv("---------------------------------")
+    printv(f"Total unique cleaned sequences kept: {len(sequences)}")
+    printv(f"Positives: {labels.sum()}")
+    printv("=================================\n")
 
     # --------------------------
     # Compute FCGRs
@@ -341,7 +343,7 @@ def build_dataset(data_dir, output_dir,
 # ==============================================================
 # ARGPARSE
 # ==============================================================
-
+# TODO: Argparse durch Config ablösen
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
 

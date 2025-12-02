@@ -1,5 +1,6 @@
 import time
 import logging
+import inspect
 from functools import wraps
 from .config_loader import ConfigLoader
 
@@ -37,7 +38,7 @@ def printv(message: str, level="debug", **kwargs):
         conf_val = levels.get(ConfigLoader().get()["logging"]["verbosity"].lower(), logging.DEBUG)
         logging.basicConfig( 
             level=conf_val,  # zeigt alle Info-Logs und darüber an
-            format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+            format="%(asctime)s [%(levelname)s] %(filename)s:%(lineno)d %(funcName)s: %(message)s",
             handlers=[
                 logging.FileHandler("app.log"),  # schreibt in Datei
                 logging.StreamHandler()          # zusätzlich auf die Konsole
