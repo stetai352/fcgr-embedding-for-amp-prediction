@@ -5,10 +5,18 @@ import re
 import sys
 from math import sin, floor, pi, ceil
 from pathlib import Path
-
 import numpy as np
 import h5py
-from helpers.helpers import printv
+
+if __name__ == "__main__":
+    from ..helpers.config_loader import get_config, load_config
+    load_config("sample_config.yaml")
+    config = get_config()
+    from ..helpers.helpers import printv
+else: 
+    from helpers.config_loader import get_config, load_config
+    from helpers.helpers import printv
+
 # Optional: PyTorch for MPS (Mac GPU) support
 try:
     import torch
@@ -41,6 +49,7 @@ AF_KW = [
     r"\bantifungal\b", r"\bfungicid(al|e)?\b", r"\byeast(s)?\b", r"\bfungi(c|)\b"
 ]
 
+config = get_config()
 
 def is_antibacterial_from_compass(entry):
     text = " ".join([
@@ -225,6 +234,26 @@ def select_device(arg: str) -> str:
     return "cpu"
 
 
+def compute_fcgrs(sequences, res: int) -> np.ndarray:
+    # --------------------------
+    # Compute FCGRs
+    # --------------------------
+    device = config["preprocessing"].get("device", "cpu")
+    device = select_device(device)
+    X = np.zeros((len(sequences), res, res), dtype=np.float32)
+
+    for i, seq in enumerate(sequences):
+        if device != "cpu":
+            X[i] = fcgr_torch(seq, res=res, device=device)
+        else:
+            X[i] = fcgr_numpy(seq, res=res)
+
+        if (i + 1) % 200 == 0:
+            print(f"Processed {i + 1}/{len(sequences)}", end="\r", flush=True)
+
+    printv("\nFCGR generation complete.")
+    return X
+
 # ==============================================================
 # MAIN DATASET BUILDER
 # ==============================================================
@@ -236,13 +265,16 @@ def build_dataset(data_dir, output_dir,
     data_dir = Path(data_dir)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-
+    print(output_dir)
+    #neues file an output_dir erstellen um zu gucken, ob es funktioniert
+    # with open(output_dir / "test_output.txt", "w") as f:
+    #     f.write("This is a test file to check output directory writing.\n")
     compass_json = data_dir / compass_json
     unlabeled_fasta = data_dir / unlabeled_fasta
     out_h5 = output_dir / out_h5
+    print(out_h5)
 
-    device = select_device(device)
-    use_torch = (device != "cpu")
+    
 
     print(f"Using device: {device}")
 
@@ -298,13 +330,11 @@ def build_dataset(data_dir, output_dir,
     sequences = list(seq_labels.keys())
     labels = np.array([seq_labels[s] for s in sequences], dtype=np.int8)
     
-    # TODO: Printv!!!!!
 
     printv("=== Sequence Cleaning Summary ===")
     printv(f"Compass sequences: {compass_total}")
     printv(f"  kept:    {compass_kept}")
     printv(f"  dropped: {compass_dropped}")
-    printv()
     printv(f"FASTA sequences:   {fasta_total}")
     printv(f"  kept:    {fasta_kept}")
     printv(f"  dropped: {fasta_dropped}")
@@ -313,21 +343,8 @@ def build_dataset(data_dir, output_dir,
     printv(f"Positives: {labels.sum()}")
     printv("=================================\n")
 
-    # --------------------------
-    # Compute FCGRs
-    # --------------------------
-    X = np.zeros((len(sequences), res, res), dtype=np.float32)
-
-    for i, seq in enumerate(sequences):
-        if use_torch:
-            X[i] = fcgr_torch(seq, res=res, device=device)
-        else:
-            X[i] = fcgr_numpy(seq, res=res)
-
-        if (i + 1) % 200 == 0:
-            print(f"Processed {i + 1}/{len(sequences)}", end="\r", flush=True)
-
-    print("\nFCGR generation complete.")
+    X = compute_fcgrs(sequences, res )
+    
 
     # --------------------------
     # Save HDF5
@@ -339,39 +356,63 @@ def build_dataset(data_dir, output_dir,
 
     print(f"Saved dataset to {out_h5}")
 
+def peptidereactor_to_h5():
+    config = get_config()
+    peptidereactor_path = config["preprocessing"].get("peptidereactor_path", None)
+    if peptidereactor_path is None:
+        raise ValueError("Peptidereactor Pfad ist nicht in der Konfigurationsdatei angegeben.")
+    printv(f"Konvertiere Peptidereactor Daten zu H5: {peptidereactor_path}")
+    # for each folder in the path
+    for folder in Path(peptidereactor_path).iterdir():
+        if folder.is_dir():
+            printv(f"Verarbeite Ordner: {folder.name}")
+            # checken ob es schon eine .h5 Datei in dem Ordner gibt
+            h5_files = list(folder.glob("*.h5"))
+            if h5_files:
+                printv(f".h5 Datei bereits vorhanden in {folder.name}, überspringe Konvertierung.")
+                continue
+            else: 
+                print(f"Erstelle .h5 Datei für {folder.name} ...")
+                
+                
+                sequences = []  # Liste der Sequenzen
+                labels = []     # Liste der Labels
+                fasta_path = folder / "seqs.fasta"
+                #f"{peptidereactor_path}/{folder.name}/seqs.fasta"
+                if fasta_path.exists() is False:
+                    #printv(f"FASTA Datei nicht gefunden in {folder.name}, überspringe Ordner.")
+                    continue
+                else: 
+                    #printv(f"Lade FASTA Datei aus {fasta_path}")
+                    pass
+                for i, line in enumerate(fasta_path.read_text().splitlines(), start=-1):
+                    if not line.startswith(">"):
+                        #print(f"Line {i}: {line}")  # i is the line number
+                        sequences.append(line)
+                        labels.append((folder/"classes.txt").read_text().strip().splitlines()[int(i//2)-1])  # integer label from classes.txt
+                X = compute_fcgrs(sequences=sequences, res=config["preprocessing"].get("fcgr_resolution", 32))
+                out_h5 = folder / f"{folder.name}.h5"
+                with h5py.File(out_h5, "w") as hf:
+                    hf.create_dataset("X", data=X, dtype=np.float32)
+                    hf.create_dataset("y", data=labels, dtype=np.int8)
+                    hf.create_dataset("seqs", data=np.array(sequences, dtype=h5py.string_dtype()))
 
-# ==============================================================
-# ARGPARSE
-# ==============================================================
-# TODO: Argparse durch Config ablösen
+                print(f"Saved dataset to {out_h5}")
+                
+                
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser()
-
-    ap.add_argument("--data_dir", default="data",
-                    help="Directory containing compass_json and unlabeled_fasta.")
-    ap.add_argument("--output_dir", default="outputs/fcgr",
-                    help="Directory to store output HDF5 file.")
-
-    ap.add_argument("--compass_json", required=True,
-                    help="Compass JSON filename (inside data_dir).")
-    ap.add_argument("--unlabeled_fasta", required=True,
-                    help="Unlabeled FASTA filename (inside data_dir).")
-    ap.add_argument("--out_h5", default="fcgr_kaos.h5",
-                    help="Output HDF5 filename (inside output_dir).")
-
-    ap.add_argument("--res", type=int, default=32,
-                    help="Resolution of FCGR (res x res).")
-    ap.add_argument("--device", choices=["auto", "cpu", "mps"], default="auto",
-                    help="Computation device: auto, cpu, or mps (Mac GPU).")
-
-    args = ap.parse_args()
-
+    load_config("../../sample_config.yaml")
+    config = get_config()
+    print(config["paths"].get("data_dir","data"))
+    
     build_dataset(
-        data_dir=args.data_dir,
-        output_dir=args.output_dir,
-        compass_json=args.compass_json,
-        unlabeled_fasta=args.unlabeled_fasta,
-        out_h5=args.out_h5,
-        res=args.res,
-        device=args.device,
+        data_dir= config["paths"].get("data_dir","data")+"/amp/",
+        output_dir=config["paths"].get("data_dir","data")+"/amp/",
+        compass_json=config["preprocessing"].get("compass_json","compass_data.json"),
+        unlabeled_fasta=config["preprocessing"].get("unlabeled_fasta","unlabeled.fasta"),
+        out_h5=config["preprocessing"].get("out_h5","fcgr_kaos.h5"),
+        res=config["preprocessing"].get("fcgr_resolution",32),
+        device=config["preprocessing"].get("device","cpu"),
+
     )
+                

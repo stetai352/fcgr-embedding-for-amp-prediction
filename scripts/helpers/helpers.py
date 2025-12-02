@@ -2,11 +2,11 @@ import time
 import logging
 import inspect
 from functools import wraps
-from .config_loader import ConfigLoader
+from .config_loader import get_config
 
 # Lese Konfigurations-Level
 levels = {"debug": logging.DEBUG, "info": logging.INFO, "warning": logging.WARNING, "error": logging.ERROR}
-config = ""  # globale Variable für die Konfiguration
+config = get_config()  # globale Variable für die Konfiguration
 logger = logging.getLogger(__name__) # Genutzt um automatisch Logs zu erzeugen
 
 
@@ -33,9 +33,9 @@ def printv(message: str, level="debug", **kwargs):
 
     log_level = levels.get(level.lower(), logging.DEBUG)
 
-    if config == "":
+    if config is not None:
         
-        conf_val = levels.get(ConfigLoader().get()["logging"]["verbosity"].lower(), logging.DEBUG)
+        conf_val = levels.get(config["logging"]["verbosity"].lower(), logging.DEBUG)
         logging.basicConfig( 
             level=conf_val,  # zeigt alle Info-Logs und darüber an
             format="%(asctime)s [%(levelname)s] %(filename)s:%(lineno)d %(funcName)s: %(message)s",
