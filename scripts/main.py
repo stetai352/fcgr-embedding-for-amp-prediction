@@ -1,5 +1,5 @@
 
-# Einige statische variablen und Funktionen für das Sampling-Skript
+# benötigte Importe
 from sampling.sampling import get_samplers
 from helpers.helpers import log_time, printv
 from helpers.config_loader import ConfigLoader
@@ -30,19 +30,24 @@ def sample_data():
             printv(f"Starte Sampling mit Strategie: {name}")
             sampler_instance = sampler_class()
             sampler_instance.sample([])  # Beispielaufruf mit leerer Liste
-        #sampler.sample([])  # Beispielaufruf mit leerer Liste
+
+        
        
 
 # Adapter der Funktion aus data_to_fcgr.R ausruft und die Bilder mit dessen Hilfe generiert
 def convert_to_fcgr():
-    pass
+    resolution = config["preprocessing"].get("fcgr_resolution", 32)  # Standardwert 32, falls nicht gesetzt
+    printv(f"Konvertiere Daten zu FCGR mit Auflösung: {resolution}x{resolution}")
+    
         
           
 # endregion        
 
 @log_time("main") # Laufzeit der main funktion wird geloggt
 def main(): 
-    
+    if(config["preprocessing"]["preprocess"]== True):
+        printv("Starte Preprocessing Prozess...")
+        convert_to_fcgr()
     #training_config = config.get("training", {})
     if(config["sampling"]["sample"]== True):
         printv("Starte Sampling Prozess...")
