@@ -5,10 +5,12 @@ import re
 import sys
 from math import sin, floor, pi, ceil
 from pathlib import Path
+import helpers.helpers
 
 import numpy as np
 import h5py
 from helpers.helpers import printv
+from helpers.config_loader import get_config
 # Optional: PyTorch for MPS (Mac GPU) support
 try:
     import torch
@@ -41,6 +43,7 @@ AF_KW = [
     r"\bantifungal\b", r"\bfungicid(al|e)?\b", r"\byeast(s)?\b", r"\bfungi(c|)\b"
 ]
 
+config = get_config()
 
 def is_antibacterial_from_compass(entry):
     text = " ".join([
@@ -225,6 +228,26 @@ def select_device(arg: str) -> str:
     return "cpu"
 
 
+def compute_fcgrs(sequences, res: int) -> np.ndarray:
+    # --------------------------
+    # Compute FCGRs
+    # --------------------------
+    device = config["preprocessing"].get("device", "cpu")
+    device = select_device(device)
+    X = np.zeros((len(sequences), res, res), dtype=np.float32)
+
+    for i, seq in enumerate(sequences):
+        if device != "cpu":
+            X[i] = fcgr_torch(seq, res=res, device=device)
+        else:
+            X[i] = fcgr_numpy(seq, res=res)
+
+        if (i + 1) % 200 == 0:
+            print(f"Processed {i + 1}/{len(sequences)}", end="\r", flush=True)
+
+    printv("\nFCGR generation complete.")
+    return X
+
 # ==============================================================
 # MAIN DATASET BUILDER
 # ==============================================================
@@ -241,8 +264,7 @@ def build_dataset(data_dir, output_dir,
     unlabeled_fasta = data_dir / unlabeled_fasta
     out_h5 = output_dir / out_h5
 
-    device = select_device(device)
-    use_torch = (device != "cpu")
+    
 
     print(f"Using device: {device}")
 
@@ -298,7 +320,6 @@ def build_dataset(data_dir, output_dir,
     sequences = list(seq_labels.keys())
     labels = np.array([seq_labels[s] for s in sequences], dtype=np.int8)
     
-    # TODO: Printv!!!!!
 
     printv("=== Sequence Cleaning Summary ===")
     printv(f"Compass sequences: {compass_total}")
@@ -313,21 +334,8 @@ def build_dataset(data_dir, output_dir,
     printv(f"Positives: {labels.sum()}")
     printv("=================================\n")
 
-    # --------------------------
-    # Compute FCGRs
-    # --------------------------
-    X = np.zeros((len(sequences), res, res), dtype=np.float32)
-
-    for i, seq in enumerate(sequences):
-        if use_torch:
-            X[i] = fcgr_torch(seq, res=res, device=device)
-        else:
-            X[i] = fcgr_numpy(seq, res=res)
-
-        if (i + 1) % 200 == 0:
-            print(f"Processed {i + 1}/{len(sequences)}", end="\r", flush=True)
-
-    print("\nFCGR generation complete.")
+    X = compute_fcgrs(sequences, res )
+    
 
     # --------------------------
     # Save HDF5
@@ -339,6 +347,52 @@ def build_dataset(data_dir, output_dir,
 
     print(f"Saved dataset to {out_h5}")
 
+def peptidereactor_to_h5():
+    config = get_config()
+    peptidereactor_path = config["preprocessing"].get("peptidereactor_path", None)
+    if peptidereactor_path is None:
+        raise ValueError("Peptidereactor Pfad ist nicht in der Konfigurationsdatei angegeben.")
+    printv(f"Konvertiere Peptidereactor Daten zu H5: {peptidereactor_path}")
+    # for each folder in the path
+    for folder in Path(peptidereactor_path).iterdir():
+        if folder.is_dir():
+            printv(f"Verarbeite Ordner: {folder.name}")
+            # checken ob es schon eine .h5 Datei in dem Ordner gibt
+            h5_files = list(folder.glob("*.h5"))
+            if h5_files:
+                printv(f".h5 Datei bereits vorhanden in {folder.name}, überspringe Konvertierung.")
+                continue
+            else: 
+                print(f"Erstelle .h5 Datei für {folder.name} ...")
+                
+                
+                sequences = []  # Liste der Sequenzen
+                labels = []     # Liste der Labels
+                fasta_path = folder / "seqs.fasta"
+                #f"{peptidereactor_path}/{folder.name}/seqs.fasta"
+                if fasta_path.exists() is False:
+                    #printv(f"FASTA Datei nicht gefunden in {folder.name}, überspringe Ordner.")
+                    continue
+                else: 
+                    #printv(f"Lade FASTA Datei aus {fasta_path}")
+                    pass
+                for i, line in enumerate(fasta_path.read_text().splitlines(), start=-1):
+                    if not line.startswith(">"):
+                        print(f"Line {i}: {line}")  # i is the line number
+                        sequences.append(line)
+                        labels.append((folder/"classes.txt").read_text().strip().splitlines()[int(i//2)-1])  # integer label from classes.txt
+                X = compute_fcgrs(sequences=sequences, res=config["preprocessing"].get("fcgr_resolution", 32))
+                out_h5 = folder / f"{folder.name}.h5"
+                with h5py.File(out_h5, "w") as hf:
+                    hf.create_dataset("X", data=X, dtype=np.float32)
+                    hf.create_dataset("y", data=labels, dtype=np.int8)
+                    hf.create_dataset("seqs", data=np.array(sequences, dtype=h5py.string_dtype()))
+
+                print(f"Saved dataset to {out_h5}")
+                
+                
+                
+            
 
 # ==============================================================
 # ARGPARSE
@@ -375,3 +429,4 @@ if __name__ == "__main__":
         res=args.res,
         device=args.device,
     )
+                

@@ -1,14 +1,18 @@
 
-# benötigte Importe
-from sampling.sampling import get_samplers
-from helpers.helpers import log_time, printv
-from helpers.config_loader import ConfigLoader
 
+
+from helpers.config_loader import load_config, get_config
 # Einlesen der Konfigurationsdatei über ConfigLoader Singleton
 config_file_path = "sample_config.yaml"
-config = ConfigLoader()
-config.load(config_file_path)  
-config = config.get() 
+load_config(config_file_path)
+config = get_config()
+
+from helpers.helpers import log_time, printv
+# benötigte Importe
+from sampling.sampling import get_samplers
+#from helpers.config_loader import ConfigLoader
+
+from preprocessing.build_fcgr_h5_kaos import peptidereactor_to_h5
 
 
 # Trainingsfunktion, die das Modell trainiert
@@ -38,6 +42,7 @@ def sample_data():
 def convert_to_fcgr():
     resolution = config["preprocessing"].get("fcgr_resolution", 32)  # Standardwert 32, falls nicht gesetzt
     printv(f"Konvertiere Daten zu FCGR mit Auflösung: {resolution}x{resolution}")
+    peptidereactor_to_h5()
     
         
           

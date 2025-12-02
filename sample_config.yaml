@@ -12,6 +12,7 @@ paths:
 
 
 preprocessing: 
+  peptidereactor_path: "./data/peptidereactor/"
   preprocess: True
   fcgr_resolution: 32
 
