@@ -1,6 +1,7 @@
 from typing import List
 import numpy as np
 from helpers.helpers import printv
+from helpers.config_loader import ConfigLoader
 import string
 import h5py
 import os
@@ -9,6 +10,12 @@ import random
 import pulearn  # Package for Elkan's and Noto's posterior estimator
                 # Also includes Bagging PU
 from sklearn.svm import SVC
+
+# Read config file via ConfigLoader Singleton
+config_file_path = "sample_config.yaml" # TODO: Change back to "sample_config.yaml"
+config = ConfigLoader()
+config.load(config_file_path)  
+config = config.get() 
   
 class Sampler:
     # TODO: Diskutieren, ob das die korrekte Vorgehensweise zum Abspeichern ist.
@@ -67,9 +74,12 @@ class RandomSampler(Sampler):
     def __init__(self):
         self.savepath = r"outputs\pu\samples\random_samples.h5"
   
-    def sample(self, positive_data: List[int], unlabeled_data: List[int], ratio_labeled=0.0, ratio_unlabeled=1.0):
-        # defaulting to sampling the entire unlabeled dataset as negative data.
+    def sample(self, positive_data: List[int], unlabeled_data: List[int]):
         
+        ratio_labeled=config["sampling"]["paramRandom"].get("ratio_labeled", 0.0)
+        ratio_unlabeled=config["sampling"]["paramRandom"].get("ratio_unlabeled", 1.0)
+        # defaulting to sampling the entire unlabeled dataset as negative data.
+
         self.positive_samples = positive_data
         self.negative_samples = []
         if ratio_labeled != 0.0:
@@ -79,7 +89,9 @@ class RandomSampler(Sampler):
                 self.negative_samples = unlabeled_data
                 printv(f"Not enough unlabeled samples. Number of unlabeled is only {float(len(positive_data))/float(len(unlabeled_data)):.2f} of labeled. Defaulting to flagging all unlabeled data as negative.", "warning")
         else:
-            # TODO: check if ratio_unlabeled is less than 1
+            if ratio_unlabeled > 1.0:
+                ratio_unlabeled = 1.0
+                printv(f"Parameter ratio_unlabeled must not be > 1. Defaulting to 1.", "warning")
             number_neg = ratio_unlabeled * len(unlabeled_data)
 
         n = random.choices(unlabeled_data, k=number_neg)
@@ -102,16 +114,27 @@ class Class_Posterior(Sampler):
         self.savepath = r"outputs\pu\samples\class_posterior_samples.h5"
 
     def sample(self, positive_data: List[int], unlabeled_data: List[int]):
-        # wrapper for pulearning's Elkanoto classifier
+        # wrapper for pulearn's Elkanoto classifier
         
+        # initialize
         labeled = len(positive_data)
         unlabeled = len(unlabeled_data)
         X = positive_data + unlabeled_data
         y = ([1] * labeled) + ([-1] * unlabeled)
 
-        svc = SVC(C=10, kernel='rbf', gamma=0.4, probability=True) # TODO: weitere hyperparameter?
+        # read parameters for SVC and Classifier
+        # Read pulearn documentation for details
+        # TODO: reference documentation in config
+        C = config["sampling"]["paramClassPosterior"].get("C", 10)
+        kernel = config["sampling"]["paramClassPosterior"].get("kernel", 'rbf')
+        gamma = config["sampling"]["paramClassPosterior"].get("gamma", 0.4)
+        probability = config["sampling"]["paramClassPosterior"].get("probability", True)
+        hold_out_ratio = config["sampling"]["paramClassPosterior"].get("hold_out_ratio", 0.2)
+
+        # generate fit
+        svc = SVC(C=C, kernel=kernel, gamma=gamma, probability=probability) 
         pu_estimator = pulearn.WeightedElkanotoPuClassifier(
-            estimator=svc, labeled=labeled, unlabeled=unlabeled, hold_out_ratio=0.2)
+            estimator=svc, labeled=labeled, unlabeled=unlabeled, hold_out_ratio=hold_out_ratio)
         p = pu_estimator.fit(X, y).predict_proba(unlabeled_data)
 
         xp = np.column_stack((unlabeled_data, p))
