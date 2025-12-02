@@ -61,3 +61,12 @@ sampling:
   sample: True
   resample: False # Erneuetes Samplen von bereits gesampleten Daten, z.B. wenn der Code einer Strategie angepasst wurde
   method: "all" # "all", "puSpy", "puPostiveUnlabled", "random,puSpy,..." Eine durch Kommata getrennte Aufzählung
+  paramRandom: # RandomSampler
+    ratio_unlabeled: # Size of negative data should match this ratio of size of unlabeled data.
+    ratio_labeled: # Size of negative data should match this ratio of size of labeled data.
+  paramClassPosterior: # Class_PosteriorRead pulearn documentation for details
+    C: 
+    kernel:
+    gamma:
+    probability:
+    hold_out_ratio:
