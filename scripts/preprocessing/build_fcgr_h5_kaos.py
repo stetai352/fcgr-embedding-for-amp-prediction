@@ -378,7 +378,7 @@ def peptidereactor_to_h5():
                     pass
                 for i, line in enumerate(fasta_path.read_text().splitlines(), start=-1):
                     if not line.startswith(">"):
-                        print(f"Line {i}: {line}")  # i is the line number
+                        #print(f"Line {i}: {line}")  # i is the line number
                         sequences.append(line)
                         labels.append((folder/"classes.txt").read_text().strip().splitlines()[int(i//2)-1])  # integer label from classes.txt
                 X = compute_fcgrs(sequences=sequences, res=config["preprocessing"].get("fcgr_resolution", 32))
