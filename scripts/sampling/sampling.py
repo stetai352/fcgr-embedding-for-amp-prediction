@@ -1,4 +1,5 @@
 from typing import List
+import numpy as np
 from helpers.helpers import printv
 import string
 import h5py
@@ -77,8 +78,8 @@ class RandomSampler(Sampler):
             if number_neg > len(unlabeled_data):
                 self.negative_samples = unlabeled_data
                 printv(f"Not enough unlabeled samples. Number of unlabeled is only {float(len(positive_data))/float(len(unlabeled_data)):.2f} of labeled. Defaulting to flagging all unlabeled data as negative.", "warning")
-            continue
         else:
+            # TODO: check if ratio_unlabeled is less than 1
             number_neg = ratio_unlabeled * len(unlabeled_data)
 
         n = random.choices(unlabeled_data, k=number_neg)
@@ -109,7 +110,7 @@ class Class_Posterior(Sampler):
         y = ([1] * labeled) + ([-1] * unlabeled)
 
         svc = SVC(C=10, kernel='rbf', gamma=0.4, probability=True) # TODO: weitere hyperparameter?
-        pu_estimator = WeightedElkanotoPuClassifier(
+        pu_estimator = pulearn.WeightedElkanotoPuClassifier(
             estimator=svc, labeled=labeled, unlabeled=unlabeled, hold_out_ratio=0.2)
         p = pu_estimator.fit(X, y).predict_proba(unlabeled_data)
 

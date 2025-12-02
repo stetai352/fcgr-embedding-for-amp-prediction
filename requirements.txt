@@ -9,5 +9,4 @@ seaborn
 biopython
 pyyaml
 h5py
-random
 pulearn
