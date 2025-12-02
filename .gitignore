@@ -4,6 +4,6 @@ config.yaml
 app.log
 *.pyc
 __pycache__/
-venv/
-.venv/
+venv
+.venv
 .idea

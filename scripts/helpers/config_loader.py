@@ -1,34 +1,20 @@
 # config_loader.py
 import yaml
-import threading
-import os 
-class ConfigLoader:
-    _instance = None
-    _lock = threading.Lock()  # Optional, falls Multi-Threading
+import os
 
-    def __new__(cls, *args, **kwargs):
-        if cls._instance is None:
-            with cls._lock:
-                if cls._instance is None:
-                    cls._instance = super().__new__(cls)
-                    cls._instance._loaded = False
-        return cls._instance
+_config = None
 
-    def load(self, path):
-        if not self._loaded:
-            if(not os.path.exists(path)):
-                print(f"Fehler: Die Konfigurationsdatei '{path}' wurde nicht gefunden. Bitte die README.md durchlesen um eine solche Datei zu erstellen oder den Dateipfad überprüfen.")
-                return
-            else:
-                #print(f"Die Konfigurationsdatei '{path}' wird gelesen.")
-                with open(path, "r") as f:
-                    self.config = yaml.safe_load(f)
-                self._loaded = True
-            
-        # Checken, ob die config Datei existiert
-    
+def load_config(path: str):
+    """Lädt die Config nur einmal global."""
+    global _config
+    if _config is None:
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"Config-Datei '{path}' wurde nicht gefunden.")
+        with open(path, "r") as f:
+            _config = yaml.safe_load(f)
 
-    def get(self):
-        if not self._loaded:
-            raise RuntimeError("Config not loaded yet!")
-        return self.config
+def get_config():
+    """Gibt die globale Config zurück."""
+    if _config is None:
+        raise RuntimeError("Config not loaded yet! Bitte zuerst load_config() aufrufen.")
+    return _config
