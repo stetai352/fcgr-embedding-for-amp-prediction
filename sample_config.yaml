@@ -1,6 +1,3 @@
-# sample config.yaml
-
-
 paths:
   data_dir: "./data"
   data_raw_pos: &data_raw_pos "./data/1-raw/positive.fasta"
@@ -13,15 +10,15 @@ paths:
 
 preprocessing: 
   peptidereactor_path: "./data/peptidereactor/"
-  preprocess: True
+  preprocess: False          # ⛔ kein Preprocessing
   fcgr_resolution: 32
-  #out_h5: "./data/amp/"
   out_h5: "fcgr_kaos.h5"
+
 
 filter:
   input_file: *data_raw_unl
   output: *data_fil_unl
-  key: "unlabled" #positive, unlabeled, all
+  key: "unlabled"
   min: 5
   max : 200
 
@@ -33,7 +30,7 @@ redundancy:
 viz:
   input_file_unl: *data_fil_unl
   output: "./outputs/analysis/length_viz/"
-  key: "filtered_unlabled" #positive_filtered, unlabeled_filtered
+  key: "filtered_unlabled"
   min: 0
   max: 200
   bins: 40
@@ -42,31 +39,42 @@ benchmark:
   sampling_benchmark: True
 
 
-
 logging:
-  verbosity: "debug"   
-  # Optionen: debug, info, warning, error 
-  # debug gibt alles aus 
-  # info nur infos warnungen und fehler 
-  # warning warnungen und Fehler 
-  # error nur Fehler
+  verbosity: "debug"
+
 
 training:
-  train: False # gibt an ob trainiert werden soll 
+  train: False               # ⛔ keine Trainingsphase
   batch_size: 32
   learning_rate: 0.001
-  
+
+
 sampling:
-  problem: "is_amp" # "all" is_amp, is_antibacterial, is_hydrophil, .....
-  sample: True
-  resample: False # Erneuetes Samplen von bereits gesampleten Daten, z.B. wenn der Code einer Strategie angepasst wurde
-  method: "all" # "all", "puSpy", "puPostiveUnlabled", "random,puSpy,..." Eine durch Kommata getrennte Aufzählung
-  paramRandom: # RandomSampler
-    ratio_unlabeled: # Size of negative data should match this ratio of size of unlabeled data.
-    ratio_labeled: # Size of negative data should match this ratio of size of labeled data.
-  paramClassPosterior: # Class_PosteriorRead pulearn documentation for details
-    C: 
-    kernel:
-    gamma:
-    probability:
-    hold_out_ratio:
+  problem: "is_amp"
+  sample: True              # ✔ Sampling aktiv
+  resample: False
+
+  # ✔ Nur decoy-Sampler nutzen
+  method: "decoy"
+
+  # Output-Ordner für gesampelte Dateien
+  peptidereactor_out_path: "./outputs/peptidereactor"
+
+  paramRandom:
+    ratio_unlabeled: 1.0
+    ratio_labeled: 0.0
+
+  # ✔ Parameter für DecoySampler (XGBoost)
+  paramSpy:
+    q_rn: 0.05
+    rn_min: 50
+    num_round: 300
+    seed: 123
+
+  paramClassPosterior:
+    C: 10
+    kernel: "rbf"
+    gamma: 0.4
+    probability: true
+    hold_out_ratio: 0.2
+    neg_threshold: 0.5

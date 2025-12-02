@@ -1,64 +1,108 @@
 import time
 import logging
-import inspect
 from functools import wraps
+
 from .config_loader import get_config
 
-# Lese Konfigurations-Level
-levels = {"debug": logging.DEBUG, "info": logging.INFO, "warning": logging.WARNING, "error": logging.ERROR}
-config = get_config()  # globale Variable für die Konfiguration
-logger = logging.getLogger(__name__) # Genutzt um automatisch Logs zu erzeugen
+# Mapping von String-Loglevel zu logging-Level
+levels = {
+    "debug": logging.DEBUG,
+    "info": logging.INFO,
+    "warning": logging.WARNING,
+    "error": logging.ERROR,
+}
+
+logger = logging.getLogger(__name__)  # Modul-Logger
+_logging_initialized = False          # Flag, ob basicConfig schon gesetzt wurde
 
 
+def _ensure_logging_configured():
+    """Sorgt dafür, dass logging.basicConfig genau einmal sinnvoll gesetzt wird."""
+    global _logging_initialized
 
-# Um diesen Logger zu nutzen einfach for eine Methode oder Funktion den Dekorator @log_time("Name der im Log stehen soll") verwenden
-def log_time(stage_name: str): # Dekorator um die Laufzeit einer Funktion zu messen und zu loggen
+    if _logging_initialized:
+        return
+
+    # Versuche, Config zu laden – falls noch nicht geladen, nimm Standardwerte
+    try:
+        cfg = get_config()
+        verbosity = cfg.get("logging", {}).get("verbosity", "debug").lower()
+        conf_val = levels.get(verbosity, logging.DEBUG)
+    except RuntimeError:
+        # Config noch nicht geladen → Default Debug
+        conf_val = logging.DEBUG
+
+    logging.basicConfig(
+        level=conf_val,
+        format="%(asctime)s [%(levelname)s] %(filename)s:%(lineno)d %(funcName)s: %(message)s",
+        handlers=[
+            logging.FileHandler("app.log"),
+            logging.StreamHandler(),
+        ],
+    )
+    _logging_initialized = True
+
+
+# ------------------------------------------------------------
+# Dekorator: Laufzeit messen
+# ------------------------------------------------------------
+
+def log_time(stage_name: str):
+    """Dekorator, um die Laufzeit einer Funktion zu messen und zu loggen."""
     def decorator(func):
-        @wraps(func) 
+        @wraps(func)
         def wrapper(*args, **kwargs):
-            
+            _ensure_logging_configured()
             logger.info(f"[{stage_name}] Starting.")
             start = time.perf_counter()
             result = func(*args, **kwargs)
             end = time.perf_counter()
             elapsed = end - start
-            logger.info(f"[{stage_name}] Done. Took {elapsed:.4f} seconds.",stacklevel=2)
+            logger.info(f"[{stage_name}] Done. Took {elapsed:.4f} seconds.", stacklevel=2)
             return result
         return wrapper
     return decorator
 
 
+# ------------------------------------------------------------
+# Verbose-Print / Logging-Helfer
+# ------------------------------------------------------------
 
-def printv(message: str, level="debug", **kwargs):
+def printv(message: str, level: str = "debug", **kwargs):
+    """
+    Loggt eine Nachricht entsprechend des in der Config gesetzten Loglevels.
+    Fällt auf DEBUG zurück, wenn noch keine Config geladen ist.
+    """
+    _ensure_logging_configured()
 
     log_level = levels.get(level.lower(), logging.DEBUG)
 
-    if config is not None:
-        
-        conf_val = levels.get(config["logging"]["verbosity"].lower(), logging.DEBUG)
-        logging.basicConfig( 
-            level=conf_val,  # zeigt alle Info-Logs und darüber an
-            format="%(asctime)s [%(levelname)s] %(filename)s:%(lineno)d %(funcName)s: %(message)s",
-            handlers=[
-                logging.FileHandler("app.log"),  # schreibt in Datei
-                logging.StreamHandler()          # zusätzlich auf die Konsole
-            ]
+    # Versuche, die aktuelle Verbosity aus der Config zu lesen
+    try:
+        cfg = get_config()
+        conf_val = levels.get(
+            cfg.get("logging", {}).get("verbosity", "debug").lower(),
+            logging.DEBUG,
         )
-        logger = logging.getLogger(__name__) # Genutzt um automatisch Logs zu erzeugen 
+    except RuntimeError:
+        # Config noch nicht geladen → Debug als Default
+        conf_val = logging.DEBUG
 
     # Nur loggen, wenn Nachricht-Level >= konfigurierter Level
     if log_level >= conf_val:
-        logger.log(log_level, message,stacklevel=2, **kwargs)
-        
-        
-# Hilfsfunktion für Fortschrittsanzeige
-def progress_bar(current, total, bar_length=20):
-    fraction = current / total
+        logger.log(log_level, message, stacklevel=2, **kwargs)
 
-    arrow = int(fraction * bar_length - 1) * '-' + '>'
+
+# ------------------------------------------------------------
+# Fortschrittsanzeige
+# ------------------------------------------------------------
+
+def progress_bar(current: int, total: int, bar_length: int = 20):
+    fraction = current / total if total > 0 else 0.0
+
+    arrow = int(fraction * bar_length - 1) * '-' + '>' if total > 0 else '>'
     padding = int(bar_length - len(arrow)) * ' '
 
     ending = '\n' if current == total else '\r'
 
     printv(f'Progress: [{arrow}{padding}] {int(fraction*100)}%', end=ending)
-
