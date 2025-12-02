@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import h5py
-
+from helpers.helpers import printv
 # Optional: PyTorch for MPS (Mac GPU) support
 try:
     import torch
@@ -300,18 +300,18 @@ def build_dataset(data_dir, output_dir,
     
     # TODO: Printv!!!!!
 
-    print("=== Sequence Cleaning Summary ===")
-    print(f"Compass sequences: {compass_total}")
-    print(f"  kept:    {compass_kept}")
-    print(f"  dropped: {compass_dropped}")
-    print()
-    print(f"FASTA sequences:   {fasta_total}")
-    print(f"  kept:    {fasta_kept}")
-    print(f"  dropped: {fasta_dropped}")
-    print("---------------------------------")
-    print(f"Total unique cleaned sequences kept: {len(sequences)}")
-    print(f"Positives: {labels.sum()}")
-    print("=================================\n")
+    printv("=== Sequence Cleaning Summary ===")
+    printv(f"Compass sequences: {compass_total}")
+    printv(f"  kept:    {compass_kept}")
+    printv(f"  dropped: {compass_dropped}")
+    printv()
+    printv(f"FASTA sequences:   {fasta_total}")
+    printv(f"  kept:    {fasta_kept}")
+    printv(f"  dropped: {fasta_dropped}")
+    printv("---------------------------------")
+    printv(f"Total unique cleaned sequences kept: {len(sequences)}")
+    printv(f"Positives: {labels.sum()}")
+    printv("=================================\n")
 
     # --------------------------
     # Compute FCGRs
