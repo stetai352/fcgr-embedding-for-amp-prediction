@@ -5,12 +5,18 @@ import re
 import sys
 from math import sin, floor, pi, ceil
 from pathlib import Path
-import helpers.helpers
-
 import numpy as np
 import h5py
-from helpers.helpers import printv
-from helpers.config_loader import get_config
+
+if __name__ == "__main__":
+    from ..helpers.config_loader import get_config, load_config
+    load_config("sample_config.yaml")
+    config = get_config()
+    from ..helpers.helpers import printv
+else: 
+    from helpers.config_loader import get_config, load_config
+    from helpers.helpers import printv
+
 # Optional: PyTorch for MPS (Mac GPU) support
 try:
     import torch
@@ -259,10 +265,14 @@ def build_dataset(data_dir, output_dir,
     data_dir = Path(data_dir)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-
+    print(output_dir)
+    #neues file an output_dir erstellen um zu gucken, ob es funktioniert
+    # with open(output_dir / "test_output.txt", "w") as f:
+    #     f.write("This is a test file to check output directory writing.\n")
     compass_json = data_dir / compass_json
     unlabeled_fasta = data_dir / unlabeled_fasta
     out_h5 = output_dir / out_h5
+    print(out_h5)
 
     
 
@@ -325,7 +335,6 @@ def build_dataset(data_dir, output_dir,
     printv(f"Compass sequences: {compass_total}")
     printv(f"  kept:    {compass_kept}")
     printv(f"  dropped: {compass_dropped}")
-    printv()
     printv(f"FASTA sequences:   {fasta_total}")
     printv(f"  kept:    {fasta_kept}")
     printv(f"  dropped: {fasta_dropped}")
@@ -391,42 +400,19 @@ def peptidereactor_to_h5():
                 print(f"Saved dataset to {out_h5}")
                 
                 
-                
-            
-
-# ==============================================================
-# ARGPARSE
-# ==============================================================
-# TODO: Argparse durch Config ablösen
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser()
-
-    ap.add_argument("--data_dir", default="data",
-                    help="Directory containing compass_json and unlabeled_fasta.")
-    ap.add_argument("--output_dir", default="outputs/fcgr",
-                    help="Directory to store output HDF5 file.")
-
-    ap.add_argument("--compass_json", required=True,
-                    help="Compass JSON filename (inside data_dir).")
-    ap.add_argument("--unlabeled_fasta", required=True,
-                    help="Unlabeled FASTA filename (inside data_dir).")
-    ap.add_argument("--out_h5", default="fcgr_kaos.h5",
-                    help="Output HDF5 filename (inside output_dir).")
-
-    ap.add_argument("--res", type=int, default=32,
-                    help="Resolution of FCGR (res x res).")
-    ap.add_argument("--device", choices=["auto", "cpu", "mps"], default="auto",
-                    help="Computation device: auto, cpu, or mps (Mac GPU).")
-
-    args = ap.parse_args()
-
+    load_config("../../sample_config.yaml")
+    config = get_config()
+    print(config["paths"].get("data_dir","data"))
+    
     build_dataset(
-        data_dir=args.data_dir,
-        output_dir=args.output_dir,
-        compass_json=args.compass_json,
-        unlabeled_fasta=args.unlabeled_fasta,
-        out_h5=args.out_h5,
-        res=args.res,
-        device=args.device,
+        data_dir= config["paths"].get("data_dir","data")+"/amp/",
+        output_dir=config["paths"].get("data_dir","data")+"/amp/",
+        compass_json=config["preprocessing"].get("compass_json","compass_data.json"),
+        unlabeled_fasta=config["preprocessing"].get("unlabeled_fasta","unlabeled.fasta"),
+        out_h5=config["preprocessing"].get("out_h5","fcgr_kaos.h5"),
+        res=config["preprocessing"].get("fcgr_resolution",32),
+        device=config["preprocessing"].get("device","cpu"),
+
     )
                 
