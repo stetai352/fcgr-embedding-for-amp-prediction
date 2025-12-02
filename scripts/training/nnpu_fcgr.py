@@ -31,6 +31,114 @@ class MLP(nn.Module):
         return self.net(x).squeeze(-1)  # (B,)
 
 
+# ------------------------- Utility: predict_proba ------------------------- #
+
+def predict_proba(model, X, device="cpu", batch_size=4096):
+    """
+    Predict P(y=1|x) for X using sigmoid(model(x)).
+    X: numpy array (N, D)
+    """
+    model.eval()
+    N = X.shape[0]
+    X_t = torch.from_numpy(X).float()
+    probs = np.zeros(N, dtype=np.float32)
+
+    with torch.no_grad():
+        for start in range(0, N, batch_size):
+            end = min(start + batch_size, N)
+            xb = X_t[start:end].to(device)
+            logits = model(xb)
+            pb = torch.sigmoid(logits).cpu().numpy()
+            probs[start:end] = pb
+
+    return probs
+
+
+# ------------------------- Elkan–Noto π estimation ------------------------- #
+
+def estimate_pi_elkan_noto(
+    X_P,
+    X_U,
+    device="cpu",
+    epochs=10,
+    batch_size=256,
+    lr=1e-3,
+):
+    """
+    Estimate class prior pi using Elkan–Noto method.
+
+    Train a classifier to distinguish:
+      s = 1  for labeled positives (P)
+      s = 0  for unlabeled samples (U)
+
+    Then:
+      c  = E_P[ P(s=1 | x) ]
+      mu = E_U[ P(s=1 | x) ]
+      pi = mu / c
+    """
+    nP, D = X_P.shape
+    nU = X_U.shape[0]
+
+    print("Estimating class prior pi with Elkan–Noto...")
+    print(f"  P samples: {nP}, U samples: {nU}")
+
+    # classifier for s = 1 (labeled positive) vs s = 0 (unlabeled)
+    model = MLP(input_dim=D).to(device)
+    opt = optim.Adam(model.parameters(), lr=lr)
+    bce = nn.BCEWithLogitsLoss()
+
+    X_P_t = torch.from_numpy(X_P).float().to(device)
+    X_U_t = torch.from_numpy(X_U).float().to(device)
+
+    steps_per_epoch = max(nP, nU) // batch_size + 1
+    half_bs = max(batch_size // 2, 1)
+
+    for epoch in range(1, epochs + 1):
+        model.train()
+        running_loss = 0.0
+
+        for _ in range(steps_per_epoch):
+            idx_p = torch.randint(0, nP, (half_bs,), device=device)
+            idx_u = torch.randint(0, nU, (half_bs,), device=device)
+
+            x_p = X_P_t[idx_p]
+            x_u = X_U_t[idx_u]
+
+            x = torch.cat([x_p, x_u], dim=0)
+            y = torch.cat([
+                torch.ones(half_bs, device=device),
+                torch.zeros(half_bs, device=device),
+            ], dim=0)
+
+            opt.zero_grad()
+            logits = model(x)
+            loss = bce(logits, y)
+            loss.backward()
+            opt.step()
+
+            running_loss += loss.item()
+
+        avg_loss = running_loss / steps_per_epoch
+        print(f"[Elkan–Noto Epoch {epoch:03d}] loss = {avg_loss:.4f}")
+
+    # After training, estimate c and mu
+    print("Computing probabilities for Elkan–Noto π estimation...")
+    prob_P = predict_proba(model, X_P, device=device, batch_size=batch_size)
+    prob_U = predict_proba(model, X_U, device=device, batch_size=batch_size)
+
+    c_hat = prob_P.mean()   # E_P[P(s=1|x)]
+    mu_hat = prob_U.mean()  # E_U[P(s=1|x)]
+
+    eps = 1e-8
+    pi_hat = mu_hat / max(c_hat, eps)
+    pi_hat = float(np.clip(pi_hat, 1e-6, 1.0 - 1e-6))
+
+    print(f"Elkan–Noto estimates: c ≈ {c_hat:.6f}, mu ≈ {mu_hat:.6f}")
+    print(f"Estimated class prior pi ≈ {pi_hat:.6f}")
+
+    return pi_hat
+
+
 # ------------------------- nnPU training ------------------------- #
 
 def train_nnpu(
@@ -109,27 +217,6 @@ def train_nnpu(
     return model
 
 
-def predict_proba(model, X, device="cpu", batch_size=4096):
-    """
-    Predict P(y=1|x) for X using sigmoid(model(x)).
-    X: numpy array (N, D)
-    """
-    model.eval()
-    N = X.shape[0]
-    X_t = torch.from_numpy(X).float()
-    probs = np.zeros(N, dtype=np.float32)
-
-    with torch.no_grad():
-        for start in range(0, N, batch_size):
-            end = min(start + batch_size, N)
-            xb = X_t[start:end].to(device)
-            logits = model(xb)
-            pb = torch.sigmoid(logits).cpu().numpy()
-            probs[start:end] = pb
-
-    return probs
-
-
 # ------------------------- CLI & main ------------------------- #
 
 def parse_args():
@@ -148,13 +235,17 @@ def parse_args():
     p.add_argument("--rn_min", type=int, default=50,
                    help="Minimum number of RN to pick")
     p.add_argument("--pi", type=float, default=None,
-                   help="Positive class prior. If None, estimated as #P / N.")
+                   help="Positive class prior. If None, estimated via Elkan–Noto.")
     p.add_argument("--epochs", type=int, default=30,
                    help="Number of nnPU training epochs")
     p.add_argument("--batch_size", type=int, default=256,
                    help="Batch size for nnPU training")
     p.add_argument("--lr", type=float, default=1e-3,
                    help="Learning rate for nnPU training")
+    p.add_argument("--pi_est_epochs", type=int, default=10,
+                   help="Epochs for Elkan–Noto π estimation classifier")
+    p.add_argument("--pi_est_batch_size", type=int, default=256,
+                   help="Batch size for Elkan–Noto π estimation classifier")
     p.add_argument("--seed", type=int, default=123,
                    help="Random seed")
     p.add_argument("--device", default=None,
@@ -221,10 +312,17 @@ def main():
         X_P = X_flat[idx_P]
         X_U = X_flat[idx_U]
 
-        # class prior
+        # ---------------------- Class prior π ---------------------- #
         if args.pi is None:
-            pi = float(len(idx_P)) / float(N)
-            print(f"pi not provided; using empirical pi = #P / N = {pi:.4f}")
+            pi = estimate_pi_elkan_noto(
+                X_P=X_P,
+                X_U=X_U,
+                device=device,
+                epochs=args.pi_est_epochs,
+                batch_size=args.pi_est_batch_size,
+                lr=args.lr,
+            )
+            print(f"pi not provided; using Elkan–Noto estimate pi ≈ {pi:.6f}")
         else:
             pi = float(args.pi)
             print(f"Using provided pi = {pi:.4f}")
