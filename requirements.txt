@@ -8,3 +8,5 @@ matplotlib
 seaborn
 biopython
 pyyaml
+h5py
+pulearn
