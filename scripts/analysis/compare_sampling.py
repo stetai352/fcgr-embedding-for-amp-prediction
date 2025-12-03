@@ -111,7 +111,8 @@ def compare_sampling_and_plot():
         return
 
     # Strategienamen, wie sie in Dateinamen vorkommen
-    strategies = ["random", "decoy", "class_posterior"]
+    # jetzt alle implementierten Sampler:
+    strategies = ["random", "decoy", "spy", "class_posterior", "sequential"]
 
     # Aggregierte Summen
     total_true_pos = 0

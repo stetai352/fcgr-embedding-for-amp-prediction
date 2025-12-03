@@ -1,5 +1,3 @@
-# sampling/sampling.py
-
 from typing import List, Dict, Tuple
 import math
 from pathlib import Path
@@ -12,38 +10,38 @@ import xgboost as xgb
 import pulearn
 from sklearn.svm import SVC
 
-from helpers.helpers import printv  # du hast printv schon zentral
+from helpers.helpers import printv
 
 
 # ---------------------------------------------------------------------------
-# Basisklasse für Sampler
+# Base class for samplers
 # ---------------------------------------------------------------------------
 
 class Sampler:
     """
-    Basisklasse für Sampling-Strategien.
+    Base class for sampling strategies.
 
-    Workflow pro Datei:
-      - H5 einlesen (X, y, seqs)
-      - P- und U-Indizes bestimmen (y==1 bzw. y==0)
-      - X flatten (für ML-Methoden)
-      - sample(...) ruft Strategie-spezifische Auswahl auf
-      - neues H5 mit gleicher Struktur schreiben (X, y, seqs, orig_idx)
+    Workflow per file:
+      - read HDF5 (X, y, seqs)
+      - determine indices of positives (P: y==1) and unlabeled (U: y==0)
+      - flatten X (for ML methods)
+      - sample(...) runs strategy-specific selection
+      - write a new HDF5 with same structure (X, y, seqs, orig_idx)
     """
 
     def __init__(self, name: str, seed: int = 123):
         self.name = name
         self.seed = seed
 
-        # werden von sample(...) gesetzt
+        # set by sample(...)
         self.idx_pos_keep: np.ndarray = np.array([], dtype=np.int64)
         self.idx_neg_keep: np.ndarray = np.array([], dtype=np.int64)
 
     def run_on_file(self, h5_in: Path, h5_out: Path):
         """
-        Komplett-Pipeline für genau eine Eingabe-HDF5-Datei.
-        h5_in  : Pfad zur Eingabedatei
-        h5_out : Pfad zur Ausgabe-HDF5-Datei
+        Complete pipeline for a single input HDF5 file.
+        h5_in  : path to input file
+        h5_out : path to output HDF5 file
         """
         random.seed(self.seed)
         np.random.seed(self.seed)
@@ -56,7 +54,7 @@ class Sampler:
             y = hf_in["y"][:]
             seqs_raw = hf_in["seqs"][:]
 
-            # Bytes -> Strings
+            # bytes -> strings
             seqs = [
                 s.decode("utf-8") if isinstance(s, (bytes, bytearray)) else str(s)
                 for s in seqs_raw
@@ -79,14 +77,20 @@ class Sampler:
             printv(f"[{self.name}] Flattening FCGR matrices...", "debug")
             X_flat = X_h5[:].reshape(N, res * res).astype(np.float32)
 
-            # Strategie-spezifische Auswahl
+            # strategy-specific selection
             self.sample(X_flat, idx_P, idx_U)
 
             if self.idx_pos_keep.size == 0:
-                printv(f"[{self.name}] WARNING: no positives selected; defaulting to all P.", "warning")
+                printv(
+                    f"[{self.name}] WARNING: no positives selected; defaulting to all P.",
+                    "warning"
+                )
                 self.idx_pos_keep = idx_P.copy()
             if self.idx_neg_keep.size == 0:
-                raise RuntimeError(f"[{self.name}] No negatives selected in {h5_in}; check parameters.")
+                raise RuntimeError(
+                    f"[{self.name}] No negatives selected in {h5_in}; "
+                    f"check parameters."
+                )
 
             idx_keep = np.concatenate([self.idx_pos_keep, self.idx_neg_keep])
             y_keep = np.concatenate([
@@ -106,24 +110,24 @@ class Sampler:
                 "info"
             )
 
-            # HDF5 schreiben
+            # write HDF5
             self._write_h5(h5_out, X_new, y_new, seqs_new, idx_keep_sorted)
 
     def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray):
         """
-        Muss von Unterklassen überschrieben werden.
-        Setzt self.idx_pos_keep und self.idx_neg_keep.
+        Must be overridden by subclasses.
+        Sets self.idx_pos_keep and self.idx_neg_keep.
         """
         raise NotImplementedError
 
     def _write_h5(self, out_path: Path, X_new: np.ndarray, y_new: np.ndarray,
                   seqs_new: List[str], idx_keep_sorted: np.ndarray):
         """
-        HDF5 mit Struktur:
+        HDF5 structure:
           - X: (M,res,res)
           - y: (M,)
           - seqs: (M,)
-          - orig_idx: (M,) ursprüngliche Indizes in der Eingabedatei
+          - orig_idx: (M,) original indices in input file
         """
         out_path.parent.mkdir(parents=True, exist_ok=True)
         printv(f"[{self.name}] Writing HDF5: {out_path}", "info")
@@ -145,8 +149,8 @@ class Sampler:
 class RandomSampler(Sampler):
     """
     Simple baseline:
-      - alle P bleiben positiv
-      - zufällige Teilmenge von U wird als negative genommen
+      - keep all positives P
+      - draw a random subset of U as negatives
     """
 
     def __init__(
@@ -196,10 +200,10 @@ class RandomSampler(Sampler):
 
 class DecoySampler(Sampler):
     """
-    PU-Decoy-Methode:
-      - trainiere XGBoost auf P (Label=1) vs zufällige U-Decoys (Label=0)
-      - score alle U
-      - wähle "reliable negatives" als niedrigste Scores (unteres Quantil)
+    PU decoy method:
+      - train XGBoost on P (label=1) vs random U decoys (label=0)
+      - score all U
+      - select "reliable negatives" as the lowest-scoring quantile of U
     """
 
     def __init__(
@@ -220,7 +224,7 @@ class DecoySampler(Sampler):
 
         self.idx_pos_keep = idx_P.copy()
 
-        # (1) P vs zufällige U-Decoys
+        # (1) P vs random decoy U
         n_decoy = min(len(idx_P) * 2, len(idx_U))
         decoy_idx = np.random.choice(idx_U, size=n_decoy, replace=False)
 
@@ -255,7 +259,7 @@ class DecoySampler(Sampler):
             verbose_eval=False,
         )
 
-        # (2) alle U scoren
+        # (2) score all U
         printv(f"[decoy] Scoring unlabeled U: {len(idx_U)}", "info")
         XU = X_flat[idx_U]
         sU = m0.predict(xgb.DMatrix(XU))
@@ -279,14 +283,148 @@ class DecoySampler(Sampler):
 
 
 # ---------------------------------------------------------------------------
+# Spy Sampler (PU Spy Method)
+# ---------------------------------------------------------------------------
+
+class SpySampler(Sampler):
+    """
+    PU Spy method (Liu et al. style):
+      - pick a random subset of positives as "spies" and inject them into U
+      - train classifier on real positives (label=1) vs (U + spies) (label=0)
+      - use score distribution of spies to set a threshold
+      - select RN as U with score below the spy-based threshold
+    """
+
+    def __init__(
+        self,
+        spy_ratio: float = 0.15,
+        spy_quantile: float = 0.10,
+        rn_min: int = 50,
+        num_round: int = 300,
+        seed: int = 123,
+    ):
+        super().__init__("spy", seed=seed)
+        self.spy_ratio = spy_ratio
+        self.spy_quantile = spy_quantile
+        self.rn_min = rn_min
+        self.num_round = num_round
+
+    def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray):
+        np.random.seed(self.seed)
+        random.seed(self.seed)
+
+        # we keep all P as positives in the final dataset
+        self.idx_pos_keep = idx_P.copy()
+
+        if len(idx_P) < 2:
+            raise RuntimeError("[spy] Need at least 2 positives for spy method.")
+
+        # (1) draw spies from P
+        n_spy = max(1, int(self.spy_ratio * len(idx_P)))
+        n_spy = min(n_spy, len(idx_P) - 1)
+        spy_local_idx = np.random.choice(len(idx_P), size=n_spy, replace=False)
+        spy_idx = idx_P[spy_local_idx]
+        real_P = np.setdiff1d(idx_P, spy_idx)
+
+        printv(
+            f"[spy] Using {len(spy_idx)} spies out of {len(idx_P)} positives "
+            f"(spy_ratio={self.spy_ratio})",
+            "info"
+        )
+
+        # (2) training data: real P vs (U + spies)
+        neg_pool = np.concatenate([idx_U, spy_idx])
+        X_train = np.vstack([X_flat[real_P], X_flat[neg_pool]])
+        y_train = np.concatenate([
+            np.ones(len(real_P), dtype=np.int32),
+            np.zeros(len(neg_pool), dtype=np.int32),
+        ])
+
+        printv(
+            f"[spy] Training XGBoost on realP({len(real_P)}) "
+            f"vs (U+Spies)({len(neg_pool)})",
+            "info"
+        )
+
+        dtrain = xgb.DMatrix(X_train, label=y_train)
+        params = dict(
+            objective="binary:logistic",
+            eval_metric="auc",
+            max_depth=4,
+            eta=0.1,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            seed=self.seed,
+            nthread=0,
+        )
+        model = xgb.train(
+            params=params,
+            dtrain=dtrain,
+            num_boost_round=self.num_round,
+            verbose_eval=False,
+        )
+
+        # (3) scores for neg_pool
+        scores = model.predict(xgb.DMatrix(X_flat[neg_pool]))
+
+        # split spies vs true U
+        is_spy = np.isin(neg_pool, spy_idx)
+        spy_scores = scores[is_spy]
+        u_scores = scores[~is_spy]
+        u_idx = neg_pool[~is_spy]
+
+        if len(spy_scores) == 0:
+            printv(
+                "[spy] No spy scores (unexpected). Falling back to quantile on U.",
+                "warning"
+            )
+            spy_based_thr = (
+                np.quantile(u_scores, self.spy_quantile)
+                if len(u_scores) > 0
+                else float("inf")
+            )
+        else:
+            spy_based_thr = np.quantile(spy_scores, self.spy_quantile)
+
+        printv(
+            f"[spy] Spy-based score threshold (quantile={self.spy_quantile}): "
+            f"{spy_based_thr:.5f}",
+            "info"
+        )
+
+        rn_mask = u_scores < spy_based_thr
+        idx_RN = u_idx[rn_mask]
+
+        # minimum count / fallback
+        if len(idx_RN) < self.rn_min:
+            printv(
+                f"[spy] Only {len(idx_RN)} RN found at spy threshold; "
+                f"fallback to lowest scores to reach rn_min={self.rn_min}.",
+                "warning"
+            )
+            k = max(self.rn_min, 1)
+            k = min(k, len(u_idx))
+            order = np.argsort(u_scores)
+            idx_RN = u_idx[order[:k]]
+
+        printv(
+            f"[spy] Selected RN: {len(idx_RN)} "
+            f"(spy_ratio={self.spy_ratio}, rn_min={self.rn_min})",
+            "info"
+        )
+
+        self.idx_neg_keep = np.sort(idx_RN)
+
+
+# ---------------------------------------------------------------------------
 # Class Posterior Sampler (Elkan & Noto)
 # ---------------------------------------------------------------------------
 
 class ClassPosteriorSampler(Sampler):
     """
     Elkan & Noto / pulearn:
-      - trainiere PU-Estimator auf P (1) und U (-1)
-      - nutze P(y=1|x), wähle U mit kleiner Posterior-Prob als RN.
+      - train PU estimator on P (1) and U (-1)
+      - use posterior P(y=1|x); select U with small posterior as RN
     """
 
     def __init__(
@@ -316,7 +454,8 @@ class ClassPosteriorSampler(Sampler):
         y = np.array([1] * len(idx_P) + [-1] * len(idx_U), dtype=np.int32)
 
         printv(
-            f"[class_posterior] Training PU estimator on P({len(idx_P)}) + U({len(idx_U)})",
+            f"[class_posterior] Training PU estimator on P({len(idx_P)}) "
+            f"+ U({len(idx_U)})",
             "info"
         )
 
@@ -336,7 +475,7 @@ class ClassPosteriorSampler(Sampler):
 
         pu_estimator.fit(X, y)
 
-        # Posterior P(y=1|x) für U
+        # posterior P(y=1|x) for U
         p = pu_estimator.predict_proba(X_U)
         p = np.asarray(p)
         if p.ndim == 2 and p.shape[1] == 2:
@@ -366,27 +505,83 @@ class ClassPosteriorSampler(Sampler):
 
 
 # ---------------------------------------------------------------------------
-# Registry & Helper
+# Sequential Sampler (deterministic baseline)
+# ---------------------------------------------------------------------------
+
+class SequentialSampler(Sampler):
+    """
+    Deterministic baseline:
+      - keep all positives P
+      - select unlabeled indices in a deterministic sequential way:
+          * optional stride 'step' through U (default 1)
+          * optional 'max_negatives' cap
+    This does NOT use X_flat and is mainly for debugging / ablation.
+    """
+
+    def __init__(
+        self,
+        max_negatives: int | None = None,
+        step: int = 1,
+        seed: int = 123,
+    ):
+        super().__init__("sequential", seed=seed)
+        self.max_negatives = max_negatives
+        self.step = max(1, int(step))
+
+    def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray):
+        self.idx_pos_keep = idx_P.copy()
+
+        # select U in index order with given stride
+        if self.max_negatives is None or self.max_negatives <= 0:
+            chosen = idx_U[::self.step]
+            printv(
+                f"[sequential] Selecting U sequentially with step={self.step}, "
+                f"count={len(chosen)}",
+                "info"
+            )
+        else:
+            chosen = idx_U[::self.step][: self.max_negatives]
+            printv(
+                f"[sequential] Selecting up to max_negatives={self.max_negatives} "
+                f"with step={self.step}, actual count={len(chosen)}",
+                "info"
+            )
+
+        if chosen.size == 0:
+            printv(
+                "[sequential] No unlabeled selected; using last unlabeled as a fallback.",
+                "warning"
+            )
+            chosen = np.array([idx_U[-1]], dtype=np.int64)
+
+        self.idx_neg_keep = np.sort(chosen)
+
+
+# ---------------------------------------------------------------------------
+# Registry & helper
 # ---------------------------------------------------------------------------
 
 SAMPLING_STRATEGIES = {
     "random": RandomSampler,
     "decoy": DecoySampler,
+    "spy": SpySampler,
     "class_posterior": ClassPosteriorSampler,
+    "sequential": SequentialSampler,
 }
 
 
 def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sampler]]:
     """
-    Nimmt z.B. "all" oder "random,decoy" und liefert Liste von
-    (name, sampler_instance), basierend auf sampling_cfg aus der Config.
+    Takes e.g. "all" or "random,decoy" and returns a list of
+    (name, sampler_instance), based on sampling_cfg from the config.
     """
-    printv("Angeforderte Sampling Strategien: " + str(strategy_names), "info")
+    printv("Requested sampling strategies: " + str(strategy_names), "info")
 
     default_seed = sampling_cfg.get("seed", 123)
     prm_random = sampling_cfg.get("paramRandom", {}) or {}
     prm_spy = sampling_cfg.get("paramSpy", {}) or {}
     prm_cp = sampling_cfg.get("paramClassPosterior", {}) or {}
+    prm_seq = sampling_cfg.get("paramSequential", {}) or {}
 
     if strategy_names == "all":
         names = list(SAMPLING_STRATEGIES.keys())
@@ -398,8 +593,8 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
     strategies: List[Tuple[str, Sampler]] = []
     for strategy_name in names:
         if strategy_name not in SAMPLING_STRATEGIES:
-            raise ValueError(f"Unbekannte Sampling-Strategie: {strategy_name}")
-        printv(f"Sampling Strategie: {strategy_name}", "info")
+            raise ValueError(f"Unknown sampling strategy: {strategy_name}")
+        printv(f"Sampling strategy: {strategy_name}", "info")
 
         if strategy_name == "random":
             sampler = RandomSampler(
@@ -414,6 +609,14 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
                 num_round=prm_spy.get("num_round", 300),
                 seed=prm_spy.get("seed", default_seed),
             )
+        elif strategy_name == "spy":
+            sampler = SpySampler(
+                spy_ratio=prm_spy.get("spy_ratio", 0.15),
+                spy_quantile=prm_spy.get("spy_quantile", 0.10),
+                rn_min=prm_spy.get("rn_min", 50),
+                num_round=prm_spy.get("num_round", 300),
+                seed=prm_spy.get("seed", default_seed),
+            )
         elif strategy_name == "class_posterior":
             sampler = ClassPosteriorSampler(
                 C=prm_cp.get("C", 10),
@@ -424,8 +627,14 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
                 neg_threshold=prm_cp.get("neg_threshold", 0.5),
                 seed=default_seed,
             )
+        elif strategy_name == "sequential":
+            sampler = SequentialSampler(
+                max_negatives=prm_seq.get("max_negatives", None),
+                step=prm_seq.get("step", 1),
+                seed=default_seed,
+            )
         else:
-            # Falls du später mehr Strategien hinzufügst
+            # fallback if you add more strategies later without a config block
             sampler_cls = SAMPLING_STRATEGIES[strategy_name]
             sampler = sampler_cls(seed=default_seed)
 

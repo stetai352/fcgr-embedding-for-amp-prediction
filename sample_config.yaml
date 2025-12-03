@@ -1,16 +1,16 @@
 paths:
-  # Basis-Datenordner
+  # Base data directory
   data_dir: "./data"
 
-  # AMP-spezifische Daten / Outputs
+  # AMP-specific data / outputs
   amp_dir: "./data/amp"
   out_amp: "./outputs/amp"
 
-  # Peptidereactor-Daten / Outputs
+  # Peptidereactor data / outputs
   peptidereactor_dir: "./data/peptidereactor"
   out_peptidereactor: "./outputs/peptidereactor"
 
-  #  alte Pfade für dein anderes Preprocessing / Viz
+  # Legacy paths for your other preprocessing / visualization
   data_raw_pos: &data_raw_pos "./data/1-raw/positive.fasta"
   data_raw_unl: &data_raw_unl "./data/1-raw/unlabeled.fasta"
   data_fil_pos: &data_fil_pos "./data/2-cleaned/positive_filtered.fasta"
@@ -18,21 +18,21 @@ paths:
   data_fil_red_unl: &data_fil_red_unl "./data/3-filtered/unlabeled_filtered_red.fasta"
   problems: "./data/problems.h5"
 
-preprocessing: 
-  # Umschalter, was verarbeitet werden soll:
-  #   "amp"           → AMP-Datensatz (Compass + unlabeled FASTA) → H5 nach ./data/amp/
-  #   "peptidereactor"→ Peptidereactor-Folder → H5 nach ./data/peptidereactor/<folder>/
-  source: "amp"           # oder "peptidereactor"
+preprocessing:
+  # Switch which data source should be processed:
+  #   "amp"            → AMP dataset (Compass + unlabeled FASTA) → H5 to ./data/amp/
+  #   "peptidereactor" → Peptidereactor folder → H5 to ./data/peptidereactor/<folder>/
+  source: "amp"          # or "peptidereactor"
 
-  preprocess: true
+  preprocess: false
   fcgr_resolution: 32
-  out_h5: "fcgr_kaos.h5"   # Name der H5-Datei für AMP: ./data/amp/fcgr_kaos.h5
+  out_h5: "fcgr_kaos.h5"  # H5 filename for AMP: ./data/amp/fcgr_kaos.h5
 
-  # AMP-spezifische Eingabedateien (relativ zu paths.amp_dir)
+  # AMP-specific input files (relative to paths.amp_dir)
   compass_json: "compass_data.json"
   unlabeled_fasta: "unlabeled.fasta"
 
-  # Peptidereactor-Basisordner
+  # Base folder for Peptidereactor
   peptidereactor_path: "./data/peptidereactor/"
 
 viz:
@@ -43,46 +43,66 @@ viz:
   max: 200
   bins: 40
 
-benchmark: 
-  sampling_benchmark: True
-
+benchmark:
+  sampling_benchmark: true
 
 logging:
   verbosity: "debug"
 
-
 training:
-  train: False
+  train: false
   batch_size: 32
   learning_rate: 0.001
 
-
 sampling:
+  # which problem inside the H5
   problem: "is_amp"
-  sample: false
+
+  # global switches
+  sample: true
   resample: false
 
-  method: "decoy"
+  # one or multiple sampling methods:
+  #   "random"
+  #   "decoy"
+  #   "spy"
+  #   "class_posterior"
+  #   "sequential"
+  # or a comma-separated combination, e.g. "random,decoy"
+  method: "decoy,spy,sequential"
 
-  # Output-Ordner für gesampelte Dateien
+  # Output folders for sampled files
   peptidereactor_out_path: "./outputs/peptidereactor"
   analysis_out_path: "./outputs/peptidereactor/analysis"
 
+  # Parameters for RandomSampler
   paramRandom:
-    ratio_unlabeled: 1.0
-    ratio_labeled: 0.0
+    ratio_unlabeled: 1.0   # fraction of U to keep as negatives if ratio_labeled == 0
+    ratio_labeled: 0.0     # if >0: negatives = ratio_labeled * |P|
 
-  # Parameter für DecoySampler (XGBoost)
+  # Parameters for DecoySampler (XGBoost-based PU decoy)
+  # (shared block name with SpySampler; different keys used by each)
   paramSpy:
-    q_rn: 0.05
-    rn_min: 50
-    num_round: 300
-    seed: 123
+    # DecoySampler-specific:
+    q_rn: 0.05             # quantile of U with lowest score to treat as RN
+    rn_min: 50             # minimum number of reliable negatives
+    num_round: 300         # XGBoost boosting rounds
+    seed: 123              # random seed
 
+    # SpySampler-specific (used only if method includes "spy"):
+    spy_ratio: 0.15        # fraction of P that become spies
+    spy_quantile: 0.10     # quantile on spy scores to set RN threshold
+
+  # Parameters for ClassPosteriorSampler (Elkan & Noto / pulearn)
   paramClassPosterior:
     C: 10
     kernel: "rbf"
     gamma: 0.4
     probability: true
     hold_out_ratio: 0.2
-    neg_threshold: 0.5
+    neg_threshold: 0.5     # U with P(y=1|x) < neg_threshold become RN
+
+  # Parameters for SequentialSampler (deterministic baseline)
+  paramSequential:
+    max_negatives: null    # or an integer cap; null → "all U with stride"
+    step: 1                # stride through U indices (1 = every index)
