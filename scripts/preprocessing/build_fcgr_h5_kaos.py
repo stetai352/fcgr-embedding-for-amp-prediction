@@ -256,27 +256,48 @@ def compute_fcgrs(sequences, res: int) -> np.ndarray:
     return X
 
 
-# ==============================================================
-# MAIN DATASET BUILDER
-# ==============================================================
+def amp_to_h5():
+    """
+    Erzeugt ein HDF5-Dataset für den AMP-Datensatz (Compass + unlabeled FASTA).
 
-def build_dataset(data_dir, output_dir,
-                  compass_json, unlabeled_fasta,
-                  out_h5, res=32):
-    data_dir = Path(data_dir)
-    output_dir = Path(output_dir)
+    Erwartet in der Config u.a.:
+
+    paths:
+      data_dir: "./data"
+
+    preprocessing:
+      compass_json: "compass_data.json"
+      unlabeled_fasta: "unlabeled.fasta"
+      out_h5: "fcgr_kaos.h5"
+      fcgr_resolution: 32
+      source: "amp"   # wird genutzt, um Unterordner zu bestimmen (./data/amp)
+    """
+    cfg = get_config()
+
+    # Basisverzeichnisse
+    base_dir = Path(cfg["paths"].get("data_dir", "data"))
+    src = cfg["preprocessing"].get("source", "amp")
+    if src != "amp":
+        printv(f"Warnung: amp_to_h5() aufgerufen, aber preprocessing.source='{src}'")
+    data_dir = base_dir / "amp"      # explizit "amp", damit es klar ist
+    output_dir = data_dir
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    compass_json = data_dir / compass_json
-    unlabeled_fasta = data_dir / unlabeled_fasta
-    out_h5 = output_dir / out_h5
+    # Dateinamen aus Config
+    compass_json_path = data_dir / cfg["preprocessing"].get("compass_json", "compass_data.json")
+    unlabeled_fasta_path = data_dir / cfg["preprocessing"].get("unlabeled_fasta", "unlabeled.fasta")
+    out_h5_path = output_dir / cfg["preprocessing"].get("out_h5", "fcgr_kaos.h5")
+    res = cfg["preprocessing"].get("fcgr_resolution", 32)
 
-    print(f"Saving HDF5 to: {out_h5}")
+    printv(f"Erzeuge AMP-HDF5 in: {out_h5_path}")
+    printv(f"  Compass JSON:     {compass_json_path}")
+    printv(f"  Unlabeled FASTA:  {unlabeled_fasta_path}")
+    printv(f"  FCGR-Auflösung:   {res}")
 
     # --------------------------
     # Load Compass
     # --------------------------
-    data = json.loads(compass_json.read_text())
+    data = json.loads(compass_json_path.read_text())
     entries = data.get("data", [])
     seq_labels = {}
 
@@ -296,6 +317,7 @@ def build_dataset(data_dir, output_dir,
         compass_kept += 1
         label = 1 if is_antibacterial_from_compass(entry) else 0
 
+        # wenn es dieselbe Sequenz mehrfach gibt, gewinnt das "positivere" Label
         if seq not in seq_labels or label > seq_labels[seq]:
             seq_labels[seq] = label
 
@@ -306,7 +328,7 @@ def build_dataset(data_dir, output_dir,
     fasta_kept = 0
     fasta_dropped = 0
 
-    for rec in parse_fasta(unlabeled_fasta):
+    for rec in parse_fasta(unlabeled_fasta_path):
         raw_seq = rec["seq"]
         fasta_total += 1
 
@@ -316,6 +338,7 @@ def build_dataset(data_dir, output_dir,
             continue
 
         fasta_kept += 1
+        # nur neue Sequenzen hinzufügen; existierende (beschriftete) nicht überschreiben
         if seq not in seq_labels:
             seq_labels[seq] = 0
 
@@ -325,29 +348,30 @@ def build_dataset(data_dir, output_dir,
     sequences = list(seq_labels.keys())
     labels = np.array([seq_labels[s] for s in sequences], dtype=np.int8)
 
-    printv("=== Sequence Cleaning Summary ===")
+    printv("=== AMP Sequence Cleaning Summary ===")
     printv(f"Compass sequences: {compass_total}")
     printv(f"  kept:    {compass_kept}")
     printv(f"  dropped: {compass_dropped}")
     printv(f"FASTA sequences:   {fasta_total}")
     printv(f"  kept:    {fasta_kept}")
     printv(f"  dropped: {fasta_dropped}")
-    printv("---------------------------------")
+    printv("-------------------------------------")
     printv(f"Total unique cleaned sequences kept: {len(sequences)}")
-    printv(f"Positives: {labels.sum()}")
-    printv("=================================\n")
+    printv(f"Positives (Label 1): {labels.sum()}")
+    printv("=====================================\n")
 
+    # FCGR-Bilder berechnen
     X = compute_fcgrs(sequences, res)
 
     # --------------------------
     # Save HDF5
     # --------------------------
-    with h5py.File(out_h5, "w") as hf:
+    with h5py.File(out_h5_path, "w") as hf:
         hf.create_dataset("X", data=X, dtype=np.float32)
         hf.create_dataset("y", data=labels, dtype=np.int8)
         hf.create_dataset("seqs", data=np.array(sequences, dtype=h5py.string_dtype()))
 
-    print(f"Saved dataset to {out_h5}")
+    print(f"Saved AMP dataset to {out_h5_path}")
 
 
 def peptidereactor_to_h5():
@@ -401,17 +425,15 @@ def peptidereactor_to_h5():
 
         print(f"Saved dataset to {out_h5}")
 
-
 if __name__ == "__main__":
-    # Nur falls du dieses Skript direkt startest:
     load_config("sample_config.yaml")
     cfg = get_config()
 
-    build_dataset(
-        data_dir=cfg["paths"].get("data_dir", "data") + "/amp/",
-        output_dir=cfg["paths"].get("data_dir", "data") + "/amp/",
-        compass_json=cfg["preprocessing"].get("compass_json", "compass_data.json"),
-        unlabeled_fasta=cfg["preprocessing"].get("unlabeled_fasta", "unlabeled.fasta"),
-        out_h5=cfg["preprocessing"].get("out_h5", "fcgr_kaos.h5"),
-        res=cfg["preprocessing"].get("fcgr_resolution", 32),
-    )
+    src = cfg["preprocessing"].get("source", "amp")
+
+    if src == "amp":
+        amp_to_h5()
+    elif src == "peptidereactor":
+        peptidereactor_to_h5()
+    else:
+        raise ValueError(f"Unknown preprocessing.source: {src}")

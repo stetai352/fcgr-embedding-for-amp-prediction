@@ -1,5 +1,16 @@
 paths:
+  # Basis-Datenordner
   data_dir: "./data"
+
+  # AMP-spezifische Daten / Outputs
+  amp_dir: "./data/amp"
+  out_amp: "./outputs/amp"
+
+  # Peptidereactor-Daten / Outputs
+  peptidereactor_dir: "./data/peptidereactor"
+  out_peptidereactor: "./outputs/peptidereactor"
+
+  #  alte Pfade für dein anderes Preprocessing / Viz
   data_raw_pos: &data_raw_pos "./data/1-raw/positive.fasta"
   data_raw_unl: &data_raw_unl "./data/1-raw/unlabeled.fasta"
   data_fil_pos: &data_fil_pos "./data/2-cleaned/positive_filtered.fasta"
@@ -7,13 +18,22 @@ paths:
   data_fil_red_unl: &data_fil_red_unl "./data/3-filtered/unlabeled_filtered_red.fasta"
   problems: "./data/problems.h5"
 
-
 preprocessing: 
-  peptidereactor_path: "./data/peptidereactor/"
-  preprocess: False
-  fcgr_resolution: 32
-  out_h5: "fcgr_kaos.h5"
+  # Umschalter, was verarbeitet werden soll:
+  #   "amp"           → AMP-Datensatz (Compass + unlabeled FASTA) → H5 nach ./data/amp/
+  #   "peptidereactor"→ Peptidereactor-Folder → H5 nach ./data/peptidereactor/<folder>/
+  source: "amp"           # oder "peptidereactor"
 
+  preprocess: true
+  fcgr_resolution: 32
+  out_h5: "fcgr_kaos.h5"   # Name der H5-Datei für AMP: ./data/amp/fcgr_kaos.h5
+
+  # AMP-spezifische Eingabedateien (relativ zu paths.amp_dir)
+  compass_json: "compass_data.json"
+  unlabeled_fasta: "unlabeled.fasta"
+
+  # Peptidereactor-Basisordner
+  peptidereactor_path: "./data/peptidereactor/"
 
 viz:
   input_file_unl: *data_fil_unl
@@ -32,29 +52,27 @@ logging:
 
 
 training:
-  train: False               #keine Trainingsphase
+  train: False
   batch_size: 32
   learning_rate: 0.001
 
 
 sampling:
   problem: "is_amp"
-  sample: True              # Sampling aktiv
-  resample: False
-
+  sample: false
+  resample: false
 
   method: "decoy"
 
   # Output-Ordner für gesampelte Dateien
   peptidereactor_out_path: "./outputs/peptidereactor"
-
   analysis_out_path: "./outputs/peptidereactor/analysis"
 
   paramRandom:
     ratio_unlabeled: 1.0
     ratio_labeled: 0.0
 
-  #Parameter für DecoySampler (XGBoost)
+  # Parameter für DecoySampler (XGBoost)
   paramSpy:
     q_rn: 0.05
     rn_min: 50
