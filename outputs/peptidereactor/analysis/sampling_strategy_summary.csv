@@ -1,0 +1,4 @@
+strategy,RN_neg_recall_mean,RN_neg_recall_std,dropped_neg_frac_mean,dropped_neg_frac_std,RN_precision_mean,RN_precision_std
+class_posterior,0.9246260434735976,0.22454512597003684,0.07537395652640241,0.22454512597003687,1.0,0.0
+decoy,0.16588810655253872,0.14185280084203106,0.8341118934474613,0.1418528008420311,1.0,0.0
+random,1.0,0.0,0.0,0.0,1.0,0.0

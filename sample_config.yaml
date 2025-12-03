@@ -10,22 +10,10 @@ paths:
 
 preprocessing: 
   peptidereactor_path: "./data/peptidereactor/"
-  preprocess: False          # ⛔ kein Preprocessing
+  preprocess: False
   fcgr_resolution: 32
   out_h5: "fcgr_kaos.h5"
 
-
-filter:
-  input_file: *data_raw_unl
-  output: *data_fil_unl
-  key: "unlabled"
-  min: 5
-  max : 200
-
-redundancy:
-  output: *data_fil_red_unl
-  input_unl: *data_fil_unl
-  input_pos: *data_fil_pos
 
 viz:
   input_file_unl: *data_fil_unl
@@ -44,27 +32,29 @@ logging:
 
 
 training:
-  train: False               # ⛔ keine Trainingsphase
+  train: False               #keine Trainingsphase
   batch_size: 32
   learning_rate: 0.001
 
 
 sampling:
   problem: "is_amp"
-  sample: True              # ✔ Sampling aktiv
+  sample: True              # Sampling aktiv
   resample: False
 
-  # ✔ Nur decoy-Sampler nutzen
+
   method: "decoy"
 
   # Output-Ordner für gesampelte Dateien
   peptidereactor_out_path: "./outputs/peptidereactor"
 
+  analysis_out_path: "./outputs/peptidereactor/analysis"
+
   paramRandom:
     ratio_unlabeled: 1.0
     ratio_labeled: 0.0
 
-  # ✔ Parameter für DecoySampler (XGBoost)
+  #Parameter für DecoySampler (XGBoost)
   paramSpy:
     q_rn: 0.05
     rn_min: 50
