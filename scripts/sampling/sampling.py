@@ -8,7 +8,8 @@ import h5py
 import numpy as np
 import xgboost as xgb
 import pulearn
-from sklearn.svm import SVC
+from sklearn.svm import SVC, OneClassSVM
+from sklearn.ensemble import IsolationForest
 
 from helpers.helpers import printv
 
@@ -558,6 +559,330 @@ class SequentialSampler(Sampler):
 
 
 # ---------------------------------------------------------------------------
+# Centroid / RO-style Sampler (distance to positive centroid)
+# ---------------------------------------------------------------------------
+
+class CentroidSampler(Sampler):
+    """
+    Rank-based outlier / centroid sampler:
+      - compute centroid of positive examples in feature space
+      - compute distance of each U to the centroid
+      - treat farthest U as reliable negatives (RN)
+    """
+
+    def __init__(
+        self,
+        q_rn: float = 0.05,
+        rn_min: int = 50,
+        seed: int = 123,
+    ):
+        super().__init__("centroid", seed=seed)
+        self.q_rn = q_rn
+        self.rn_min = rn_min
+
+    def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray):
+        self.idx_pos_keep = idx_P.copy()
+
+        X_P = X_flat[idx_P]
+        X_U = X_flat[idx_U]
+
+        printv(
+            f"[centroid] Computing centroid from P({len(idx_P)}) and distances for U({len(idx_U)})",
+            "info"
+        )
+
+        centroid = X_P.mean(axis=0)
+        diff = X_U - centroid
+        # squared Euclidean distances
+        dist2 = np.einsum("ij,ij->i", diff, diff)
+
+        k_q = math.ceil(self.q_rn * len(idx_U))
+        k = max(k_q, self.rn_min, 1)
+        k = min(k, len(idx_U))
+
+        # farthest points = largest distance
+        order = np.argsort(dist2)[::-1]
+        rn_local = order[:k]
+        idx_RN = idx_U[rn_local]
+
+        thr = float(np.quantile(dist2, 1.0 - self.q_rn)) if len(dist2) > 0 else float("nan")
+        printv(
+            f"[centroid] Selected RN: {len(idx_RN)} "
+            f"(q={self.q_rn}, rn_min={self.rn_min}, dist_thr≈{thr:.5f})",
+            "info"
+        )
+
+        self.idx_neg_keep = np.sort(idx_RN)
+
+
+# ---------------------------------------------------------------------------
+# One-Class SVM Sampler
+# ---------------------------------------------------------------------------
+
+class OCSVMSampler(Sampler):
+    """
+    One-Class SVM sampler:
+      - train a one-class SVM on positives P (treating them as "normal")
+      - apply decision_function to U
+      - lowest scores (most outlier-like) are selected as RN
+    """
+
+    def __init__(
+        self,
+        kernel: str = "rbf",
+        nu: float = 0.1,
+        gamma: float = 0.1,
+        q_rn: float = 0.05,
+        rn_min: int = 50,
+        seed: int = 123,
+    ):
+        super().__init__("ocsvm", seed=seed)
+        self.kernel = kernel
+        self.nu = nu
+        self.gamma = gamma
+        self.q_rn = q_rn
+        self.rn_min = rn_min
+
+    def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray):
+        self.idx_pos_keep = idx_P.copy()
+
+        X_P = X_flat[idx_P]
+        X_U = X_flat[idx_U]
+
+        printv(
+            f"[ocsvm] Training One-Class SVM on P({len(idx_P)}) and scoring U({len(idx_U)})",
+            "info"
+        )
+
+        oc = OneClassSVM(
+            kernel=self.kernel,
+            nu=self.nu,
+            gamma=self.gamma,
+        )
+        oc.fit(X_P)
+
+        # decision_function: positive for inliers, negative for outliers
+        scores = oc.decision_function(X_U).ravel()
+
+        k_q = math.ceil(self.q_rn * len(idx_U))
+        k = max(k_q, self.rn_min, 1)
+        k = min(k, len(idx_U))
+
+        # lowest scores = most outlier-like = RN
+        order = np.argsort(scores)
+        rn_local = order[:k]
+        idx_RN = idx_U[rn_local]
+
+        thr = float(np.quantile(scores, self.q_rn)) if len(scores) > 0 else float("nan")
+        printv(
+            f"[ocsvm] Selected RN: {len(idx_RN)} "
+            f"(q={self.q_rn}, rn_min={self.rn_min}, score_thr≈{thr:.5f})",
+            "info"
+        )
+
+        self.idx_neg_keep = np.sort(idx_RN)
+
+
+# ---------------------------------------------------------------------------
+# Isolation Forest Sampler
+# ---------------------------------------------------------------------------
+
+class IsolationForestSampler(Sampler):
+    """
+    Isolation Forest sampler:
+      - fit IsolationForest on positives P (treated as the "normal" region)
+      - apply decision_function to U
+      - lowest scores (most isolated / anomalous) are selected as RN
+    """
+
+    def __init__(
+        self,
+        n_estimators: int = 100,
+        max_samples: int | float = "auto",
+        q_rn: float = 0.05,
+        rn_min: int = 50,
+        seed: int = 123,
+    ):
+        super().__init__("iforest", seed=seed)
+        self.n_estimators = n_estimators
+        self.max_samples = max_samples
+        self.q_rn = q_rn
+        self.rn_min = rn_min
+
+    def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray):
+        self.idx_pos_keep = idx_P.copy()
+
+        X_P = X_flat[idx_P]
+        X_U = X_flat[idx_U]
+
+        printv(
+            f"[iforest] Training IsolationForest on P({len(idx_P)}) and scoring U({len(idx_U)})",
+            "info"
+        )
+
+        iso = IsolationForest(
+            n_estimators=self.n_estimators,
+            max_samples=self.max_samples,
+            contamination="auto",
+            random_state=self.seed,
+        )
+        iso.fit(X_P)
+
+        # decision_function: higher = more normal, lower = more abnormal
+        scores = iso.decision_function(X_U).ravel()
+
+        k_q = math.ceil(self.q_rn * len(idx_U))
+        k = max(k_q, self.rn_min, 1)
+        k = min(k, len(idx_U))
+
+        # lowest scores = most isolated / anomalous = RN
+        order = np.argsort(scores)
+        rn_local = order[:k]
+        idx_RN = idx_U[rn_local]
+
+        thr = float(np.quantile(scores, self.q_rn)) if len(scores) > 0 else float("nan")
+        printv(
+            f"[iforest] Selected RN: {len(idx_RN)} "
+            f"(q={self.q_rn}, rn_min={self.rn_min}, score_thr≈{thr:.5f})",
+            "info"
+        )
+
+        self.idx_neg_keep = np.sort(idx_RN)
+
+
+# ---------------------------------------------------------------------------
+# Self-Training PU Sampler
+# ---------------------------------------------------------------------------
+
+class SelfTrainingSampler(Sampler):
+    """
+    Iterative self-training PU sampler:
+      - start with a small random RN set from U
+      - iterate:
+          * train classifier on P (1) vs RN (0)
+          * score all U
+          * update RN as U with low predicted P(y=1|x)
+      - stop when RN set stabilizes or max_iter reached
+    """
+
+    def __init__(
+        self,
+        init_rn_frac: float = 0.05,
+        neg_threshold: float = 0.1,
+        rn_min: int = 50,
+        max_iter: int = 5,
+        num_round: int = 200,
+        seed: int = 123,
+    ):
+        super().__init__("self_training", seed=seed)
+        self.init_rn_frac = init_rn_frac
+        self.neg_threshold = neg_threshold
+        self.rn_min = rn_min
+        self.max_iter = max_iter
+        self.num_round = num_round
+
+    def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray):
+        np.random.seed(self.seed)
+        random.seed(self.seed)
+
+        self.idx_pos_keep = idx_P.copy()
+
+        if len(idx_U) == 0:
+            raise RuntimeError("[self_training] No unlabeled samples.")
+
+        # (1) initial RN = small random subset of U
+        n_init = max(1, int(self.init_rn_frac * len(idx_U)))
+        n_init = min(n_init, len(idx_U))
+        init_idx = np.random.choice(idx_U, size=n_init, replace=False)
+        rn_current = np.sort(init_idx)
+
+        printv(
+            f"[self_training] Initial RN from U: {len(rn_current)} "
+            f"(init_rn_frac={self.init_rn_frac})",
+            "info"
+        )
+
+        X_P = X_flat[idx_P]
+        X_U = X_flat[idx_U]
+
+        for it in range(self.max_iter):
+            printv(
+                f"[self_training] Iteration {it+1}/{self.max_iter} with RN={len(rn_current)}",
+                "info"
+            )
+
+            # train on P (1) vs current RN (0)
+            idx_train = np.concatenate([idx_P, rn_current])
+            y_train = np.concatenate([
+                np.ones(len(idx_P), dtype=np.int32),
+                np.zeros(len(rn_current), dtype=np.int32),
+            ])
+            X_train = X_flat[idx_train]
+
+            dtrain = xgb.DMatrix(X_train, label=y_train)
+            params = dict(
+                objective="binary:logistic",
+                eval_metric="auc",
+                max_depth=4,
+                eta=0.1,
+                subsample=0.8,
+                colsample_bytree=0.8,
+                seed=self.seed,
+                nthread=0,
+            )
+            model = xgb.train(
+                params=params,
+                dtrain=dtrain,
+                num_boost_round=self.num_round,
+                verbose_eval=False,
+            )
+
+            # score all U
+            scores = model.predict(xgb.DMatrix(X_U))
+
+            # low predicted P(y=1|x) → candidate RN
+            cand_mask = scores < self.neg_threshold
+            cand_idx = idx_U[cand_mask]
+
+            if len(cand_idx) < self.rn_min:
+                printv(
+                    f"[self_training] Only {len(cand_idx)} RN below threshold; "
+                    f"falling back to lowest scores to reach rn_min={self.rn_min}.",
+                    "warning"
+                )
+                k = max(self.rn_min, 1)
+                k = min(k, len(idx_U))
+                order = np.argsort(scores)
+                cand_idx = idx_U[order[:k]]
+
+            rn_new = np.sort(cand_idx)
+
+            # check convergence
+            if rn_new.shape == rn_current.shape and np.array_equal(rn_new, rn_current):
+                printv(
+                    f"[self_training] RN set converged after {it+1} iterations "
+                    f"with size={len(rn_new)}.",
+                    "info"
+                )
+                rn_current = rn_new
+                break
+
+            printv(
+                f"[self_training] Updated RN size: old={len(rn_current)}, new={len(rn_new)}",
+                "info"
+            )
+            rn_current = rn_new
+
+        printv(
+            f"[self_training] Final RN size: {len(rn_current)} "
+            f"(neg_threshold={self.neg_threshold}, rn_min={self.rn_min})",
+            "info"
+        )
+
+        self.idx_neg_keep = rn_current
+
+
+# ---------------------------------------------------------------------------
 # Registry & helper
 # ---------------------------------------------------------------------------
 
@@ -567,6 +892,10 @@ SAMPLING_STRATEGIES = {
     "spy": SpySampler,
     "class_posterior": ClassPosteriorSampler,
     "sequential": SequentialSampler,
+    "centroid": CentroidSampler,
+    "ocsvm": OCSVMSampler,
+    "iforest": IsolationForestSampler,
+    "self_training": SelfTrainingSampler,
 }
 
 
@@ -582,6 +911,10 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
     prm_spy = sampling_cfg.get("paramSpy", {}) or {}
     prm_cp = sampling_cfg.get("paramClassPosterior", {}) or {}
     prm_seq = sampling_cfg.get("paramSequential", {}) or {}
+    prm_centroid = sampling_cfg.get("paramCentroid", {}) or {}
+    prm_ocsvm = sampling_cfg.get("paramOCSVM", {}) or {}
+    prm_iforest = sampling_cfg.get("paramIsolationForest", {}) or {}
+    prm_self = sampling_cfg.get("paramSelfTraining", {}) or {}
 
     if strategy_names == "all":
         names = list(SAMPLING_STRATEGIES.keys())
@@ -631,6 +964,38 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
             sampler = SequentialSampler(
                 max_negatives=prm_seq.get("max_negatives", None),
                 step=prm_seq.get("step", 1),
+                seed=default_seed,
+            )
+        elif strategy_name == "centroid":
+            sampler = CentroidSampler(
+                q_rn=prm_centroid.get("q_rn", 0.05),
+                rn_min=prm_centroid.get("rn_min", 50),
+                seed=default_seed,
+            )
+        elif strategy_name == "ocsvm":
+            sampler = OCSVMSampler(
+                kernel=prm_ocsvm.get("kernel", "rbf"),
+                nu=prm_ocsvm.get("nu", 0.1),
+                gamma=prm_ocsvm.get("gamma", 0.1),
+                q_rn=prm_ocsvm.get("q_rn", 0.05),
+                rn_min=prm_ocsvm.get("rn_min", 50),
+                seed=default_seed,
+            )
+        elif strategy_name == "iforest":
+            sampler = IsolationForestSampler(
+                n_estimators=prm_iforest.get("n_estimators", 100),
+                max_samples=prm_iforest.get("max_samples", "auto"),
+                q_rn=prm_iforest.get("q_rn", 0.05),
+                rn_min=prm_iforest.get("rn_min", 50),
+                seed=default_seed,
+            )
+        elif strategy_name == "self_training":
+            sampler = SelfTrainingSampler(
+                init_rn_frac=prm_self.get("init_rn_frac", 0.05),
+                neg_threshold=prm_self.get("neg_threshold", 0.1),
+                rn_min=prm_self.get("rn_min", 50),
+                max_iter=prm_self.get("max_iter", 5),
+                num_round=prm_self.get("num_round", 200),
                 seed=default_seed,
             )
         else:
