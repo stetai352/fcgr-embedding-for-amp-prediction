@@ -5,17 +5,12 @@ import re
 import sys
 from math import sin, floor, pi, ceil
 from pathlib import Path
+
 import numpy as np
 import h5py
 
-if __name__ == "__main__":
-    from ..helpers.config_loader import get_config, load_config
-    load_config("sample_config.yaml")
-    config = get_config()
-    from ..helpers.helpers import printv
-else: 
-    from helpers.config_loader import get_config, load_config
-    from helpers.helpers import printv
+from helpers.config_loader import get_config, load_config
+from helpers.helpers import printv
 
 # Optional: PyTorch for MPS (Mac GPU) support
 try:
@@ -49,7 +44,6 @@ AF_KW = [
     r"\bantifungal\b", r"\bfungicid(al|e)?\b", r"\byeast(s)?\b", r"\bfungi(c|)\b"
 ]
 
-config = get_config()
 
 def is_antibacterial_from_compass(entry):
     text = " ".join([
@@ -133,7 +127,9 @@ def kaos_default_scaling_factor(base_num: int) -> float:
     )
 
 
+# ==============================================================
 # FCGR (NumPy version)
+# ==============================================================
 
 def fcgr_numpy(seq: str, res: int = 32) -> np.ndarray:
     if not seq:
@@ -168,7 +164,9 @@ def fcgr_numpy(seq: str, res: int = 32) -> np.ndarray:
     return A.astype(np.float32)
 
 
+# ==============================================================
 # FCGR (Torch / MPS version)
+# ==============================================================
 
 def fcgr_torch(seq: str, res: int, device: str) -> np.ndarray:
     if not HAS_TORCH:
@@ -212,7 +210,10 @@ def fcgr_torch(seq: str, res: int, device: str) -> np.ndarray:
     return A.cpu().numpy().astype(np.float32)
 
 
+# ==============================================================
 # DEVICE SELECTION
+# ==============================================================
+
 def select_device(arg: str) -> str:
     if arg == "cpu":
         return "cpu"
@@ -235,11 +236,11 @@ def select_device(arg: str) -> str:
 
 
 def compute_fcgrs(sequences, res: int) -> np.ndarray:
-    # --------------------------
-    # Compute FCGRs
-    # --------------------------
-    device = config["preprocessing"].get("device", "cpu")
+    # Config erst hier holen – zu diesem Zeitpunkt hat main schon load_config() aufgerufen
+    cfg = get_config()
+    device = cfg["preprocessing"].get("device", "cpu")
     device = select_device(device)
+
     X = np.zeros((len(sequences), res, res), dtype=np.float32)
 
     for i, seq in enumerate(sequences):
@@ -254,34 +255,49 @@ def compute_fcgrs(sequences, res: int) -> np.ndarray:
     printv("\nFCGR generation complete.")
     return X
 
-# ==============================================================
-# MAIN DATASET BUILDER
-# ==============================================================
 
-def build_dataset(data_dir, output_dir,
-                  compass_json, unlabeled_fasta,
-                  out_h5, res=32, device="auto"): # TODO: res aus config laden
+def amp_to_h5():
+    """
+    Erzeugt ein HDF5-Dataset für den AMP-Datensatz (Compass + unlabeled FASTA).
 
-    data_dir = Path(data_dir)
-    output_dir = Path(output_dir)
+    Erwartet in der Config u.a.:
+
+    paths:
+      data_dir: "./data"
+
+    preprocessing:
+      compass_json: "compass_data.json"
+      unlabeled_fasta: "unlabeled.fasta"
+      out_h5: "fcgr_kaos.h5"
+      fcgr_resolution: 32
+      source: "amp"   # wird genutzt, um Unterordner zu bestimmen (./data/amp)
+    """
+    cfg = get_config()
+
+    # Basisverzeichnisse
+    base_dir = Path(cfg["paths"].get("data_dir", "data"))
+    src = cfg["preprocessing"].get("source", "amp")
+    if src != "amp":
+        printv(f"Warnung: amp_to_h5() aufgerufen, aber preprocessing.source='{src}'")
+    data_dir = base_dir / "amp"      # explizit "amp", damit es klar ist
+    output_dir = data_dir
     output_dir.mkdir(parents=True, exist_ok=True)
-    print(output_dir)
-    #neues file an output_dir erstellen um zu gucken, ob es funktioniert
-    # with open(output_dir / "test_output.txt", "w") as f:
-    #     f.write("This is a test file to check output directory writing.\n")
-    compass_json = data_dir / compass_json
-    unlabeled_fasta = data_dir / unlabeled_fasta
-    out_h5 = output_dir / out_h5
-    print(out_h5)
 
-    
+    # Dateinamen aus Config
+    compass_json_path = data_dir / cfg["preprocessing"].get("compass_json", "compass_data.json")
+    unlabeled_fasta_path = data_dir / cfg["preprocessing"].get("unlabeled_fasta", "unlabeled.fasta")
+    out_h5_path = output_dir / cfg["preprocessing"].get("out_h5", "fcgr_kaos.h5")
+    res = cfg["preprocessing"].get("fcgr_resolution", 32)
 
-    print(f"Using device: {device}")
+    printv(f"Erzeuge AMP-HDF5 in: {out_h5_path}")
+    printv(f"  Compass JSON:     {compass_json_path}")
+    printv(f"  Unlabeled FASTA:  {unlabeled_fasta_path}")
+    printv(f"  FCGR-Auflösung:   {res}")
 
     # --------------------------
     # Load Compass
     # --------------------------
-    data = json.loads(compass_json.read_text())
+    data = json.loads(compass_json_path.read_text())
     entries = data.get("data", [])
     seq_labels = {}
 
@@ -301,6 +317,7 @@ def build_dataset(data_dir, output_dir,
         compass_kept += 1
         label = 1 if is_antibacterial_from_compass(entry) else 0
 
+        # wenn es dieselbe Sequenz mehrfach gibt, gewinnt das "positivere" Label
         if seq not in seq_labels or label > seq_labels[seq]:
             seq_labels[seq] = label
 
@@ -311,7 +328,7 @@ def build_dataset(data_dir, output_dir,
     fasta_kept = 0
     fasta_dropped = 0
 
-    for rec in parse_fasta(unlabeled_fasta):
+    for rec in parse_fasta(unlabeled_fasta_path):
         raw_seq = rec["seq"]
         fasta_total += 1
 
@@ -321,6 +338,7 @@ def build_dataset(data_dir, output_dir,
             continue
 
         fasta_kept += 1
+        # nur neue Sequenzen hinzufügen; existierende (beschriftete) nicht überschreiben
         if seq not in seq_labels:
             seq_labels[seq] = 0
 
@@ -329,90 +347,93 @@ def build_dataset(data_dir, output_dir,
     # --------------------------
     sequences = list(seq_labels.keys())
     labels = np.array([seq_labels[s] for s in sequences], dtype=np.int8)
-    
 
-    printv("=== Sequence Cleaning Summary ===")
+    printv("=== AMP Sequence Cleaning Summary ===")
     printv(f"Compass sequences: {compass_total}")
     printv(f"  kept:    {compass_kept}")
     printv(f"  dropped: {compass_dropped}")
     printv(f"FASTA sequences:   {fasta_total}")
     printv(f"  kept:    {fasta_kept}")
     printv(f"  dropped: {fasta_dropped}")
-    printv("---------------------------------")
+    printv("-------------------------------------")
     printv(f"Total unique cleaned sequences kept: {len(sequences)}")
-    printv(f"Positives: {labels.sum()}")
-    printv("=================================\n")
+    printv(f"Positives (Label 1): {labels.sum()}")
+    printv("=====================================\n")
 
-    X = compute_fcgrs(sequences, res )
-    
+    # FCGR-Bilder berechnen
+    X = compute_fcgrs(sequences, res)
 
     # --------------------------
     # Save HDF5
     # --------------------------
-    with h5py.File(out_h5, "w") as hf:
+    with h5py.File(out_h5_path, "w") as hf:
         hf.create_dataset("X", data=X, dtype=np.float32)
         hf.create_dataset("y", data=labels, dtype=np.int8)
         hf.create_dataset("seqs", data=np.array(sequences, dtype=h5py.string_dtype()))
 
-    print(f"Saved dataset to {out_h5}")
+    print(f"Saved AMP dataset to {out_h5_path}")
+
 
 def peptidereactor_to_h5():
-    config = get_config()
-    peptidereactor_path = config["preprocessing"].get("peptidereactor_path", None)
+    cfg = get_config()
+    peptidereactor_path = cfg["preprocessing"].get("peptidereactor_path", None)
     if peptidereactor_path is None:
         raise ValueError("Peptidereactor Pfad ist nicht in der Konfigurationsdatei angegeben.")
+
+    peptidereactor_path = Path(peptidereactor_path)
     printv(f"Konvertiere Peptidereactor Daten zu H5: {peptidereactor_path}")
-    # for each folder in the path
-    for folder in Path(peptidereactor_path).iterdir():
-        if folder.is_dir():
-            printv(f"Verarbeite Ordner: {folder.name}")
-            # checken ob es schon eine .h5 Datei in dem Ordner gibt
-            h5_files = list(folder.glob("*.h5"))
-            if h5_files:
-                printv(f".h5 Datei bereits vorhanden in {folder.name}, überspringe Konvertierung.")
+
+    res = cfg["preprocessing"].get("fcgr_resolution", 32)
+
+    for folder in peptidereactor_path.iterdir():
+        if not folder.is_dir():
+            continue
+
+        printv(f"Verarbeite Ordner: {folder.name}")
+        h5_files = list(folder.glob("*.h5"))
+        if h5_files:
+            printv(f".h5 Datei bereits vorhanden in {folder.name}, überspringe Konvertierung.")
+            continue
+
+        print(f"Erstelle .h5 Datei für {folder.name} ...")
+
+        sequences = []
+        labels = []
+
+        fasta_path = folder / "seqs.fasta"
+        classes_path = folder / "classes.txt"
+
+        if not fasta_path.exists() or not classes_path.exists():
+            printv(f"FASTA oder classes.txt nicht gefunden in {folder.name}, überspringe Ordner.")
+            continue
+
+        class_lines = classes_path.read_text().strip().splitlines()
+
+        for i, line in enumerate(fasta_path.read_text().splitlines()):
+            if line.startswith(">"):
                 continue
-            else: 
-                print(f"Erstelle .h5 Datei für {folder.name} ...")
-                
-                
-                sequences = []  # Liste der Sequenzen
-                labels = []     # Liste der Labels
-                fasta_path = folder / "seqs.fasta"
-                #f"{peptidereactor_path}/{folder.name}/seqs.fasta"
-                if fasta_path.exists() is False:
-                    #printv(f"FASTA Datei nicht gefunden in {folder.name}, überspringe Ordner.")
-                    continue
-                else: 
-                    #printv(f"Lade FASTA Datei aus {fasta_path}")
-                    pass
-                for i, line in enumerate(fasta_path.read_text().splitlines(), start=-1):
-                    if not line.startswith(">"):
-                        #print(f"Line {i}: {line}")  # i is the line number
-                        sequences.append(line)
-                        labels.append((folder/"classes.txt").read_text().strip().splitlines()[int(i//2)-1])  # integer label from classes.txt
-                X = compute_fcgrs(sequences=sequences, res=config["preprocessing"].get("fcgr_resolution", 32))
-                out_h5 = folder / f"{folder.name}.h5"
-                with h5py.File(out_h5, "w") as hf:
-                    hf.create_dataset("X", data=X, dtype=np.float32)
-                    hf.create_dataset("y", data=labels, dtype=np.int8)
-                    hf.create_dataset("seqs", data=np.array(sequences, dtype=h5py.string_dtype()))
+            sequences.append(line)
+            # dein ursprünglicher Index-Trick: int(i//2)-1 – ich gehe davon aus, dass das so gewollt ist:
+            labels.append(int(class_lines[int(i // 2)]))
 
-                print(f"Saved dataset to {out_h5}")
-                
-                
+        X = compute_fcgrs(sequences=sequences, res=res)
+        out_h5 = folder / f"{folder.name}.h5"
+        with h5py.File(out_h5, "w") as hf:
+            hf.create_dataset("X", data=X, dtype=np.float32)
+            hf.create_dataset("y", data=labels, dtype=np.int8)
+            hf.create_dataset("seqs", data=np.array(sequences, dtype=h5py.string_dtype()))
+
+        print(f"Saved dataset to {out_h5}")
+
 if __name__ == "__main__":
-    load_config("../../sample_config.yaml")
-    config = get_config()
-    print(config["paths"].get("data_dir","data"))
-    
-    build_dataset(
-        data_dir= config["paths"].get("data_dir","data")+"/amp/",
-        output_dir=config["paths"].get("data_dir","data")+"/amp/",
-        compass_json=config["preprocessing"].get("compass_json","compass_data.json"),
-        unlabeled_fasta=config["preprocessing"].get("unlabeled_fasta","unlabeled.fasta"),
-        out_h5=config["preprocessing"].get("out_h5","fcgr_kaos.h5"),
-        res=config["preprocessing"].get("fcgr_resolution",32),
-        device=config["preprocessing"].get("device","cpu"),
+    load_config("sample_config.yaml")
+    cfg = get_config()
 
-    )
-                
+    src = cfg["preprocessing"].get("source", "amp")
+
+    if src == "amp":
+        amp_to_h5()
+    elif src == "peptidereactor":
+        peptidereactor_to_h5()
+    else:
+        raise ValueError(f"Unknown preprocessing.source: {src}")

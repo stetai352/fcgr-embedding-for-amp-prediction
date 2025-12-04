@@ -1,8 +1,16 @@
-# sample config.yaml
-
-
 paths:
+  # Base data directory
   data_dir: "./data"
+
+  # AMP-specific data / outputs
+  amp_dir: "./data/amp"
+  out_amp: "./outputs/amp"
+
+  # Peptidereactor data / outputs
+  peptidereactor_dir: "./data/peptidereactor"
+  out_peptidereactor: "./outputs/peptidereactor"
+
+  # Legacy paths for your other preprocessing / visualization
   data_raw_pos: &data_raw_pos "./data/1-raw/positive.fasta"
   data_raw_unl: &data_raw_unl "./data/1-raw/unlabeled.fasta"
   data_fil_pos: &data_fil_pos "./data/2-cleaned/positive_filtered.fasta"
@@ -10,63 +18,124 @@ paths:
   data_fil_red_unl: &data_fil_red_unl "./data/3-filtered/unlabeled_filtered_red.fasta"
   problems: "./data/problems.h5"
 
+preprocessing:
+  # Switch which data source should be processed:
+  #   "amp"            → AMP dataset (Compass + unlabeled FASTA) → H5 to ./data/amp/
+  #   "peptidereactor" → Peptidereactor folder → H5 to ./data/peptidereactor/<folder>/
+  source: "amp"          # or "peptidereactor"
 
-preprocessing: 
-  peptidereactor_path: "./data/peptidereactor/"
-  preprocess: True
+  preprocess: false
   fcgr_resolution: 32
-  #out_h5: "./data/amp/"
-  out_h5: "fcgr_kaos.h5"
+  out_h5: "fcgr_kaos.h5"  # H5 filename for AMP: ./data/amp/fcgr_kaos.h5
 
-filter:
-  input_file: *data_raw_unl
-  output: *data_fil_unl
-  key: "unlabled" #positive, unlabeled, all
-  min: 5
-  max : 200
+  # AMP-specific input files (relative to paths.amp_dir)
+  compass_json: "compass_data.json"
+  unlabeled_fasta: "unlabeled.fasta"
 
-redundancy:
-  output: *data_fil_red_unl
-  input_unl: *data_fil_unl
-  input_pos: *data_fil_pos
+  # Base folder for Peptidereactor
+  peptidereactor_path: "./data/peptidereactor/"
 
 viz:
   input_file_unl: *data_fil_unl
   output: "./outputs/analysis/length_viz/"
-  key: "filtered_unlabled" #positive_filtered, unlabeled_filtered
+  key: "filtered_unlabled"
   min: 0
   max: 200
   bins: 40
 
-benchmark: 
-  sampling_benchmark: True
-
-
+benchmark:
+  sampling_benchmark: true
 
 logging:
-  verbosity: "debug"   
-  # Optionen: debug, info, warning, error 
-  # debug gibt alles aus 
-  # info nur infos warnungen und fehler 
-  # warning warnungen und Fehler 
-  # error nur Fehler
+  verbosity: "debug"
 
 training:
-  train: False # gibt an ob trainiert werden soll 
+  train: false
   batch_size: 32
   learning_rate: 0.001
-  
+
 sampling:
-  problem: "is_amp" # "all" is_amp, is_antibacterial, is_hydrophil, .....
-  sample: True
-  resample: False # Erneuetes Samplen von bereits gesampleten Daten, z.B. wenn der Code einer Strategie angepasst wurde
-  method: "all" # "all", "puSpy", "puPostiveUnlabled", "random,puSpy,..." Eine durch Kommata getrennte Aufzählung
-  paramRandom: # RandomSampler
-    ratio_unlabeled: # Size of negative data should match this ratio of size of unlabeled data.
-    ratio_labeled: # Size of negative data should match this ratio of size of labeled data.
-  paramClassPosterior: # Class_PosteriorRead pulearn documentation for details
-    C: 
-    kernel:
-    gamma:
-    probability:
-    hold_out_ratio:
+  # which problem inside the H5
+  problem: "is_amp"
+
+  # global switches
+  sample: true
+  resample: false
+
+  # one or multiple sampling methods:
+  #   "random"
+  #   "decoy"
+  #   "spy"
+  #   "class_posterior"
+  #   "sequential"
+  #   "centroid"
+  #   "ocsvm"
+  #   "iforest"
+  #   "self_training"
+  # or a comma-separated combination, e.g. "random,decoy"
+  # or "all" to run every available strategy
+  method: "all"
+
+  # Output folders for sampled files
+  peptidereactor_out_path: "./outputs/peptidereactor"
+  analysis_out_path: "./outputs/peptidereactor/analysis"
+
+  # Parameters for RandomSampler
+  paramRandom:
+    ratio_unlabeled: 1.0   # fraction of U to keep as negatives if ratio_labeled == 0
+    ratio_labeled: 0.0     # if >0: negatives = ratio_labeled * |P|
+
+  # Parameters for DecoySampler (XGBoost-based PU decoy)
+  # (shared block name with SpySampler; different keys used by each)
+  paramSpy:
+    # DecoySampler-specific:
+    q_rn: 0.05             # quantile of U with lowest score to treat as RN
+    rn_min: 50             # minimum number of reliable negatives
+    num_round: 300         # XGBoost boosting rounds
+    seed: 123              # random seed
+
+    # SpySampler-specific (used only if method includes "spy"):
+    spy_ratio: 0.15        # fraction of P that become spies
+    spy_quantile: 0.10     # quantile on spy scores to set RN threshold
+
+  # Parameters for ClassPosteriorSampler (Elkan & Noto / pulearn)
+  paramClassPosterior:
+    C: 10
+    kernel: "rbf"
+    gamma: 0.4
+    probability: true
+    hold_out_ratio: 0.2
+    neg_threshold: 0.5     # U with P(y=1|x) < neg_threshold become RN
+
+  # Parameters for SequentialSampler (deterministic baseline)
+  paramSequential:
+    max_negatives: null    # or an integer cap; null → "all U with stride"
+    step: 1                # stride through U indices (1 = every index)
+
+  # Parameters for CentroidSampler (distance to positive centroid)
+  paramCentroid:
+    q_rn: 0.05             # top (farthest) quantile of U to treat as RN
+    rn_min: 50             # minimum number of reliable negatives
+
+  # Parameters for OCSVMSampler (One-Class SVM)
+  paramOCSVM:
+    kernel: "rbf"
+    nu: 0.1                # fraction of outliers upper bound
+    gamma: 0.1
+    q_rn: 0.05             # quantile of lowest scores to treat as RN
+    rn_min: 50
+
+  # Parameters for IsolationForestSampler
+  paramIsolationForest:
+    n_estimators: 100
+    max_samples: "auto"
+    q_rn: 0.05             # quantile of lowest scores to treat as RN
+    rn_min: 50
+
+  # Parameters for SelfTrainingSampler (iterative PU self-training)
+  paramSelfTraining:
+    init_rn_frac: 0.05     # initial fraction of U chosen as RN
+    neg_threshold: 0.1     # P(y=1|x) < threshold → RN
+    rn_min: 50
+    max_iter: 5
+    num_round: 200         # XGBoost rounds per iteration
