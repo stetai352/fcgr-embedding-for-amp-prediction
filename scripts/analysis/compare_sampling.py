@@ -32,6 +32,7 @@ from scripts.helpers.config_loader import load_config, get_config
 from scripts.helpers.helpers import printv, log_time
 
 
+
 def _suffix_match(stem: str, strategies):
     """
     Robustly detect strategy as a suffix in the filename stem.
@@ -111,13 +112,12 @@ def compare_sampling_and_plot():
         return
 
     # Strategy names as they appear as suffixes in filenames
-    # include all implemented samplers
+    # include all implemented samplers (sequential removed)
     strategies = [
         "random",
         "decoy",
         "spy",
         "class_posterior",
-        "sequential",
         "centroid",
         "ocsvm",
         "iforest",
@@ -312,8 +312,11 @@ def compare_sampling_and_plot():
 
     # ============= PLOTS =============
 
+    # Common settings for label size so everything fits nicely
+    label_fontsize = 8
+
     # 1) RN_neg_recall (recall of true negatives)
-    fig1, ax1 = plt.subplots()
+    fig1, ax1 = plt.subplots(figsize=(8, 4))
     x = np.arange(len(grouped))
     width = 0.6
 
@@ -325,10 +328,11 @@ def compare_sampling_and_plot():
         capsize=5,
     )
     ax1.set_xticks(x)
-    ax1.set_xticklabels(grouped["strategy"])
+    ax1.set_xticklabels(grouped["strategy"], rotation=45, ha="right", fontsize=label_fontsize)
     ax1.set_ylim(0, 1.05)
-    ax1.set_ylabel("RN_neg_recall (mean ± std)")
-    ax1.set_title("Recall of true negatives per sampling strategy")
+    ax1.set_ylabel("RN_neg_recall (mean ± std)", fontsize=label_fontsize)
+    ax1.set_title("Recall of true negatives per sampling strategy", fontsize=label_fontsize + 2)
+    ax1.tick_params(axis="y", labelsize=label_fontsize)
 
     fig1.tight_layout()
     out_plot1 = analysis_dir / "sampling_RN_neg_recall.png"
@@ -337,7 +341,7 @@ def compare_sampling_and_plot():
     printv(f"Plot saved: {out_plot1}", "info")
 
     # 2) Fraction of dropped negatives
-    fig2, ax2 = plt.subplots()
+    fig2, ax2 = plt.subplots(figsize=(8, 4))
     ax2.bar(
         x,
         grouped["dropped_neg_frac_mean"],
@@ -346,10 +350,11 @@ def compare_sampling_and_plot():
         capsize=5,
     )
     ax2.set_xticks(x)
-    ax2.set_xticklabels(grouped["strategy"])
+    ax2.set_xticklabels(grouped["strategy"], rotation=45, ha="right", fontsize=label_fontsize)
     ax2.set_ylim(0, 1.05)
-    ax2.set_ylabel("Fraction of dropped true negatives (mean ± std)")
-    ax2.set_title("How many true negatives does each strategy drop?")
+    ax2.set_ylabel("Fraction of dropped true negatives (mean ± std)", fontsize=label_fontsize)
+    ax2.set_title("How many true negatives does each strategy drop?", fontsize=label_fontsize + 2)
+    ax2.tick_params(axis="y", labelsize=label_fontsize)
 
     fig2.tight_layout()
     out_plot2 = analysis_dir / "sampling_dropped_negatives_fraction.png"

@@ -67,7 +67,6 @@ sampling:
   #   "decoy"
   #   "spy"
   #   "class_posterior"
-  #   "sequential"
   #   "centroid"
   #   "ocsvm"
   #   "iforest"
@@ -82,21 +81,23 @@ sampling:
 
   # Parameters for RandomSampler
   paramRandom:
-    ratio_unlabeled: 1.0   # fraction of U to keep as negatives if ratio_labeled == 0
+    ratio_unlabeled: 0.5   # fraction of U to keep as negatives if ratio_labeled == 0
     ratio_labeled: 0.0     # if >0: negatives = ratio_labeled * |P|
 
   # Parameters for DecoySampler (XGBoost-based PU decoy)
-  # (shared block name with SpySampler; different keys used by each)
-  paramSpy:
-    # DecoySampler-specific:
+  paramDecoy:
     q_rn: 0.05             # quantile of U with lowest score to treat as RN
-    rn_min: 50             # minimum number of reliable negatives
+    rn_min: 10             # minimum number of reliable negatives
     num_round: 300         # XGBoost boosting rounds
     seed: 123              # random seed
 
-    # SpySampler-specific (used only if method includes "spy"):
+  # Parameters for SpySampler (PU Spy method)
+  paramSpy:
     spy_ratio: 0.15        # fraction of P that become spies
     spy_quantile: 0.10     # quantile on spy scores to set RN threshold
+    rn_min: 10             # minimum number of reliable negatives
+    num_round: 300         # XGBoost rounds
+    seed: 123              # random seed
 
   # Parameters for ClassPosteriorSampler (Elkan & Noto / pulearn)
   paramClassPosterior:
@@ -107,15 +108,10 @@ sampling:
     hold_out_ratio: 0.2
     neg_threshold: 0.5     # U with P(y=1|x) < neg_threshold become RN
 
-  # Parameters for SequentialSampler (deterministic baseline)
-  paramSequential:
-    max_negatives: null    # or an integer cap; null → "all U with stride"
-    step: 1                # stride through U indices (1 = every index)
-
   # Parameters for CentroidSampler (distance to positive centroid)
   paramCentroid:
     q_rn: 0.05             # top (farthest) quantile of U to treat as RN
-    rn_min: 50             # minimum number of reliable negatives
+    rn_min: 10             # minimum number of reliable negatives
 
   # Parameters for OCSVMSampler (One-Class SVM)
   paramOCSVM:
@@ -123,19 +119,19 @@ sampling:
     nu: 0.1                # fraction of outliers upper bound
     gamma: 0.1
     q_rn: 0.05             # quantile of lowest scores to treat as RN
-    rn_min: 50
+    rn_min: 10
 
   # Parameters for IsolationForestSampler
   paramIsolationForest:
     n_estimators: 100
     max_samples: "auto"
     q_rn: 0.05             # quantile of lowest scores to treat as RN
-    rn_min: 50
+    rn_min: 10
 
   # Parameters for SelfTrainingSampler (iterative PU self-training)
   paramSelfTraining:
     init_rn_frac: 0.05     # initial fraction of U chosen as RN
     neg_threshold: 0.1     # P(y=1|x) < threshold → RN
-    rn_min: 50
+    rn_min: 10
     max_iter: 5
     num_round: 200         # XGBoost rounds per iteration
