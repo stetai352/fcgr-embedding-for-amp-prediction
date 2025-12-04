@@ -149,24 +149,36 @@ class Sampler:
 
 class RandomSampler(Sampler):
     """
-    Simple baseline:
+    Simple baseline random sampler:
+
       - keep all positives P
-      - draw a random subset of U as negatives
+      - from the unlabeled set U (y == 0), draw a random subset as negatives
+
+    Two ways to control the amount of negatives:
+
+      * ratio_labeled > 0.0:
+          number_neg ≈ ratio_labeled * |P|
+      * otherwise (ratio_labeled == 0.0):
+          number_neg ≈ ratio_unlabeled * |U|
+
+    In all cases, the negatives are sampled uniformly at random from U without replacement.
     """
 
     def __init__(
         self,
         ratio_labeled: float = 0.0,
-        ratio_unlabeled: float = 1.0,
+        ratio_unlabeled: float = 0.5,  # classic: use a subset, not all U
         seed: int = 123,
     ):
         super().__init__("random", seed=seed)
         self.ratio_labeled = ratio_labeled or 0.0
-        self.ratio_unlabeled = ratio_unlabeled or 1.0
+        self.ratio_unlabeled = ratio_unlabeled or 0.5
 
     def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray):
+        # keep all positives
         self.idx_pos_keep = idx_P.copy()
 
+        # decide how many negatives from the unlabeled set U
         if self.ratio_labeled > 0.0:
             number_neg = int(self.ratio_labeled * len(idx_P))
             printv(
@@ -178,22 +190,31 @@ class RandomSampler(Sampler):
                     "[random] Not enough unlabeled. Using all U as negatives.",
                     "warning"
                 )
-                self.idx_neg_keep = idx_U.copy()
+                self.idx_neg_keep = np.sort(idx_U.copy())
                 return
         else:
             if self.ratio_unlabeled > 1.0:
                 printv("[random] ratio_unlabeled > 1. Clamping to 1.", "warning")
                 self.ratio_unlabeled = 1.0
+            elif self.ratio_unlabeled <= 0.0:
+                printv(
+                    "[random] ratio_unlabeled <= 0. Using a default of 0.5.",
+                    "warning"
+                )
+                self.ratio_unlabeled = 0.5
+
             number_neg = int(self.ratio_unlabeled * len(idx_U))
             printv(
                 f"[random] ratio_unlabeled={self.ratio_unlabeled} → target RN={number_neg}",
                 "info"
             )
 
+        # clamp and sample
         number_neg = max(1, min(number_neg, len(idx_U)))
         chosen = np.random.choice(idx_U, size=number_neg, replace=False)
-        self.idx_neg_keep = np.sort(chosen)
 
+        # we sort for reproducibility and consistency later
+        self.idx_neg_keep = np.sort(chosen)
 
 # ---------------------------------------------------------------------------
 # Decoy Sampler (XGBoost)
@@ -503,59 +524,6 @@ class ClassPosteriorSampler(Sampler):
             idx_RN = idx_U[order[:k_q]]
 
         self.idx_neg_keep = np.sort(idx_RN)
-
-
-# ---------------------------------------------------------------------------
-# Sequential Sampler (deterministic baseline)
-# ---------------------------------------------------------------------------
-
-class SequentialSampler(Sampler):
-    """
-    Deterministic baseline:
-      - keep all positives P
-      - select unlabeled indices in a deterministic sequential way:
-          * optional stride 'step' through U (default 1)
-          * optional 'max_negatives' cap
-    This does NOT use X_flat and is mainly for debugging / ablation.
-    """
-
-    def __init__(
-        self,
-        max_negatives: int | None = None,
-        step: int = 1,
-        seed: int = 123,
-    ):
-        super().__init__("sequential", seed=seed)
-        self.max_negatives = max_negatives
-        self.step = max(1, int(step))
-
-    def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray):
-        self.idx_pos_keep = idx_P.copy()
-
-        # select U in index order with given stride
-        if self.max_negatives is None or self.max_negatives <= 0:
-            chosen = idx_U[::self.step]
-            printv(
-                f"[sequential] Selecting U sequentially with step={self.step}, "
-                f"count={len(chosen)}",
-                "info"
-            )
-        else:
-            chosen = idx_U[::self.step][: self.max_negatives]
-            printv(
-                f"[sequential] Selecting up to max_negatives={self.max_negatives} "
-                f"with step={self.step}, actual count={len(chosen)}",
-                "info"
-            )
-
-        if chosen.size == 0:
-            printv(
-                "[sequential] No unlabeled selected; using last unlabeled as a fallback.",
-                "warning"
-            )
-            chosen = np.array([idx_U[-1]], dtype=np.int64)
-
-        self.idx_neg_keep = np.sort(chosen)
 
 
 # ---------------------------------------------------------------------------
@@ -891,7 +859,6 @@ SAMPLING_STRATEGIES = {
     "decoy": DecoySampler,
     "spy": SpySampler,
     "class_posterior": ClassPosteriorSampler,
-    "sequential": SequentialSampler,
     "centroid": CentroidSampler,
     "ocsvm": OCSVMSampler,
     "iforest": IsolationForestSampler,
@@ -910,11 +877,11 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
     prm_random = sampling_cfg.get("paramRandom", {}) or {}
     prm_spy = sampling_cfg.get("paramSpy", {}) or {}
     prm_cp = sampling_cfg.get("paramClassPosterior", {}) or {}
-    prm_seq = sampling_cfg.get("paramSequential", {}) or {}
     prm_centroid = sampling_cfg.get("paramCentroid", {}) or {}
     prm_ocsvm = sampling_cfg.get("paramOCSVM", {}) or {}
     prm_iforest = sampling_cfg.get("paramIsolationForest", {}) or {}
     prm_self = sampling_cfg.get("paramSelfTraining", {}) or {}
+    prm_decoy = sampling_cfg.get("paramDecoy", {}) or {}
 
     if strategy_names == "all":
         names = list(SAMPLING_STRATEGIES.keys())
@@ -937,11 +904,12 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
             )
         elif strategy_name == "decoy":
             sampler = DecoySampler(
-                q_rn=prm_spy.get("q_rn", 0.05),
-                rn_min=prm_spy.get("rn_min", 50),
-                num_round=prm_spy.get("num_round", 300),
-                seed=prm_spy.get("seed", default_seed),
+                q_rn=prm_decoy.get("q_rn", 0.05),
+                rn_min=prm_decoy.get("rn_min", 50),
+                num_round=prm_decoy.get("num_round", 300),
+                seed=prm_decoy.get("seed", default_seed),
             )
+
         elif strategy_name == "spy":
             sampler = SpySampler(
                 spy_ratio=prm_spy.get("spy_ratio", 0.15),
@@ -958,12 +926,6 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
                 probability=prm_cp.get("probability", True),
                 hold_out_ratio=prm_cp.get("hold_out_ratio", 0.2),
                 neg_threshold=prm_cp.get("neg_threshold", 0.5),
-                seed=default_seed,
-            )
-        elif strategy_name == "sequential":
-            sampler = SequentialSampler(
-                max_negatives=prm_seq.get("max_negatives", None),
-                step=prm_seq.get("step", 1),
                 seed=default_seed,
             )
         elif strategy_name == "centroid":
