@@ -73,6 +73,7 @@ sampling:
   #   "self_training"
   # or a comma-separated combination, e.g. "random,decoy"
   # or "all" to run every available strategy
+  hide_pos_frac: 0.3
   method: "all"
 
   # Output folders for sampled files
@@ -86,7 +87,7 @@ sampling:
 
   # Parameters for DecoySampler (XGBoost-based PU decoy)
   paramDecoy:
-    q_rn: 0.05             # quantile of U with lowest score to treat as RN
+    q_rn: 0.2            # quantile of U with lowest score to treat as RN
     rn_min: 10             # minimum number of reliable negatives
     num_round: 300         # XGBoost boosting rounds
     seed: 123              # random seed
@@ -110,7 +111,7 @@ sampling:
 
   # Parameters for CentroidSampler (distance to positive centroid)
   paramCentroid:
-    q_rn: 0.05             # top (farthest) quantile of U to treat as RN
+    q_rn: 0.2            # top (farthest) quantile of U to treat as RN
     rn_min: 10             # minimum number of reliable negatives
 
   # Parameters for OCSVMSampler (One-Class SVM)
@@ -118,20 +119,46 @@ sampling:
     kernel: "rbf"
     nu: 0.1                # fraction of outliers upper bound
     gamma: 0.1
-    q_rn: 0.05             # quantile of lowest scores to treat as RN
+    q_rn: 0.2             # quantile of lowest scores to treat as RN
     rn_min: 10
 
   # Parameters for IsolationForestSampler
   paramIsolationForest:
     n_estimators: 100
     max_samples: "auto"
-    q_rn: 0.05             # quantile of lowest scores to treat as RN
+    q_rn: 0.2            # quantile of lowest scores to treat as RN
     rn_min: 10
 
   # Parameters for SelfTrainingSampler (iterative PU self-training)
   paramSelfTraining:
-    init_rn_frac: 0.05     # initial fraction of U chosen as RN
+    init_rn_frac: 0.2     # initial fraction of U chosen as RN
     neg_threshold: 0.1     # P(y=1|x) < threshold → RN
     rn_min: 10
     max_iter: 5
     num_round: 200         # XGBoost rounds per iteration
+
+  paramNNPU:
+    # MLP architecture
+    hidden_dim: 128        # your choice; 512 like the script is also fine
+
+    # nnPU training hyperparams
+    lr: 0.0005
+    epochs: 15
+    batch_size: 256
+
+    # Class prior π
+    # - if pi is null / omitted → estimate via Elkan–Noto
+    # - if you know it (e.g. 0.1), set it here
+    pi: null               # or 0.1, 0.2, ...
+
+    # Elkan–Noto π-estimator settings (only used if pi: null)
+    pi_est_epochs: 10
+    pi_est_batch_size: 256
+
+    # RN selection from U (lower tail of P(y=1|x))
+    q_rn: 0.2             # 5% lowest prob become RN
+    rn_min: 10             # at least this many RN
+
+    # Device & seed
+    device: null           # "cuda", "cpu", or null for auto
+    seed: 123

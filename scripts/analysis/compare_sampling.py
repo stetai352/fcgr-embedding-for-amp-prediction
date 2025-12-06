@@ -32,7 +32,6 @@ from scripts.helpers.config_loader import load_config, get_config
 from scripts.helpers.helpers import printv, log_time
 
 
-
 def _suffix_match(stem: str, strategies):
     """
     Robustly detect strategy as a suffix in the filename stem.
@@ -112,7 +111,7 @@ def compare_sampling_and_plot():
         return
 
     # Strategy names as they appear as suffixes in filenames
-    # include all implemented samplers (sequential removed)
+    # include all implemented samplers
     strategies = [
         "random",
         "decoy",
@@ -122,6 +121,7 @@ def compare_sampling_and_plot():
         "ocsvm",
         "iforest",
         "self_training",
+        "nnpu",
     ]
 
     # Global aggregates
@@ -315,49 +315,67 @@ def compare_sampling_and_plot():
     # Common settings for label size so everything fits nicely
     label_fontsize = 8
 
-    # 1) RN_neg_recall (recall of true negatives)
-    fig1, ax1 = plt.subplots(figsize=(8, 4))
-    x = np.arange(len(grouped))
-    width = 0.6
+    # Use only strategies actually present in the dataframe
+    strategies_for_plot = sorted(df["strategy"].unique())
 
-    ax1.bar(
-        x,
-        grouped["RN_neg_recall_mean"],
-        yerr=grouped["RN_neg_recall_std"],
-        width=width,
-        capsize=5,
+    # 1) Boxplot for RN_neg_recall (recall of true negatives)
+    fig1, ax1 = plt.subplots(figsize=(8, 4))
+
+    data_recall = [
+        df[df["strategy"] == s]["RN_neg_recall"].values
+        for s in strategies_for_plot
+    ]
+
+    ax1.boxplot(
+        data_recall,
+        labels=strategies_for_plot,
+        showfliers=True,  # set False if you want to hide outliers
     )
-    ax1.set_xticks(x)
-    ax1.set_xticklabels(grouped["strategy"], rotation=45, ha="right", fontsize=label_fontsize)
+
+    ax1.set_xticklabels(
+        strategies_for_plot,
+        rotation=45,
+        ha="right",
+        fontsize=label_fontsize,
+    )
     ax1.set_ylim(0, 1.05)
-    ax1.set_ylabel("RN_neg_recall (mean ± std)", fontsize=label_fontsize)
+    ax1.set_ylabel("RN_neg_recall", fontsize=label_fontsize)
     ax1.set_title("Recall of true negatives per sampling strategy", fontsize=label_fontsize + 2)
     ax1.tick_params(axis="y", labelsize=label_fontsize)
 
     fig1.tight_layout()
-    out_plot1 = analysis_dir / "sampling_RN_neg_recall.png"
+    out_plot1 = analysis_dir / "sampling_RN_neg_recall_boxplot.png"
     fig1.savefig(out_plot1, dpi=200)
     plt.close(fig1)
     printv(f"Plot saved: {out_plot1}", "info")
 
-    # 2) Fraction of dropped negatives
+    # 2) Boxplot for fraction of dropped negatives
     fig2, ax2 = plt.subplots(figsize=(8, 4))
-    ax2.bar(
-        x,
-        grouped["dropped_neg_frac_mean"],
-        yerr=grouped["dropped_neg_frac_std"],
-        width=width,
-        capsize=5,
+
+    data_dropped = [
+        df[df["strategy"] == s]["dropped_neg_frac"].values
+        for s in strategies_for_plot
+    ]
+
+    ax2.boxplot(
+        data_dropped,
+        labels=strategies_for_plot,
+        showfliers=True,
     )
-    ax2.set_xticks(x)
-    ax2.set_xticklabels(grouped["strategy"], rotation=45, ha="right", fontsize=label_fontsize)
+
+    ax2.set_xticklabels(
+        strategies_for_plot,
+        rotation=45,
+        ha="right",
+        fontsize=label_fontsize,
+    )
     ax2.set_ylim(0, 1.05)
-    ax2.set_ylabel("Fraction of dropped true negatives (mean ± std)", fontsize=label_fontsize)
-    ax2.set_title("How many true negatives does each strategy drop?", fontsize=label_fontsize + 2)
+    ax2.set_ylabel("Fraction of dropped true negatives", fontsize=label_fontsize)
+    ax2.set_title("Dropped true negatives per sampling strategy", fontsize=label_fontsize + 2)
     ax2.tick_params(axis="y", labelsize=label_fontsize)
 
     fig2.tight_layout()
-    out_plot2 = analysis_dir / "sampling_dropped_negatives_fraction.png"
+    out_plot2 = analysis_dir / "sampling_dropped_negatives_fraction_boxplot.png"
     fig2.savefig(out_plot2, dpi=200)
     plt.close(fig2)
     printv(f"Plot saved: {out_plot2}", "info")

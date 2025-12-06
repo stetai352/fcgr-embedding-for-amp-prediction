@@ -3,6 +3,10 @@ import math
 from pathlib import Path
 import random
 import string
+import torch
+import torch.nn as nn
+import torch.optim as optim
+
 
 import h5py
 import numpy as np
@@ -24,15 +28,30 @@ class Sampler:
 
     Workflow per file:
       - read HDF5 (X, y, seqs)
-      - determine indices of positives (P: y==1) and unlabeled (U: y==0)
+      - interpret y as *true labels* (1 = true positive, 0 = true negative)
+      - internally corrupt labels into PU format for the sampler:
+          * keep some positives as labeled P
+          * hide a fraction of positives into the unlabeled pool U together
+            with all true negatives
       - flatten X (for ML methods)
-      - sample(...) runs strategy-specific selection
-      - write a new HDF5 with same structure (X, y, seqs, orig_idx)
+      - sample(...) runs strategy-specific selection on (P, U)
+      - write a new HDF5 with:
+          * X: subset of examples
+          * y: 1 = positive (from P), 0 = used as negative (RN from U)
+          * seqs
+          * orig_idx: indices into the original file
+
+    Note:
+      hide_pos_frac controls how many true positives are hidden into U.
+      This allows us to later evaluate how often samplers mislabel positives
+      as negatives (RN) by comparing against the original H5.
     """
 
-    def __init__(self, name: str, seed: int = 123):
+    def __init__(self, name: str, seed: int = 123, hide_pos_frac: float = 0.0):
         self.name = name
         self.seed = seed
+        # fraction of true positives to hide into the unlabeled pool
+        self.hide_pos_frac = float(hide_pos_frac)
 
         # set by sample(...)
         self.idx_pos_keep: np.ndarray = np.array([], dtype=np.int64)
@@ -52,7 +71,7 @@ class Sampler:
         with h5py.File(h5_in, "r") as hf_in:
             # X: (N, res, res), y: (N,), seqs: (N,)
             X_h5 = hf_in["X"]
-            y = hf_in["y"][:]
+            y_true = hf_in["y"][:]      # true labels: 1 = pos, 0 = neg
             seqs_raw = hf_in["seqs"][:]
 
             # bytes -> strings
@@ -64,39 +83,102 @@ class Sampler:
             N, res, res2 = X_h5.shape
             assert res == res2, "X is not square (res,res)"
 
-            idx_P = np.where(y == 1)[0]
-            idx_U = np.where(y == 0)[0]
+            idx_pos_true = np.where(y_true == 1)[0]
+            idx_neg_true = np.where(y_true == 0)[0]
 
-            if len(idx_P) == 0:
+            if len(idx_pos_true) == 0:
                 raise RuntimeError(f"[{self.name}] No positives (y==1) in {h5_in}.")
-            if len(idx_U) == 0:
-                raise RuntimeError(f"[{self.name}] No unlabeled (y==0) in {h5_in}.")
+            if len(idx_neg_true) == 0:
+                raise RuntimeError(f"[{self.name}] No negatives (y==0) in {h5_in}.")
 
             printv(f"[{self.name}] N = {N}, res = {res}", "debug")
-            printv(f"[{self.name}] P: {len(idx_P)}   U: {len(idx_U)}", "info")
+            printv(
+                f"[{self.name}] True labels: P={len(idx_pos_true)}   N={len(idx_neg_true)}",
+                "info"
+            )
+
+            # ------------------------------------------------------------------
+            # Corrupt true labels into PU for the sampler:
+            #   - P_labeled: remaining positives that stay labeled as P
+            #   - U_pu: all true negatives + a fraction of positives that we hide
+            # ------------------------------------------------------------------
+            idx_P = idx_pos_true
+            idx_U = idx_neg_true
+
+            if self.hide_pos_frac > 0.0:
+                # how many positives to hide
+                n_pos = len(idx_pos_true)
+                n_hide = int(round(self.hide_pos_frac * n_pos))
+                # ensure we don't hide all positives
+                if n_hide >= n_pos:
+                    n_hide = n_pos - 1
+                if n_hide < 0:
+                    n_hide = 0
+
+                if n_hide > 0:
+                    hide_idx = np.random.choice(idx_pos_true, size=n_hide, replace=False)
+                    idx_P = np.setdiff1d(idx_pos_true, hide_idx)
+                    idx_U = np.concatenate([idx_neg_true, hide_idx])
+
+                    printv(
+                        f"[{self.name}] PU corruption: hiding {n_hide}/{n_pos} "
+                        f"positives into unlabeled pool U (hide_pos_frac={self.hide_pos_frac})",
+                        "info",
+                    )
+                else:
+                    printv(
+                        f"[{self.name}] hide_pos_frac={self.hide_pos_frac} "
+                        f"→ no positives hidden.",
+                        "debug",
+                    )
+            else:
+                printv(
+                    f"[{self.name}] hide_pos_frac=0.0 → no positives hidden; "
+                    f"sampler sees all negatives as unlabeled and all positives labeled.",
+                    "debug",
+                )
+
+            if len(idx_P) == 0:
+                raise RuntimeError(
+                    f"[{self.name}] After hiding positives, no labeled positives left. "
+                    f"Consider lowering hide_pos_frac."
+                )
+            if len(idx_U) == 0:
+                raise RuntimeError(
+                    f"[{self.name}] No unlabeled pool (U) after corruption. "
+                    f"This should not happen."
+                )
+
+            printv(
+                f"[{self.name}] PU view: P_labeled={len(idx_P)}  U={len(idx_U)} "
+                f"(U includes all true negatives and {len(idx_U) - len(idx_neg_true)} hidden positives)",
+                "info",
+            )
 
             printv(f"[{self.name}] Flattening FCGR matrices...", "debug")
             X_flat = X_h5[:].reshape(N, res * res).astype(np.float32)
 
-            # strategy-specific selection
+            # strategy-specific selection on PU (P, U)
             self.sample(X_flat, idx_P, idx_U)
 
             if self.idx_pos_keep.size == 0:
                 printv(
-                    f"[{self.name}] WARNING: no positives selected; defaulting to all P.",
+                    f"[{self.name}] WARNING: no labeled positives selected; "
+                    f"defaulting to all P_labeled.",
                     "warning"
                 )
                 self.idx_pos_keep = idx_P.copy()
             if self.idx_neg_keep.size == 0:
                 raise RuntimeError(
-                    f"[{self.name}] No negatives selected in {h5_in}; "
+                    f"[{self.name}] No negatives (RN) selected in {h5_in}; "
                     f"check parameters."
                 )
 
+            # idx_pos_keep and idx_neg_keep are always in terms of original indices
             idx_keep = np.concatenate([self.idx_pos_keep, self.idx_neg_keep])
             y_keep = np.concatenate([
-                np.ones(len(self.idx_pos_keep), dtype=np.int8),
-                np.zeros(len(self.idx_neg_keep), dtype=np.int8),
+                np.ones(len(self.idx_pos_keep), dtype=np.int8),   # labeled positives
+                np.zeros(len(self.idx_neg_keep), dtype=np.int8),  # RN (from U)
             ])
 
             order = np.argsort(idx_keep)
@@ -151,8 +233,9 @@ class RandomSampler(Sampler):
     """
     Simple baseline random sampler:
 
-      - keep all positives P
-      - from the unlabeled set U (y == 0), draw a random subset as negatives
+      - keep all labeled positives P
+      - from the unlabeled set U (mixture of true negatives and hidden positives),
+        draw a random subset as negatives (RN)
 
     Two ways to control the amount of negatives:
 
@@ -169,13 +252,14 @@ class RandomSampler(Sampler):
         ratio_labeled: float = 0.0,
         ratio_unlabeled: float = 0.5,  # classic: use a subset, not all U
         seed: int = 123,
+        hide_pos_frac: float = 0.0,
     ):
-        super().__init__("random", seed=seed)
+        super().__init__("random", seed=seed, hide_pos_frac=hide_pos_frac)
         self.ratio_labeled = ratio_labeled or 0.0
         self.ratio_unlabeled = ratio_unlabeled or 0.5
 
     def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray):
-        # keep all positives
+        # keep all labeled positives
         self.idx_pos_keep = idx_P.copy()
 
         # decide how many negatives from the unlabeled set U
@@ -216,6 +300,7 @@ class RandomSampler(Sampler):
         # we sort for reproducibility and consistency later
         self.idx_neg_keep = np.sort(chosen)
 
+
 # ---------------------------------------------------------------------------
 # Decoy Sampler (XGBoost)
 # ---------------------------------------------------------------------------
@@ -234,8 +319,9 @@ class DecoySampler(Sampler):
         rn_min: int = 50,
         num_round: int = 300,
         seed: int = 123,
+        hide_pos_frac: float = 0.0,
     ):
-        super().__init__("decoy", seed=seed)
+        super().__init__("decoy", seed=seed, hide_pos_frac=hide_pos_frac)
         self.q_rn = q_rn
         self.rn_min = rn_min
         self.num_round = num_round
@@ -324,8 +410,9 @@ class SpySampler(Sampler):
         rn_min: int = 50,
         num_round: int = 300,
         seed: int = 123,
+        hide_pos_frac: float = 0.0,
     ):
-        super().__init__("spy", seed=seed)
+        super().__init__("spy", seed=seed, hide_pos_frac=hide_pos_frac)
         self.spy_ratio = spy_ratio
         self.spy_quantile = spy_quantile
         self.rn_min = rn_min
@@ -458,8 +545,9 @@ class ClassPosteriorSampler(Sampler):
         hold_out_ratio: float = 0.2,
         neg_threshold: float = 0.5,
         seed: int = 123,
+        hide_pos_frac: float = 0.0,
     ):
-        super().__init__("class_posterior", seed=seed)
+        super().__init__("class_posterior", seed=seed, hide_pos_frac=hide_pos_frac)
         self.C = C
         self.kernel = kernel
         self.gamma = gamma
@@ -543,8 +631,9 @@ class CentroidSampler(Sampler):
         q_rn: float = 0.05,
         rn_min: int = 50,
         seed: int = 123,
+        hide_pos_frac: float = 0.0,
     ):
-        super().__init__("centroid", seed=seed)
+        super().__init__("centroid", seed=seed, hide_pos_frac=hide_pos_frac)
         self.q_rn = q_rn
         self.rn_min = rn_min
 
@@ -603,8 +692,9 @@ class OCSVMSampler(Sampler):
         q_rn: float = 0.05,
         rn_min: int = 50,
         seed: int = 123,
+        hide_pos_frac: float = 0.0,
     ):
-        super().__init__("ocsvm", seed=seed)
+        super().__init__("ocsvm", seed=seed, hide_pos_frac=hide_pos_frac)
         self.kernel = kernel
         self.nu = nu
         self.gamma = gamma
@@ -670,8 +760,9 @@ class IsolationForestSampler(Sampler):
         q_rn: float = 0.05,
         rn_min: int = 50,
         seed: int = 123,
+        hide_pos_frac: float = 0.0,
     ):
-        super().__init__("iforest", seed=seed)
+        super().__init__("iforest", seed=seed, hide_pos_frac=hide_pos_frac)
         self.n_estimators = n_estimators
         self.max_samples = max_samples
         self.q_rn = q_rn
@@ -741,8 +832,9 @@ class SelfTrainingSampler(Sampler):
         max_iter: int = 5,
         num_round: int = 200,
         seed: int = 123,
+        hide_pos_frac: float = 0.0,
     ):
-        super().__init__("self_training", seed=seed)
+        super().__init__("self_training", seed=seed, hide_pos_frac=hide_pos_frac)
         self.init_rn_frac = init_rn_frac
         self.neg_threshold = neg_threshold
         self.rn_min = rn_min
@@ -848,7 +940,353 @@ class SelfTrainingSampler(Sampler):
         )
 
         self.idx_neg_keep = rn_current
+# ---------------------------------------------------------------------------
+# nnPU helpers (MLP, predict_proba, Elkan–Noto pi, training)
+# ---------------------------------------------------------------------------
 
+class MLP(nn.Module):
+    """Simple MLP classifier for flattened FCGR."""
+    def __init__(self, input_dim: int, hidden_dim: int = 512):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(input_dim, hidden_dim),
+            nn.ReLU(inplace=True),
+            nn.Dropout(0.5),
+            nn.Linear(hidden_dim, hidden_dim),
+            nn.ReLU(inplace=True),
+            nn.Dropout(0.5),
+            nn.Linear(hidden_dim, 1)  # logits
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.net(x).squeeze(-1)  # (B,)
+
+
+def nnpu_predict_proba(
+    model: nn.Module,
+    X: np.ndarray,
+    device: str = "cpu",
+    batch_size: int = 4096,
+) -> np.ndarray:
+    """
+    Predict P(y=1|x) for X using sigmoid(model(x)).
+    X: numpy array (N, D)
+    """
+    model.eval()
+    N = X.shape[0]
+    X_t = torch.from_numpy(X).float()
+    probs = np.zeros(N, dtype=np.float32)
+
+    with torch.no_grad():
+        for start in range(0, N, batch_size):
+            end = min(start + batch_size, N)
+            xb = X_t[start:end].to(device)
+            logits = model(xb)
+            pb = torch.sigmoid(logits).cpu().numpy()
+            probs[start:end] = pb
+
+    return probs
+
+
+def estimate_pi_elkan_noto(
+    X_P: np.ndarray,
+    X_U: np.ndarray,
+    device: str = "cpu",
+    epochs: int = 10,
+    batch_size: int = 256,
+    lr: float = 1e-3,
+    hidden_dim: int = 512,
+) -> float:
+    """
+    Estimate class prior pi using Elkan–Noto method.
+
+    Train a classifier to distinguish:
+      s = 1  for labeled positives (P)
+      s = 0  for unlabeled samples (U)
+
+    Then:
+      c  = E_P[ P(s=1 | x) ]
+      mu = E_U[ P(s=1 | x) ]
+      pi = mu / c
+    """
+    nP, D = X_P.shape
+    nU = X_U.shape[0]
+
+    printv(
+        f"[nnpu] Estimating class prior pi (Elkan–Noto): P={nP}, U={nU}",
+        "info"
+    )
+
+    model = MLP(input_dim=D, hidden_dim=hidden_dim).to(device)
+    opt = optim.Adam(model.parameters(), lr=lr)
+    bce = nn.BCEWithLogitsLoss()
+
+    X_P_t = torch.from_numpy(X_P).float().to(device)
+    X_U_t = torch.from_numpy(X_U).float().to(device)
+
+    steps_per_epoch = max(nP, nU) // batch_size + 1
+    half_bs = max(batch_size // 2, 1)
+
+    for epoch in range(1, epochs + 1):
+        model.train()
+        running_loss = 0.0
+
+        for _ in range(steps_per_epoch):
+            idx_p = torch.randint(0, nP, (half_bs,), device=device)
+            idx_u = torch.randint(0, nU, (half_bs,), device=device)
+
+            x_p = X_P_t[idx_p]
+            x_u = X_U_t[idx_u]
+
+            x = torch.cat([x_p, x_u], dim=0)
+            y = torch.cat(
+                [
+                    torch.ones(half_bs, device=device),
+                    torch.zeros(half_bs, device=device),
+                ],
+                dim=0,
+            )
+
+            opt.zero_grad()
+            logits = model(x)
+            loss = bce(logits, y)
+            loss.backward()
+            opt.step()
+
+            running_loss += loss.item()
+
+        avg_loss = running_loss / max(steps_per_epoch, 1)
+        printv(
+            f"[nnpu] [Elkan–Noto Epoch {epoch:03d}] loss={avg_loss:.4f}",
+            "debug",
+        )
+
+    printv("[nnpu] Computing probabilities for Elkan–Noto π estimation...", "debug")
+    prob_P = nnpu_predict_proba(model, X_P, device=device, batch_size=batch_size)
+    prob_U = nnpu_predict_proba(model, X_U, device=device, batch_size=batch_size)
+
+    c_hat = float(prob_P.mean())   # E_P[P(s=1|x)]
+    mu_hat = float(prob_U.mean())  # E_U[P(s=1|x)]
+
+    eps = 1e-8
+    pi_hat = mu_hat / max(c_hat, eps)
+    pi_hat = float(np.clip(pi_hat, 1e-6, 1.0 - 1e-6))
+
+    printv(
+        f"[nnpu] Elkan–Noto estimates: c≈{c_hat:.6f}, mu≈{mu_hat:.6f}, pi≈{pi_hat:.6f}",
+        "info",
+    )
+
+    return pi_hat
+
+
+def train_nnpu(
+    X_P: np.ndarray,
+    X_U: np.ndarray,
+    pi: float,
+    epochs: int = 30,
+    batch_size: int = 256,
+    lr: float = 1e-3,
+    hidden_dim: int = 512,
+    device: str = "cpu",
+    print_every: int = 1,
+) -> nn.Module:
+    """
+    nnPU training as in the CLI script, adapted for library use.
+    X_P: (nP, D), positives
+    X_U: (nU, D), unlabeled
+    pi: positive class prior
+    """
+    nP, D = X_P.shape
+    nU = X_U.shape[0]
+
+    model = MLP(input_dim=D, hidden_dim=hidden_dim).to(device)
+    opt = optim.Adam(model.parameters(), lr=lr)
+    bce = nn.BCEWithLogitsLoss(reduction="none")
+
+    X_P_t = torch.from_numpy(X_P).float().to(device)
+    X_U_t = torch.from_numpy(X_U).float().to(device)
+
+    steps_per_epoch = max(nP, nU) // batch_size + 1
+
+    for epoch in range(1, epochs + 1):
+        model.train()
+        running_loss = 0.0
+
+        for _ in range(steps_per_epoch):
+            idx_p = torch.randint(0, nP, (batch_size,), device=device)
+            idx_u = torch.randint(0, nU, (batch_size,), device=device)
+
+            x_p = X_P_t[idx_p]
+            x_u = X_U_t[idx_u]
+
+            opt.zero_grad()
+
+            logits_p = model(x_p)  # (B,)
+            logits_u = model(x_u)  # (B,)
+
+            # labels
+            y_p1 = torch.ones_like(logits_p)
+            y_p0 = torch.zeros_like(logits_p)
+            y_u0 = torch.zeros_like(logits_u)
+
+            # positive risk
+            loss_pos = pi * bce(logits_p, y_p1).mean()
+
+            # unbiased negative risk estimate
+            loss_u = bce(logits_u, y_u0).mean()
+            loss_p_as_neg = bce(logits_p, y_p0).mean()
+            loss_neg = loss_u - pi * loss_p_as_neg
+
+            # nnPU clamp: if negative risk < 0, ignore it
+            if loss_neg.item() < 0:
+                loss = loss_pos
+            else:
+                loss = loss_pos + loss_neg
+
+            loss.backward()
+            opt.step()
+
+            running_loss += loss.item()
+
+        if (epoch % print_every) == 0:
+            avg_loss = running_loss / max(steps_per_epoch, 1)
+            printv(
+                f"[nnpu] [Epoch {epoch:03d}] nnPU loss={avg_loss:.4f}",
+                "info",
+            )
+
+    return model
+
+# ---------------------------------------------------------------------------
+# nnPU Sampler (PyTorch MLP + Elkan–Noto + nnPU risk)
+# ---------------------------------------------------------------------------
+
+class NNPUSampler(Sampler):
+    """
+    nnPU sampler:
+
+      - optionally estimate class prior pi via Elkan–Noto
+      - train an MLP-based nnPU classifier on P vs U
+      - score U with P(y=1|x)
+      - select reliable negatives (RN) as lowest-scoring quantile of U
+    """
+
+    def __init__(
+        self,
+        hidden_dim: int = 512,
+        lr: float = 1e-3,
+        epochs: int = 30,
+        batch_size: int = 256,
+        pi: float | None = None,
+        pi_est_epochs: int = 10,
+        pi_est_batch_size: int = 256,
+        q_rn: float = 0.05,
+        rn_min: int = 50,
+        device: str | None = None,
+        seed: int = 123,
+        hide_pos_frac: float = 0.0,
+    ):
+        super().__init__("nnpu", seed=seed, hide_pos_frac=hide_pos_frac)
+        self.hidden_dim = hidden_dim
+        self.lr = lr
+        self.epochs = epochs
+        self.batch_size = batch_size
+
+        self.pi = pi
+        self.pi_est_epochs = pi_est_epochs
+        self.pi_est_batch_size = pi_est_batch_size
+
+        self.q_rn = q_rn
+        self.rn_min = rn_min
+
+        self.device = device  # if None, auto-select in sample()
+
+    def _get_device(self) -> str:
+        if self.device is not None:
+            return self.device
+        return "cuda" if torch.cuda.is_available() else "cpu"
+
+    def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray):
+        np.random.seed(self.seed)
+        torch.manual_seed(self.seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(self.seed)
+
+        self.idx_pos_keep = idx_P.copy()
+
+        if len(idx_P) == 0:
+            raise RuntimeError("[nnpu] No positives P.")
+        if len(idx_U) == 0:
+            raise RuntimeError("[nnpu] No unlabeled U.")
+
+        X_P = X_flat[idx_P]
+        X_U = X_flat[idx_U]
+
+        device = self._get_device()
+        printv(
+            f"[nnpu] Using device '{device}' with P={len(idx_P)} U={len(idx_U)}",
+            "info",
+        )
+
+        # ----- Class prior pi -----
+        if self.pi is None:
+            pi = estimate_pi_elkan_noto(
+                X_P=X_P,
+                X_U=X_U,
+                device=device,
+                epochs=self.pi_est_epochs,
+                batch_size=self.pi_est_batch_size,
+                lr=self.lr,
+                hidden_dim=self.hidden_dim,
+            )
+            printv(f"[nnpu] pi not provided; using Elkan–Noto estimate pi≈{pi:.6f}", "info")
+        else:
+            pi = float(self.pi)
+            printv(f"[nnpu] Using provided pi={pi:.6f}", "info")
+
+        if not (0.0 < pi <= 1.0):
+            raise ValueError(f"[nnpu] pi must be in (0,1], got {pi}")
+
+        # ----- Train nnPU classifier -----
+        printv(
+            f"[nnpu] Training nnPU classifier (epochs={self.epochs}, "
+            f"batch_size={self.batch_size}, lr={self.lr}, hidden_dim={self.hidden_dim})",
+            "info",
+        )
+
+        model = train_nnpu(
+            X_P=X_P,
+            X_U=X_U,
+            pi=pi,
+            epochs=self.epochs,
+            batch_size=self.batch_size,
+            lr=self.lr,
+            hidden_dim=self.hidden_dim,
+            device=device,
+            print_every=1,
+        )
+
+        # ----- Score unlabeled U -----
+        printv(f"[nnpu] Scoring unlabeled U={len(idx_U)}", "info")
+        sU = nnpu_predict_proba(model, X_U, device=device)  # higher = more positive-like
+
+        k_q = math.ceil(self.q_rn * len(idx_U))
+        k = max(k_q, self.rn_min, 1)
+        k = min(k, len(idx_U))
+
+        order = np.argsort(sU)  # ascending → most negative-like first
+        rn_local = order[:k]
+        idx_RN = idx_U[rn_local]
+
+        thr_approx = float(np.quantile(sU, self.q_rn)) if len(sU) > 0 else float("nan")
+        printv(
+            f"[nnpu] Selected RN={len(idx_RN)} "
+            f"(q={self.q_rn}, rn_min={self.rn_min}, prob_thr≈{thr_approx:.5f})",
+            "info",
+        )
+
+        self.idx_neg_keep = np.sort(idx_RN)
 
 # ---------------------------------------------------------------------------
 # Registry & helper
@@ -863,6 +1301,7 @@ SAMPLING_STRATEGIES = {
     "ocsvm": OCSVMSampler,
     "iforest": IsolationForestSampler,
     "self_training": SelfTrainingSampler,
+    "nnpu": NNPUSampler,
 }
 
 
@@ -870,10 +1309,17 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
     """
     Takes e.g. "all" or "random,decoy" and returns a list of
     (name, sampler_instance), based on sampling_cfg from the config.
+
+    New config key:
+      sampling.hide_pos_frac : float in [0,1)
+        fraction of true positives to hide into the unlabeled pool U
+        for all samplers.
     """
     printv("Requested sampling strategies: " + str(strategy_names), "info")
 
     default_seed = sampling_cfg.get("seed", 123)
+    hide_pos_frac = float(sampling_cfg.get("hide_pos_frac", 0.0))
+
     prm_random = sampling_cfg.get("paramRandom", {}) or {}
     prm_spy = sampling_cfg.get("paramSpy", {}) or {}
     prm_cp = sampling_cfg.get("paramClassPosterior", {}) or {}
@@ -882,6 +1328,8 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
     prm_iforest = sampling_cfg.get("paramIsolationForest", {}) or {}
     prm_self = sampling_cfg.get("paramSelfTraining", {}) or {}
     prm_decoy = sampling_cfg.get("paramDecoy", {}) or {}
+    prm_nnpu = sampling_cfg.get("paramNNPU", {}) or {}
+
 
     if strategy_names == "all":
         names = list(SAMPLING_STRATEGIES.keys())
@@ -901,6 +1349,7 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
                 ratio_labeled=prm_random.get("ratio_labeled", 0.0),
                 ratio_unlabeled=prm_random.get("ratio_unlabeled", 1.0),
                 seed=default_seed,
+                hide_pos_frac=hide_pos_frac,
             )
         elif strategy_name == "decoy":
             sampler = DecoySampler(
@@ -908,8 +1357,8 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
                 rn_min=prm_decoy.get("rn_min", 50),
                 num_round=prm_decoy.get("num_round", 300),
                 seed=prm_decoy.get("seed", default_seed),
+                hide_pos_frac=hide_pos_frac,
             )
-
         elif strategy_name == "spy":
             sampler = SpySampler(
                 spy_ratio=prm_spy.get("spy_ratio", 0.15),
@@ -917,6 +1366,7 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
                 rn_min=prm_spy.get("rn_min", 50),
                 num_round=prm_spy.get("num_round", 300),
                 seed=prm_spy.get("seed", default_seed),
+                hide_pos_frac=hide_pos_frac,
             )
         elif strategy_name == "class_posterior":
             sampler = ClassPosteriorSampler(
@@ -927,12 +1377,14 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
                 hold_out_ratio=prm_cp.get("hold_out_ratio", 0.2),
                 neg_threshold=prm_cp.get("neg_threshold", 0.5),
                 seed=default_seed,
+                hide_pos_frac=hide_pos_frac,
             )
         elif strategy_name == "centroid":
             sampler = CentroidSampler(
                 q_rn=prm_centroid.get("q_rn", 0.05),
                 rn_min=prm_centroid.get("rn_min", 50),
                 seed=default_seed,
+                hide_pos_frac=hide_pos_frac,
             )
         elif strategy_name == "ocsvm":
             sampler = OCSVMSampler(
@@ -942,6 +1394,7 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
                 q_rn=prm_ocsvm.get("q_rn", 0.05),
                 rn_min=prm_ocsvm.get("rn_min", 50),
                 seed=default_seed,
+                hide_pos_frac=hide_pos_frac,
             )
         elif strategy_name == "iforest":
             sampler = IsolationForestSampler(
@@ -950,6 +1403,7 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
                 q_rn=prm_iforest.get("q_rn", 0.05),
                 rn_min=prm_iforest.get("rn_min", 50),
                 seed=default_seed,
+                hide_pos_frac=hide_pos_frac,
             )
         elif strategy_name == "self_training":
             sampler = SelfTrainingSampler(
@@ -959,11 +1413,28 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
                 max_iter=prm_self.get("max_iter", 5),
                 num_round=prm_self.get("num_round", 200),
                 seed=default_seed,
+                hide_pos_frac=hide_pos_frac,
+            )
+        elif strategy_name == "nnpu":
+            prm = prm_nnpu
+            sampler = NNPUSampler(
+                hidden_dim=prm.get("hidden_dim", 512),
+                lr=prm.get("lr", 1e-3),
+                epochs=prm.get("epochs", 30),
+                batch_size=prm.get("batch_size", 256),
+                pi=prm.get("pi", None),
+                pi_est_epochs=prm.get("pi_est_epochs", 10),
+                pi_est_batch_size=prm.get("pi_est_batch_size", 256),
+                q_rn=prm.get("q_rn", 0.05),
+                rn_min=prm.get("rn_min", 50),
+                device=prm.get("device", None),
+                seed=prm.get("seed", default_seed),
+                hide_pos_frac=hide_pos_frac,
             )
         else:
             # fallback if you add more strategies later without a config block
             sampler_cls = SAMPLING_STRATEGIES[strategy_name]
-            sampler = sampler_cls(seed=default_seed)
+            sampler = sampler_cls(seed=default_seed, hide_pos_frac=hide_pos_frac)
 
         strategies.append((strategy_name, sampler))
 
