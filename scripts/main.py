@@ -36,7 +36,8 @@ def sample_data():
         raise ValueError("Sampling Methode ist nicht in der Konfigurationsdatei angegeben.")
 
     printv(f"Verwende Sampling Methode(n): {sampling_method}")
-    sampling_method_optimization = sampling_cfg.get("method_opt", [])
+    # string, e.g. "decoy,centroid" or "none" or ""
+    sampling_method_optimization = sampling_cfg.get("method_opt", "")
     printv(f"Verwende Sampling Optimierung Methode(n): {sampling_method_optimization}")
 
     # Eingabewurzel & Ausgabewurzel aus Config
