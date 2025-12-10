@@ -163,6 +163,7 @@ class Sampler:
             # TODO: check for optimization in config
             if optimize:
                 printv(f"[{self.name}] Starting hyperparameter optimization...", "info")
+                # TODO: metric Funktion definieren, also negative ROC -> Score
                 self.optimize(params={},metric_func=lambda p: 0.0,h5_in=h5_in, h5_out=h5_out, n_rounds=1, X_flat=X_flat, idx_P=idx_P, idx_U=idx_U, percentage_dataset=0.1, verbose=True, seqs=seqs, X_h5=X_h5)
             self.sample(X_flat, idx_P, idx_U)
             # write new HDF5 with sampled data
@@ -545,7 +546,6 @@ class DecoySampler(Sampler):
         
         params = {
             "q_rn": {"min": 0.01, "max": 0.2, "step": 0.02, "default": self.q_rn},
-            #"rn_min": {"min": 10, "max": 200, "step": 20, "default": self.rn_min},
         }
         # params in **kwargs überschreiben 
         kwargs["params"] = params
