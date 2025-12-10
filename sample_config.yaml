@@ -76,6 +76,8 @@ sampling:
   hide_pos_frac: 0.3
   method: "all"
 
+  method_opt: "decoy,centroid,ocsvm,iforest,nnpu"
+
   # Output folders for sampled files
   peptidereactor_out_path: "./outputs/peptidereactor"
   analysis_out_path: "./outputs/peptidereactor/analysis"

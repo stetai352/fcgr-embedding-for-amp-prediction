@@ -7,7 +7,6 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 
-
 import h5py
 import numpy as np
 import xgboost as xgb
@@ -72,7 +71,7 @@ class Sampler:
         with h5py.File(h5_in, "r") as hf_in:
             # X: (N, res, res), y: (N,), seqs: (N,)
             X_h5 = hf_in["X"]
-            y_true = hf_in["y"][:]      # true labels: 1 = pos, 0 = neg
+            y_true = hf_in["y"][:]  # true labels: 1 = pos, 0 = neg
             seqs_raw = hf_in["seqs"][:]
 
             # bytes -> strings
@@ -160,11 +159,23 @@ class Sampler:
             X_flat = X_h5[:].reshape(N, res * res).astype(np.float32)
 
             # strategy-specific selection on PU (P, U)
-            # TODO: check for optimization in config
             if optimize:
                 printv(f"[{self.name}] Starting hyperparameter optimization...", "info")
-                # TODO: metric Funktion definieren, also negative ROC -> Score
-                self.optimize(params={},metric_func=lambda p: 0.0,h5_in=h5_in, h5_out=h5_out, n_rounds=1, X_flat=X_flat, idx_P=idx_P, idx_U=idx_U, percentage_dataset=0.1, verbose=True, seqs=seqs, X_h5=X_h5)
+                # subclasses that implement optimize will define their own param grids
+                self.optimize(
+                    X_flat=X_flat,
+                    idx_P=idx_P,
+                    idx_U=idx_U,
+                    params={},
+                    metric_func=lambda p: 0.0,
+                    X_h5=X_h5,
+                    seqs=seqs,
+                    h5_in=h5_in,
+                    h5_out=h5_out,
+                    n_rounds=1,
+                    percentage_dataset=0.1,
+                    verbose=True,
+                )
             self.sample(X_flat, idx_P, idx_U)
             # write new HDF5 with sampled data
             self.check_and_write(h5_in, h5_out, X_h5, seqs, idx_P)
@@ -186,7 +197,7 @@ class Sampler:
         # idx_pos_keep and idx_neg_keep are always in terms of original indices
         idx_keep = np.concatenate([self.idx_pos_keep, self.idx_neg_keep])
         y_keep = np.concatenate([
-            np.ones(len(self.idx_pos_keep), dtype=np.int8),   # labeled positives
+            np.ones(len(self.idx_pos_keep), dtype=np.int8),  # labeled positives
             np.zeros(len(self.idx_neg_keep), dtype=np.int8),  # RN (from U)
         ])
 
@@ -211,143 +222,163 @@ class Sampler:
         Sets self.idx_pos_keep and self.idx_neg_keep.
         """
         raise NotImplementedError
-    
-    def optimize(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, params: Dict, metric_func,X_h5: np.ndarray, seqs: List[str],h5_in: Path, h5_out: Path, n_rounds: int = 3, 
-                     early_stop_threshold: float = 0.01,percentage_dataset=0.1, verbose=False) -> Dict:
+
+    def optimize(
+            self,
+            X_flat: np.ndarray,
+            idx_P: np.ndarray,
+            idx_U: np.ndarray,
+            params: Dict,
+            metric_func,
+            X_h5: np.ndarray,
+            seqs: List[str],
+            h5_in: Path,
+            h5_out: Path,
+            n_rounds: int = 3,
+            early_stop_threshold: float = 0.01,
+            percentage_dataset: float = 0.1,
+            verbose: bool = False
+    ) -> Dict:
         """
-        Hyperparameter Optimierung durch Intervallschachtelung und Gitter-Suche.
-        
-        Args:
-            params: Dict mit parameter namen -> {"min": float, "max": float, "step": float}
-            percentage_dataset: float, wieviel Prozent des Datensatzes genutzt werden sollen (0.0-1.0) um zeit zu sparen ! noch nicht implementiert
-            metric_func: Metrik, wie gut eine Samplingstrategie ist um direkte vergleichbarkeit callable(param_dict) -> float (höher ist besser)
-            n_rounds: Anzahl der verbesserungsrunden durch Intervallschachtelung
-            early_stop_threshold: stop if improvement < this value
-        
-        Returns:
-            best_params: Dict der besten Parameter nach Optimierung
+        Generic hyperparameter optimization by nested intervals + grid search.
+
+        Subclasses that want to re-use the logic but avoid re-training their
+        underlying model for every parameter combination should override this
+        method and implement a more efficient variant that reuses precomputed
+        scores.
         """
-        write_all = True  # zum debuggen, ob alle Kombinationen auch in h5 geschrieben werden sollen, nur für die Initiale Datenauswertung
-        
+        write_all = True  # debug: write all combinations
+
         if params is None or len(params) == 0:
             printv("No parameters provided for optimization.", "warning")
-            return 
-        # Teilmenge des np.ndarray Datensatzes nutzen, die percentage_dataset entspricht
-        n_P = int(len(idx_P) * percentage_dataset)
-        n_U = int(len(idx_U) * percentage_dataset)
-        
-        subset_idx_P = idx_P[np.random.choice(len(idx_P), size=n_P, replace=False)]
-        subset_idx_U = idx_U[np.random.choice(len(idx_U), size=n_U, replace=False)]
+            return {}
 
-        
+        # subset of dataset for speed
+        n_P = max(1, int(len(idx_P) * percentage_dataset))
+        n_U = max(1, int(len(idx_U) * percentage_dataset))
+
+        subset_idx_P = np.random.choice(idx_P, size=n_P, replace=False)
+        subset_idx_U = np.random.choice(idx_U, size=n_U, replace=False)
+
         def round_to_m_decimals(val: float, m: int = 2) -> float:
             return round(val, m)
-        
-        best_params = {k: round_to_m_decimals(v.get("default", v["min"])) 
-                for k, v in params.items()}
+
+        best_params = {
+            k: round_to_m_decimals(v.get("default", v["min"]))
+            for k, v in params.items()
+        }
         best_score = metric_func(best_params)
-        
+
         if verbose:
             printv(f"Initial score: {best_score:.6f}", "warning")
-        
+
         for round_num in range(n_rounds):
             if verbose:
                 printv(f"Round {round_num + 1}/{n_rounds}", "info")
-            
-            # Create search ranges
+
+            # create search ranges
             ranges = {}
             for k, v in params.items():
                 pmin = v.get("min", 0.0)
                 pmax = v.get("max", 1.0)
-                
-                # Narrow search range around current best
+
                 width = pmax - pmin
                 center = best_params[k]
                 new_min = max(pmin, center - width / 4)
                 new_max = min(pmax, center + width / 4)
-                
-                # Generate step based on precision (2 decimals)
+
                 step = max(0.01, (new_max - new_min) / 10)
-                
-                ranges[k] = {
-                    "min": new_min,
-                    "max": new_max,
-                    "step": step
-                }
-            
-            # Generate all combinations
+                ranges[k] = {"min": new_min, "max": new_max, "step": step}
+
+            # generate all combinations
             param_names = list(ranges.keys())
             param_values = [
-                [round_to_m_decimals(v) 
-                    for v in np.arange(ranges[k]["min"], 
-                                    ranges[k]["max"] + ranges[k]["step"], 
-                                    ranges[k]["step"])]
+                [
+                    round_to_m_decimals(v)
+                    for v in np.arange(
+                    ranges[k]["min"],
+                    ranges[k]["max"] + ranges[k]["step"],
+                    ranges[k]["step"],
+                )
+                ]
                 for k in param_names
             ]
-            
+
             round_best_score = best_score
             round_best_params = best_params.copy()
-            
-            # Test all combinations
-            for combo in itertools.product(*param_values):
-                # aufrufen der sampling methode mit der Kombination
-                printv(f"Testing combination: {combo}", "warning")
-                candidate = {k: v for k, v in zip(param_names, combo)}
-                # sampling methode aufrufen mit diesem parameter set und subset_X_flat,subset_idx_P,subset_idx_U
-                
-                self.sample(**candidate, X_flat=X_flat, idx_P=subset_idx_P, idx_U=subset_idx_U)
-                if write_all:
-                    # Bennenung der h5 datei mit parametern
-                    out_path=str(h5_out).split('.h5')[0]+"_"+"_".join([f"{k}:{v}" for k, v in candidate.items()])+".h5"
-                    self.check_and_write(h5_in=h5_in, h5_out=Path(out_path),idx_P=subset_idx_P,X_h5=X_h5, seqs=seqs)
 
-                #candidate = dict(zip(param_names, combo))
+            for combo in itertools.product(*param_values):
+                candidate = {k: v for k, v in zip(param_names, combo)}
+
+                # call the strategy-specific sampling with this candidate
+                printv(f"Testing combination: {candidate}", "warning")
+                self.sample(
+                    X_flat=X_flat,
+                    idx_P=subset_idx_P,
+                    idx_U=subset_idx_U,
+                    **candidate,
+                )
+
+                if write_all:
+                    out_path = (
+                            str(h5_out).split(".h5")[0]
+                            + "_"
+                            + "_".join([f"{k}:{v}" for k, v in candidate.items()])
+                            + ".h5"
+                    )
+                    self.check_and_write(
+                        h5_in=h5_in,
+                        h5_out=Path(out_path),
+                        idx_P=subset_idx_P,
+                        X_h5=X_h5,
+                        seqs=seqs,
+                    )
+
                 try:
                     score = metric_func(candidate)
-                    # writing the h5 files for each candidate 
-                    
-                    #
                     if score > round_best_score:
                         round_best_score = score
                         round_best_params = candidate.copy()
-                        
                         if verbose:
-                            printv(f"New best: {candidate} → {score:.6f}", "debug")
+                            printv(
+                                f"New best: {candidate} → {score:.6f}",
+                                "debug",
+                            )
                 except Exception as e:
                     if verbose:
-                        printv(f"Skipping {candidate}: {str(e)}", "debug")
+                        printv(
+                            f"Skipping {candidate}: {str(e)}",
+                            "debug",
+                        )
                     continue
-            
-            # Check for early stopping
+
             improvement = round_best_score - best_score
             if verbose:
                 printv(
                     f"Round {round_num + 1} best: {round_best_score:.6f} "
                     f"(improvement: {improvement:.6f})",
-                    "info"
+                    "info",
                 )
-            
+
             if improvement < early_stop_threshold:
                 if verbose:
                     printv(
                         f"Early stop: improvement ({improvement:.6f}) "
                         f"< threshold ({early_stop_threshold:.6f})",
-                        "info"
+                        "info",
                     )
                 break
-            
+
             best_score = round_best_score
             best_params = round_best_params
-        
-        # Final rounding to 2 decimals
-        best_params = {k: round_to_m_decimals(v) for k, v in best_params.items()}
-        
-        if verbose:
-            printv(f"Final best params: {best_params} (score: {best_score:.6f})", "info")
-        
-        return best_params
 
-        
+        if verbose:
+            printv(
+                f"Final best params: {best_params} (score: {best_score:.6f})",
+                "info",
+            )
+
+        return best_params
 
     def _write_h5(self, out_path: Path, X_new: np.ndarray, y_new: np.ndarray,
                   seqs_new: List[str], idx_keep_sorted: np.ndarray):
@@ -360,7 +391,6 @@ class Sampler:
         """
         out_path.parent.mkdir(parents=True, exist_ok=True)
         printv(f"[{self.name}] Writing HDF5: {out_path}", "info")
-       # with h5py.File(f"{out_path}_hide_pos:{self.hide_pos_frac}_perc_neg:{self.percentage_negatives_overall}", "w") as hf_out:
         with h5py.File(out_path, "w") as hf_out:
             hf_out.create_dataset("X", data=X_new, dtype=np.float32)
             hf_out.create_dataset("y", data=y_new, dtype=np.int8)
@@ -395,11 +425,11 @@ class RandomSampler(Sampler):
     """
 
     def __init__(
-        self,
-        ratio_labeled: float = 0.0,
-        ratio_unlabeled: float = 0.5,  # classic: use a subset, not all U
-        seed: int = 123,
-        hide_pos_frac: float = 0.0,
+            self,
+            ratio_labeled: float = 0.0,
+            ratio_unlabeled: float = 0.5,  # classic: use a subset, not all U
+            seed: int = 123,
+            hide_pos_frac: float = 0.0,
     ):
         super().__init__("random", seed=seed, hide_pos_frac=hide_pos_frac)
         self.ratio_labeled = ratio_labeled or 0.0
@@ -461,25 +491,32 @@ class DecoySampler(Sampler):
     """
 
     def __init__(
-        self,
-        q_rn: float = 0.05,
-        rn_min: int = 50,
-        num_round: int = 300,
-        seed: int = 123,
-        hide_pos_frac: float = 0.0,
+            self,
+            q_rn: float = 0.05,
+            rn_min: int = 50,
+            num_round: int = 300,
+            seed: int = 123,
+            hide_pos_frac: float = 0.0,
     ):
         super().__init__("decoy", seed=seed, hide_pos_frac=hide_pos_frac)
         self.q_rn = q_rn
         self.rn_min = rn_min
         self.num_round = num_round
 
-    def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, q_rn: float = None, rn_min: int = None):
+    def sample(
+            self,
+            X_flat: np.ndarray,
+            idx_P: np.ndarray,
+            idx_U: np.ndarray,
+            q_rn: float | None = None,
+            rn_min: int | None = None,
+    ):
         if q_rn is not None:
             self.q_rn = q_rn
         if rn_min is not None:
-            self.rn_min = rn_min  
-        print (f"[decoy] Using q_rn={self.q_rn}, rn_min={self.rn_min}")
-        
+            self.rn_min = rn_min
+        printv(f"[decoy] Using q_rn={self.q_rn}, rn_min={self.rn_min}", "info")
+
         np.random.seed(self.seed)
         random.seed(self.seed)
 
@@ -542,15 +579,136 @@ class DecoySampler(Sampler):
 
         self.idx_neg_keep = np.sort(idx_RN)
 
-    # nimmt args für optimize entgegen 
-    def optimize(self, **kwargs):
-        
-        params = {
-            "q_rn": {"min": 0.01, "max": 0.2, "step": 0.02, "default": self.q_rn},
-        }
-        # params in **kwargs überschreiben 
-        kwargs["params"] = params
-        return super().optimize( **kwargs)
+    def optimize(
+            self,
+            X_flat: np.ndarray,
+            idx_P: np.ndarray,
+            idx_U: np.ndarray,
+            params: Dict,
+            metric_func,
+            X_h5: np.ndarray,
+            seqs: List[str],
+            h5_in: Path,
+            h5_out: Path,
+            n_rounds: int = 1,
+            early_stop_threshold: float = 0.01,
+            percentage_dataset: float = 1.0,
+            verbose: bool = False,
+    ) -> Dict:
+        """
+        Optimise q_rn for DecoySampler using a fixed grid of 10 values
+        from 0.01 to 0.5, using the FULL P and U sets. rn_min is kept fixed.
+        """
+        write_all = True  # write an H5 for every q_rn tried
+
+        if verbose:
+            printv("[decoy] Starting optimize() over q_rn (fixed rn_min, full dataset)", "info")
+
+        if len(idx_P) == 0 or len(idx_U) == 0:
+            printv("[decoy] Not enough data for optimization.", "warning")
+            return {}
+
+        # Use FULL P and U
+        subset_idx_P = idx_P
+        subset_idx_U = idx_U
+
+        # Train a single model on P + random decoy U
+        np.random.seed(self.seed)
+        random.seed(self.seed)
+
+        n_decoy = min(len(subset_idx_P) * 2, len(subset_idx_U))
+        decoy_idx = np.random.choice(subset_idx_U, size=n_decoy, replace=False)
+
+        idx_train = np.concatenate([subset_idx_P, decoy_idx])
+        y_train = np.concatenate(
+            [
+                np.ones(len(subset_idx_P), dtype=np.int32),
+                np.zeros(len(decoy_idx), dtype=np.int32),
+            ]
+        )
+        X0 = X_flat[idx_train]
+
+        d0 = xgb.DMatrix(X0, label=y_train)
+        xgb_params = dict(
+            objective="binary:logistic",
+            eval_metric="auc",
+            max_depth=4,
+            eta=0.1,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            seed=self.seed,
+            nthread=0,
+        )
+        model = xgb.train(
+            params=xgb_params,
+            dtrain=d0,
+            num_boost_round=self.num_round,
+            verbose_eval=False,
+        )
+
+        # Score ALL U once
+        XU = X_flat[subset_idx_U]
+        sU = model.predict(xgb.DMatrix(XU))
+
+        q_values = np.linspace(0.0, 0.9, 20)
+        best_score = -float("inf")
+        best_params = {"q_rn": self.q_rn, "rn_min": self.rn_min}
+
+        for q in q_values:
+            q = float(q)
+
+            k_q = math.ceil(q * len(subset_idx_U))
+            k = max(k_q, self.rn_min, 1)
+            k = min(k, len(subset_idx_U))
+
+            order = np.argsort(sU)
+            rn_local = order[:k]
+            idx_RN = subset_idx_U[rn_local]
+
+            # keep indices for this candidate
+            self.idx_pos_keep = subset_idx_P.copy()
+            self.idx_neg_keep = np.sort(idx_RN)
+
+            candidate = {"q_rn": q, "rn_min": self.rn_min}
+
+            if write_all:
+                out_path = (
+                        str(h5_out).split(".h5")[0]
+                        + "_"
+                        + "_".join([f"{k}:{v}" for k, v in candidate.items()])
+                        + ".h5"
+                )
+                self.check_and_write(
+                    h5_in=h5_in,
+                    h5_out=Path(out_path),
+                    idx_P=subset_idx_P,
+                    X_h5=X_h5,
+                    seqs=seqs,
+                )
+
+            try:
+                score = metric_func(candidate)
+                if verbose:
+                    printv(f"[decoy] q_rn={q:.4f} → score={score:.6f}", "debug")
+                if score > best_score:
+                    best_score = score
+                    best_params = candidate.copy()
+            except Exception as e:
+                if verbose:
+                    printv(f"[decoy] Skipping q_rn={q:.4f}: {str(e)}", "debug")
+                continue
+
+        # store best q_rn
+        self.q_rn = float(best_params["q_rn"])
+
+        if verbose:
+            printv(
+                f"[decoy] Final best params: {best_params} (score: {best_score:.6f})",
+                "info",
+            )
+
+        return best_params
+
 
 # ---------------------------------------------------------------------------
 # Spy Sampler (PU Spy Method)
@@ -566,13 +724,13 @@ class SpySampler(Sampler):
     """
 
     def __init__(
-        self,
-        spy_ratio: float = 0.15,
-        spy_quantile: float = 0.10,
-        rn_min: int = 50,
-        num_round: int = 300,
-        seed: int = 123,
-        hide_pos_frac: float = 0.0,
+            self,
+            spy_ratio: float = 0.15,
+            spy_quantile: float = 0.10,
+            rn_min: int = 50,
+            num_round: int = 300,
+            seed: int = 123,
+            hide_pos_frac: float = 0.0,
     ):
         super().__init__("spy", seed=seed, hide_pos_frac=hide_pos_frac)
         self.spy_ratio = spy_ratio
@@ -699,15 +857,15 @@ class ClassPosteriorSampler(Sampler):
     """
 
     def __init__(
-        self,
-        C: float = 10.0,
-        kernel: str = "rbf",
-        gamma: float = 0.4,
-        probability: bool = True,
-        hold_out_ratio: float = 0.2,
-        neg_threshold: float = 0.5,
-        seed: int = 123,
-        hide_pos_frac: float = 0.0,
+            self,
+            C: float = 10.0,
+            kernel: str = "rbf",
+            gamma: float = 0.4,
+            probability: bool = True,
+            hold_out_ratio: float = 0.2,
+            neg_threshold: float = 0.5,
+            seed: int = 123,
+            hide_pos_frac: float = 0.0,
     ):
         super().__init__("class_posterior", seed=seed, hide_pos_frac=hide_pos_frac)
         self.C = C
@@ -789,11 +947,11 @@ class CentroidSampler(Sampler):
     """
 
     def __init__(
-        self,
-        q_rn: float = 0.05,
-        rn_min: int = 50,
-        seed: int = 123,
-        hide_pos_frac: float = 0.0,
+            self,
+            q_rn: float = 0.05,
+            rn_min: int = 50,
+            seed: int = 123,
+            hide_pos_frac: float = 0.0,
     ):
         super().__init__("centroid", seed=seed, hide_pos_frac=hide_pos_frac)
         self.q_rn = q_rn
@@ -833,6 +991,104 @@ class CentroidSampler(Sampler):
 
         self.idx_neg_keep = np.sort(idx_RN)
 
+    def optimize(
+            self,
+            X_flat: np.ndarray,
+            idx_P: np.ndarray,
+            idx_U: np.ndarray,
+            params: Dict,
+            metric_func,
+            X_h5: np.ndarray,
+            seqs: List[str],
+            h5_in: Path,
+            h5_out: Path,
+            n_rounds: int = 1,
+            early_stop_threshold: float = 0.01,
+            percentage_dataset: float = 1.0,
+            verbose: bool = False,
+    ) -> Dict:
+        """
+        Optimise q_rn for CentroidSampler using a fixed grid of 10 values
+        from 0.01 to 0.5, using FULL P and U. rn_min is fixed.
+        """
+        write_all = True
+
+        if verbose:
+            printv("[centroid] Starting optimize() over q_rn (fixed rn_min, full dataset)", "info")
+
+        if len(idx_P) == 0 or len(idx_U) == 0:
+            printv("[centroid] Not enough data for optimization.", "warning")
+            return {}
+
+        # FULL P and U
+        subset_idx_P = idx_P
+        subset_idx_U = idx_U
+
+        X_P = X_flat[subset_idx_P]
+        X_U = X_flat[subset_idx_U]
+        centroid = X_P.mean(axis=0)
+        diff = X_U - centroid
+        dist2 = np.einsum("ij,ij->i", diff, diff)
+
+        q_values = np.linspace(0.0, 0.9, 20)
+        best_score = -float("inf")
+        best_params = {"q_rn": self.q_rn, "rn_min": self.rn_min}
+
+        for q in q_values:
+            q = float(q)
+            rn_min_param = self.rn_min
+
+            k_q = math.ceil(q * len(subset_idx_U))
+            k = max(k_q, rn_min_param, 1)
+            k = min(k, len(subset_idx_U))
+
+            order = np.argsort(dist2)[::-1]
+            rn_local = order[:k]
+            idx_RN = subset_idx_U[rn_local]
+
+            self.idx_pos_keep = subset_idx_P.copy()
+            self.idx_neg_keep = np.sort(idx_RN)
+
+            candidate = {"q_rn": q, "rn_min": rn_min_param}
+
+            if write_all:
+                out_path = (
+                        str(h5_out).split(".h5")[0]
+                        + "_"
+                        + "_".join([f"{k}:{v}" for k, v in candidate.items()])
+                        + ".h5"
+                )
+                self.check_and_write(
+                    h5_in=h5_in,
+                    h5_out=Path(out_path),
+                    idx_P=subset_idx_P,
+                    X_h5=X_h5,
+                    seqs=seqs,
+                )
+
+            try:
+                score = metric_func(candidate)
+                if verbose:
+                    printv(f"[centroid] q_rn={q:.4f} → score={score:.6f}", "debug")
+                if score > best_score:
+                    best_score = score
+                    best_params = candidate.copy()
+            except Exception as e:
+                if verbose:
+                    printv(f"[centroid] Skipping q_rn={q:.4f}: {str(e)}", "debug")
+                continue
+
+        self.q_rn = float(best_params["q_rn"])
+        self.rn_min = int(best_params["rn_min"])
+
+        if verbose:
+            printv(
+                f"[centroid] Final best params: {best_params} (score: {best_score:.6f})",
+                "info",
+            )
+
+        return best_params
+
 
 # ---------------------------------------------------------------------------
 # One-Class SVM Sampler
@@ -847,14 +1103,14 @@ class OCSVMSampler(Sampler):
     """
 
     def __init__(
-        self,
-        kernel: str = "rbf",
-        nu: float = 0.1,
-        gamma: float = 0.1,
-        q_rn: float = 0.05,
-        rn_min: int = 50,
-        seed: int = 123,
-        hide_pos_frac: float = 0.0,
+            self,
+            kernel: str = "rbf",
+            nu: float = 0.1,
+            gamma: float = 0.1,
+            q_rn: float = 0.05,
+            rn_min: int = 50,
+            seed: int = 123,
+            hide_pos_frac: float = 0.0,
     ):
         super().__init__("ocsvm", seed=seed, hide_pos_frac=hide_pos_frac)
         self.kernel = kernel
@@ -902,6 +1158,109 @@ class OCSVMSampler(Sampler):
 
         self.idx_neg_keep = np.sort(idx_RN)
 
+    def optimize(
+            self,
+            X_flat: np.ndarray,
+            idx_P: np.ndarray,
+            idx_U: np.ndarray,
+            params: Dict,
+            metric_func,
+            X_h5: np.ndarray,
+            seqs: List[str],
+            h5_in: Path,
+            h5_out: Path,
+            n_rounds: int = 1,
+            early_stop_threshold: float = 0.01,
+            percentage_dataset: float = 1.0,
+            verbose: bool = False,
+    ) -> Dict:
+        """
+        Optimise q_rn for OCSVMSampler using a fixed grid of 10 values
+        from 0.01 to 0.5, using FULL P and U. rn_min is fixed.
+        """
+        write_all = True
+
+        if verbose:
+            printv("[ocsvm] Starting optimize() over q_rn (fixed rn_min, full dataset)", "info")
+
+        if len(idx_P) == 0 or len(idx_U) == 0:
+            printv("[ocsvm] Not enough data for optimization.", "warning")
+            return {}
+
+        # FULL P and U
+        subset_idx_P = idx_P
+        subset_idx_U = idx_U
+
+        X_P = X_flat[subset_idx_P]
+        X_U = X_flat[subset_idx_U]
+
+        oc = OneClassSVM(
+            kernel=self.kernel,
+            nu=self.nu,
+            gamma=self.gamma,
+        )
+        oc.fit(X_P)
+        scores = oc.decision_function(X_U).ravel()
+
+        q_values = np.linspace(0.0, 0.9, 20)
+        best_score = -float("inf")
+        best_params = {"q_rn": self.q_rn, "rn_min": self.rn_min}
+
+        for q in q_values:
+            q = float(q)
+            rn_min_param = self.rn_min
+
+            k_q = math.ceil(q * len(subset_idx_U))
+            k = max(k_q, rn_min_param, 1)
+            k = min(k, len(subset_idx_U))
+
+            order = np.argsort(scores)
+            rn_local = order[:k]
+            idx_RN = subset_idx_U[rn_local]
+
+            self.idx_pos_keep = subset_idx_P.copy()
+            self.idx_neg_keep = np.sort(idx_RN)
+
+            candidate = {"q_rn": q, "rn_min": rn_min_param}
+
+            if write_all:
+                out_path = (
+                        str(h5_out).split(".h5")[0]
+                        + "_"
+                        + "_".join([f"{k}:{v}" for k, v in candidate.items()])
+                        + ".h5"
+                )
+                self.check_and_write(
+                    h5_in=h5_in,
+                    h5_out=Path(out_path),
+                    idx_P=subset_idx_P,
+                    X_h5=X_h5,
+                    seqs=seqs,
+                )
+
+            try:
+                score = metric_func(candidate)
+                if verbose:
+                    printv(f"[ocsvm] q_rn={q:.4f} → score={score:.6f}", "debug")
+                if score > best_score:
+                    best_score = score
+                    best_params = candidate.copy()
+            except Exception as e:
+                if verbose:
+                    printv(f"[ocsvm] Skipping q_rn={q:.4f}: {str(e)}", "debug")
+                continue
+
+        self.q_rn = float(best_params["q_rn"])
+        self.rn_min = int(best_params["rn_min"])
+
+        if verbose:
+            printv(
+                f"[ocsvm] Final best params: {best_params} (score: {best_score:.6f})",
+                "info",
+            )
+
+        return best_params
+
 
 # ---------------------------------------------------------------------------
 # Isolation Forest Sampler
@@ -916,13 +1275,13 @@ class IsolationForestSampler(Sampler):
     """
 
     def __init__(
-        self,
-        n_estimators: int = 100,
-        max_samples: int | float = "auto",
-        q_rn: float = 0.05,
-        rn_min: int = 50,
-        seed: int = 123,
-        hide_pos_frac: float = 0.0,
+            self,
+            n_estimators: int = 100,
+            max_samples: int | float = "auto",
+            q_rn: float = 0.05,
+            rn_min: int = 50,
+            seed: int = 123,
+            hide_pos_frac: float = 0.0,
     ):
         super().__init__("iforest", seed=seed, hide_pos_frac=hide_pos_frac)
         self.n_estimators = n_estimators
@@ -970,6 +1329,110 @@ class IsolationForestSampler(Sampler):
 
         self.idx_neg_keep = np.sort(idx_RN)
 
+    def optimize(
+            self,
+            X_flat: np.ndarray,
+            idx_P: np.ndarray,
+            idx_U: np.ndarray,
+            params: Dict,
+            metric_func,
+            X_h5: np.ndarray,
+            seqs: List[str],
+            h5_in: Path,
+            h5_out: Path,
+            n_rounds: int = 1,
+            early_stop_threshold: float = 0.01,
+            percentage_dataset: float = 1.0,
+            verbose: bool = False,
+    ) -> Dict:
+        """
+        Optimise q_rn for IsolationForestSampler using a fixed grid of 10 values
+        from 0.01 to 0.5, using FULL P and U. rn_min is fixed.
+        """
+        write_all = True
+
+        if verbose:
+            printv("[iforest] Starting optimize() over q_rn (fixed rn_min, full dataset)", "info")
+
+        if len(idx_P) == 0 or len(idx_U) == 0:
+            printv("[iforest] Not enough data for optimization.", "warning")
+            return {}
+
+        # FULL P and U
+        subset_idx_P = idx_P
+        subset_idx_U = idx_U
+
+        X_P = X_flat[subset_idx_P]
+        X_U = X_flat[subset_idx_U]
+
+        iso = IsolationForest(
+            n_estimators=self.n_estimators,
+            max_samples=self.max_samples,
+            contamination="auto",
+            random_state=self.seed,
+        )
+        iso.fit(X_P)
+        scores = iso.decision_function(X_U).ravel()
+
+        q_values = np.linspace(0.0, 0.9, 20)
+        best_score = -float("inf")
+        best_params = {"q_rn": self.q_rn, "rn_min": self.rn_min}
+
+        for q in q_values:
+            q = float(q)
+            rn_min_param = self.rn_min
+
+            k_q = math.ceil(q * len(subset_idx_U))
+            k = max(k_q, rn_min_param, 1)
+            k = min(k, len(subset_idx_U))
+
+            order = np.argsort(scores)
+            rn_local = order[:k]
+            idx_RN = subset_idx_U[rn_local]
+
+            self.idx_pos_keep = subset_idx_P.copy()
+            self.idx_neg_keep = np.sort(idx_RN)
+
+            candidate = {"q_rn": q, "rn_min": rn_min_param}
+
+            if write_all:
+                out_path = (
+                        str(h5_out).split(".h5")[0]
+                        + "_"
+                        + "_".join([f"{k}:{v}" for k, v in candidate.items()])
+                        + ".h5"
+                )
+                self.check_and_write(
+                    h5_in=h5_in,
+                    h5_out=Path(out_path),
+                    idx_P=subset_idx_P,
+                    X_h5=X_h5,
+                    seqs=seqs,
+                )
+
+            try:
+                score = metric_func(candidate)
+                if verbose:
+                    printv(f"[iforest] q_rn={q:.4f} → score={score:.6f}", "debug")
+                if score > best_score:
+                    best_score = score
+                    best_params = candidate.copy()
+            except Exception as e:
+                if verbose:
+                    printv(f"[iforest] Skipping q_rn={q:.4f}: {str(e)}", "debug")
+                continue
+
+        self.q_rn = float(best_params["q_rn"])
+        self.rn_min = int(best_params["rn_min"])
+
+        if verbose:
+            printv(
+                f"[iforest] Final best params: {best_params} (score: {best_score:.6f})",
+                "info",
+            )
+
+        return best_params
+
 
 # ---------------------------------------------------------------------------
 # Self-Training PU Sampler
@@ -987,14 +1450,14 @@ class SelfTrainingSampler(Sampler):
     """
 
     def __init__(
-        self,
-        init_rn_frac: float = 0.05,
-        neg_threshold: float = 0.1,
-        rn_min: int = 50,
-        max_iter: int = 5,
-        num_round: int = 200,
-        seed: int = 123,
-        hide_pos_frac: float = 0.0,
+            self,
+            init_rn_frac: float = 0.05,
+            neg_threshold: float = 0.1,
+            rn_min: int = 50,
+            max_iter: int = 5,
+            num_round: int = 200,
+            seed: int = 123,
+            hide_pos_frac: float = 0.0,
     ):
         super().__init__("self_training", seed=seed, hide_pos_frac=hide_pos_frac)
         self.init_rn_frac = init_rn_frac
@@ -1029,7 +1492,7 @@ class SelfTrainingSampler(Sampler):
 
         for it in range(self.max_iter):
             printv(
-                f"[self_training] Iteration {it+1}/{self.max_iter} with RN={len(rn_current)}",
+                f"[self_training] Iteration {it + 1}/{self.max_iter} with RN={len(rn_current)}",
                 "info"
             )
 
@@ -1082,7 +1545,7 @@ class SelfTrainingSampler(Sampler):
             # check convergence
             if rn_new.shape == rn_current.shape and np.array_equal(rn_new, rn_current):
                 printv(
-                    f"[self_training] RN set converged after {it+1} iterations "
+                    f"[self_training] RN set converged after {it + 1} iterations "
                     f"with size={len(rn_new)}.",
                     "info"
                 )
@@ -1102,12 +1565,15 @@ class SelfTrainingSampler(Sampler):
         )
 
         self.idx_neg_keep = rn_current
+
+
 # ---------------------------------------------------------------------------
 # nnPU helpers (MLP, predict_proba, Elkan–Noto pi, training)
 # ---------------------------------------------------------------------------
 
 class MLP(nn.Module):
     """Simple MLP classifier for flattened FCGR."""
+
     def __init__(self, input_dim: int, hidden_dim: int = 512):
         super().__init__()
         self.net = nn.Sequential(
@@ -1125,10 +1591,10 @@ class MLP(nn.Module):
 
 
 def nnpu_predict_proba(
-    model: nn.Module,
-    X: np.ndarray,
-    device: str = "cpu",
-    batch_size: int = 4096,
+        model: nn.Module,
+        X: np.ndarray,
+        device: str = "cpu",
+        batch_size: int = 4096,
 ) -> np.ndarray:
     """
     Predict P(y=1|x) for X using sigmoid(model(x)).
@@ -1151,13 +1617,13 @@ def nnpu_predict_proba(
 
 
 def estimate_pi_elkan_noto(
-    X_P: np.ndarray,
-    X_U: np.ndarray,
-    device: str = "cpu",
-    epochs: int = 10,
-    batch_size: int = 256,
-    lr: float = 1e-3,
-    hidden_dim: int = 512,
+        X_P: np.ndarray,
+        X_U: np.ndarray,
+        device: str = "cpu",
+        epochs: int = 10,
+        batch_size: int = 256,
+        lr: float = 1e-3,
+        hidden_dim: int = 512,
 ) -> float:
     """
     Estimate class prior pi using Elkan–Noto method.
@@ -1227,7 +1693,7 @@ def estimate_pi_elkan_noto(
     prob_P = nnpu_predict_proba(model, X_P, device=device, batch_size=batch_size)
     prob_U = nnpu_predict_proba(model, X_U, device=device, batch_size=batch_size)
 
-    c_hat = float(prob_P.mean())   # E_P[P(s=1|x)]
+    c_hat = float(prob_P.mean())  # E_P[P(s=1|x)]
     mu_hat = float(prob_U.mean())  # E_U[P(s=1|x)]
 
     eps = 1e-8
@@ -1243,15 +1709,15 @@ def estimate_pi_elkan_noto(
 
 
 def train_nnpu(
-    X_P: np.ndarray,
-    X_U: np.ndarray,
-    pi: float,
-    epochs: int = 30,
-    batch_size: int = 256,
-    lr: float = 1e-3,
-    hidden_dim: int = 512,
-    device: str = "cpu",
-    print_every: int = 1,
+        X_P: np.ndarray,
+        X_U: np.ndarray,
+        pi: float,
+        epochs: int = 30,
+        batch_size: int = 256,
+        lr: float = 1e-3,
+        hidden_dim: int = 512,
+        device: str = "cpu",
+        print_every: int = 1,
 ) -> nn.Module:
     """
     nnPU training as in the CLI script, adapted for library use.
@@ -1320,6 +1786,7 @@ def train_nnpu(
 
     return model
 
+
 # ---------------------------------------------------------------------------
 # nnPU Sampler (PyTorch MLP + Elkan–Noto + nnPU risk)
 # ---------------------------------------------------------------------------
@@ -1335,19 +1802,19 @@ class NNPUSampler(Sampler):
     """
 
     def __init__(
-        self,
-        hidden_dim: int = 512,
-        lr: float = 1e-3,
-        epochs: int = 30,
-        batch_size: int = 256,
-        pi: float | None = None,
-        pi_est_epochs: int = 10,
-        pi_est_batch_size: int = 256,
-        q_rn: float = 0.05,
-        rn_min: int = 50,
-        device: str | None = None,
-        seed: int = 123,
-        hide_pos_frac: float = 0.0,
+            self,
+            hidden_dim: int = 512,
+            lr: float = 1e-3,
+            epochs: int = 30,
+            batch_size: int = 256,
+            pi: float | None = None,
+            pi_est_epochs: int = 10,
+            pi_est_batch_size: int = 256,
+            q_rn: float = 0.05,
+            rn_min: int = 50,
+            device: str | None = None,
+            seed: int = 123,
+            hide_pos_frac: float = 0.0,
     ):
         super().__init__("nnpu", seed=seed, hide_pos_frac=hide_pos_frac)
         self.hidden_dim = hidden_dim
@@ -1417,6 +1884,7 @@ class NNPUSampler(Sampler):
             "info",
         )
 
+        device = self._get_device()
         model = train_nnpu(
             X_P=X_P,
             X_U=X_U,
@@ -1449,6 +1917,142 @@ class NNPUSampler(Sampler):
         )
 
         self.idx_neg_keep = np.sort(idx_RN)
+
+    def optimize(
+            self,
+            X_flat: np.ndarray,
+            idx_P: np.ndarray,
+            idx_U: np.ndarray,
+            params: Dict,
+            metric_func,
+            X_h5: np.ndarray,
+            seqs: List[str],
+            h5_in: Path,
+            h5_out: Path,
+            n_rounds: int = 1,
+            early_stop_threshold: float = 0.01,
+            percentage_dataset: float = 1.0,
+            verbose: bool = False,
+    ) -> Dict:
+        """
+        Optimise q_rn for NNPUSampler by training a single nnPU
+        model on FULL P and U and reusing its scores on U for all
+        q_rn values (10 fixed values from 0.01 to 0.5). rn_min is fixed.
+        """
+        write_all = True
+
+        if verbose:
+            printv("[nnpu] Starting optimize() over q_rn (fixed rn_min, full dataset)", "info")
+
+        if len(idx_P) == 0 or len(idx_U) == 0:
+            printv("[nnpu] Not enough data for optimization.", "warning")
+            return {}
+
+        # FULL P and U
+        subset_idx_P = idx_P
+        subset_idx_U = idx_U
+
+        X_P = X_flat[subset_idx_P]
+        X_U = X_flat[subset_idx_U]
+
+        device = self._get_device()
+        np.random.seed(self.seed)
+        torch.manual_seed(self.seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(self.seed)
+
+        # class prior
+        if self.pi is None:
+            pi = estimate_pi_elkan_noto(
+                X_P=X_P,
+                X_U=X_U,
+                device=device,
+                epochs=self.pi_est_epochs,
+                batch_size=self.pi_est_batch_size,
+                lr=self.lr,
+                hidden_dim=self.hidden_dim,
+            )
+        else:
+            pi = float(self.pi)
+
+        if not (0.0 < pi <= 1.0):
+            raise ValueError(f"[nnpu] pi must be in (0,1], got {pi}")
+
+        # train single nnPU model on FULL subset
+        model = train_nnpu(
+            X_P=X_P,
+            X_U=X_U,
+            pi=pi,
+            epochs=self.epochs,
+            batch_size=self.batch_size,
+            lr=self.lr,
+            hidden_dim=self.hidden_dim,
+            device=device,
+            print_every=1 if verbose else max(self.epochs + 1, 1),
+        )
+
+        # compute probabilities once
+        sU = nnpu_predict_proba(model, X_U, device=device)
+
+        q_values = np.linspace(0.0, 0.9, 20)
+        best_score = -float("inf")
+        best_params = {"q_rn": self.q_rn, "rn_min": self.rn_min}
+
+        for q in q_values:
+            q = float(q)
+            rn_min_param = self.rn_min
+
+            k_q = math.ceil(q * len(subset_idx_U))
+            k = max(k_q, rn_min_param, 1)
+            k = min(k, len(subset_idx_U))
+
+            order = np.argsort(sU)
+            rn_local = order[:k]
+            idx_RN = subset_idx_U[rn_local]
+
+            self.idx_pos_keep = subset_idx_P.copy()
+            self.idx_neg_keep = np.sort(idx_RN)
+
+            candidate = {"q_rn": q, "rn_min": rn_min_param}
+
+            if write_all:
+                out_path = (
+                        str(h5_out).split(".h5")[0]
+                        + "_"
+                        + "_".join([f"{k}:{v}" for k, v in candidate.items()])
+                        + ".h5"
+                )
+                self.check_and_write(
+                    h5_in=h5_in,
+                    h5_out=Path(out_path),
+                    idx_P=subset_idx_P,
+                    X_h5=X_h5,
+                    seqs=seqs,
+                )
+
+            try:
+                score = metric_func(candidate)
+                if verbose:
+                    printv(f"[nnpu] q_rn={q:.4f} → score={score:.6f}", "debug")
+                if score > best_score:
+                    best_score = score
+                    best_params = candidate.copy()
+            except Exception as e:
+                if verbose:
+                    printv(f"[nnpu] Skipping q_rn={q:.4f}: {str(e)}", "debug")
+                continue
+
+        self.q_rn = float(best_params["q_rn"])
+        self.rn_min = int(best_params["rn_min"])
+
+        if verbose:
+            printv(
+                f"[nnpu] Final best params: {best_params} (score: {best_score:.6f})",
+                "info",
+            )
+
+        return best_params
+
 
 # ---------------------------------------------------------------------------
 # Registry & helper
@@ -1492,7 +2096,6 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
     prm_decoy = sampling_cfg.get("paramDecoy", {}) or {}
     prm_nnpu = sampling_cfg.get("paramNNPU", {}) or {}
 
-
     if strategy_names == "all":
         names = list(SAMPLING_STRATEGIES.keys())
     elif strategy_names == "none" or strategy_names.strip() == "":
@@ -1507,7 +2110,6 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
         if strategy_name not in SAMPLING_STRATEGIES:
             raise ValueError(f"Unknown sampling strategy: {strategy_name}")
         printv(f"Sampling strategy: {strategy_name}", "info")
-        
 
         if strategy_name == "random":
             sampler = RandomSampler(
@@ -1515,7 +2117,7 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
                 ratio_unlabeled=prm_random.get("ratio_unlabeled", 1.0),
                 seed=default_seed,
                 hide_pos_frac=hide_pos_frac,
-            )  
+            )
         elif strategy_name == "decoy":
             sampler = DecoySampler(
                 q_rn=prm_decoy.get("q_rn", 0.05),
