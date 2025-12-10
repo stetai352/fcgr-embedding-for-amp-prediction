@@ -248,11 +248,11 @@ class Sampler:
         best_score = metric_func(best_params)
         
         if verbose:
-            printv(f"[optimize] Initial score: {best_score:.6f}", "warning")
+            printv(f"Initial score: {best_score:.6f}", "warning")
         
         for round_num in range(n_rounds):
             if verbose:
-                printv(f"[optimize] Round {round_num + 1}/{n_rounds}", "info")
+                printv(f"Round {round_num + 1}/{n_rounds}", "info")
             
             # Create search ranges
             ranges = {}
@@ -291,7 +291,7 @@ class Sampler:
             # Test all combinations
             for combo in itertools.product(*param_values):
                 # aufrufen der sampling methode mit der Kombination
-                printv(f"[optimize] Testing combination: {combo}", "warning")
+                printv(f"Testing combination: {combo}", "warning")
                 candidate = {k: v for k, v in zip(param_names, combo)}
                 # sampling methode aufrufen mit diesem parameter set und subset_X_flat,subset_idx_P,subset_idx_U
                 
@@ -312,17 +312,17 @@ class Sampler:
                         round_best_params = candidate.copy()
                         
                         if verbose:
-                            printv(f"[optimize] New best: {candidate} → {score:.6f}", "debug")
+                            printv(f"New best: {candidate} → {score:.6f}", "debug")
                 except Exception as e:
                     if verbose:
-                        printv(f"[optimize] Skipping {candidate}: {str(e)}", "debug")
+                        printv(f"Skipping {candidate}: {str(e)}", "debug")
                     continue
             
             # Check for early stopping
             improvement = round_best_score - best_score
             if verbose:
                 printv(
-                    f"[optimize] Round {round_num + 1} best: {round_best_score:.6f} "
+                    f"Round {round_num + 1} best: {round_best_score:.6f} "
                     f"(improvement: {improvement:.6f})",
                     "info"
                 )
@@ -330,7 +330,7 @@ class Sampler:
             if improvement < early_stop_threshold:
                 if verbose:
                     printv(
-                        f"[optimize] Early stop: improvement ({improvement:.6f}) "
+                        f"Early stop: improvement ({improvement:.6f}) "
                         f"< threshold ({early_stop_threshold:.6f})",
                         "info"
                     )
@@ -343,7 +343,7 @@ class Sampler:
         best_params = {k: round_to_m_decimals(v) for k, v in best_params.items()}
         
         if verbose:
-            printv(f"[optimize] Final best params: {best_params} (score: {best_score:.6f})", "info")
+            printv(f"Final best params: {best_params} (score: {best_score:.6f})", "info")
         
         return best_params
 
@@ -478,6 +478,7 @@ class DecoySampler(Sampler):
             self.q_rn = q_rn
         if rn_min is not None:
             self.rn_min = rn_min  
+        print (f"[decoy] Using q_rn={self.q_rn}, rn_min={self.rn_min}")
         
         np.random.seed(self.seed)
         random.seed(self.seed)
