@@ -12,23 +12,16 @@ import h5py
 from helpers.config_loader import get_config, load_config
 from helpers.helpers import printv
 
-# Optional: PyTorch for MPS (Mac GPU) support
-try:
-    import torch
-    HAS_TORCH = True
-except ImportError:
-    HAS_TORCH = False
-
 
 # ==============================================================
 #  LABELING HELPERS
 # ==============================================================
 
 BACTERIA_TERMS = [
-    "listeria","staphylococcus","escherichia","pseudomonas","salmonella","bacillus",
-    "lactobacillus","lactococcus","enterococcus","corynebacterium","streptococcus",
-    "klebsiella","acinetobacter","proteus","serratia","shigella","campylobacter",
-    "vibrio","yersinia","clostridium","mycobacterium","helicobacter","neisseria"
+    "listeria", "staphylococcus", "escherichia", "pseudomonas", "salmonella", "bacillus",
+    "lactobacillus", "lactococcus", "enterococcus", "corynebacterium", "streptococcus",
+    "klebsiella", "acinetobacter", "proteus", "serratia", "shigella", "campylobacter",
+    "vibrio", "yersinia", "clostridium", "mycobacterium", "helicobacter", "neisseria"
 ]
 
 GENERIC_AMP = [
@@ -128,7 +121,7 @@ def kaos_default_scaling_factor(base_num: int) -> float:
 
 
 # ==============================================================
-# FCGR (NumPy version)
+# FCGR (NumPy / CPU version only)
 # ==============================================================
 
 def fcgr_numpy(seq: str, res: int = 32) -> np.ndarray:
@@ -158,96 +151,17 @@ def fcgr_numpy(seq: str, res: int = 32) -> np.ndarray:
 
         A[xm, ym] += 1.0
 
-    if A.max() > 0:
-        A /= A.max()
-
     return A.astype(np.float32)
 
 
-# ==============================================================
-# FCGR (Torch / MPS version)
-# ==============================================================
-
-def fcgr_torch(seq: str, res: int, device: str) -> np.ndarray:
-    if not HAS_TORCH:
-        raise RuntimeError("PyTorch not installed, cannot use GPU/MPS.")
-    if not seq:
-        raise ValueError("Empty sequence")
-
-    base_num = len(AMINO)
-    r = 1.0
-
-    coords_np = kaos_polygon_vertices(base_num, r=r)
-    coords = torch.tensor(coords_np, dtype=torch.float32, device=device)
-    aa_to_idx = {aa: i for i, aa in enumerate(AMINO)}
-
-    sf_val = kaos_default_scaling_factor(base_num)
-    sf = torch.tensor(sf_val, dtype=torch.float32, device=device)
-
-    pt = torch.zeros(2, dtype=torch.float32, device=device)
-    A = torch.zeros((res, res), dtype=torch.float32, device=device)
-
-    for ch in seq:
-        idx = aa_to_idx[ch]
-        tgt = coords[idx]
-        pt = pt + (tgt - pt) * sf
-
-        x = float(pt[0].item())
-        y = float(pt[1].item())
-
-        xm = ceil((x + r) * res / (2 * r)) - 1
-        ym = ceil((y + r) * res / (2 * r)) - 1
-
-        xm = max(0, min(res - 1, xm))
-        ym = max(0, min(res - 1, ym))
-
-        A[xm, ym] += 1.0
-
-    A_max = A.max()
-    if A_max.item() > 0:
-        A = A / A_max
-
-    return A.cpu().numpy().astype(np.float32)
-
-
-# ==============================================================
-# DEVICE SELECTION
-# ==============================================================
-
-def select_device(arg: str) -> str:
-    if arg == "cpu":
-        return "cpu"
-
-    if not HAS_TORCH:
-        print("PyTorch not detected → using CPU.", file=sys.stderr)
-        return "cpu"
-
-    if arg == "mps":
-        if torch.backends.mps.is_available():
-            return "mps"
-        else:
-            print("MPS requested but not available → using CPU.", file=sys.stderr)
-            return "cpu"
-
-    # auto
-    if torch.backends.mps.is_available():
-        return "mps"
-    return "cpu"
-
-
 def compute_fcgrs(sequences, res: int) -> np.ndarray:
-    # Config erst hier holen – zu diesem Zeitpunkt hat main schon load_config() aufgerufen
-    cfg = get_config()
-    device = cfg["preprocessing"].get("device", "cpu")
-    device = select_device(device)
-
+    """
+    Compute FCGRs for all sequences on CPU using NumPy.
+    """
     X = np.zeros((len(sequences), res, res), dtype=np.float32)
 
     for i, seq in enumerate(sequences):
-        if device != "cpu":
-            X[i] = fcgr_torch(seq, res=res, device=device)
-        else:
-            X[i] = fcgr_numpy(seq, res=res)
+        X[i] = fcgr_numpy(seq, res=res)
 
         if (i + 1) % 200 == 0:
             print(f"Processed {i + 1}/{len(sequences)}", end="\r", flush=True)
@@ -255,6 +169,10 @@ def compute_fcgrs(sequences, res: int) -> np.ndarray:
     printv("\nFCGR generation complete.")
     return X
 
+
+# ==============================================================
+# AMP → H5
+# ==============================================================
 
 def amp_to_h5():
     """
@@ -374,8 +292,13 @@ def amp_to_h5():
     print(f"Saved AMP dataset to {out_h5_path}")
 
 
+# ==============================================================
+# PEPTIDEREACTOR → H5
+# ==============================================================
+
 def peptidereactor_to_h5():
     cfg = get_config()
+
     peptidereactor_path = cfg["preprocessing"].get("peptidereactor_path", None)
     if peptidereactor_path is None:
         raise ValueError("Peptidereactor Pfad ist nicht in der Konfigurationsdatei angegeben.")
@@ -385,45 +308,110 @@ def peptidereactor_to_h5():
 
     res = cfg["preprocessing"].get("fcgr_resolution", 32)
 
-    for folder in peptidereactor_path.iterdir():
-        if not folder.is_dir():
-            continue
+    # ---------------------------------------------------
+    # 1) Unterordner pro Problem sicherstellen
+    # ---------------------------------------------------
+    problem_name = cfg.get("sampling", {}).get("problem", None)
+    if problem_name is not None:
+        problem_dir = peptidereactor_path / problem_name
+        if not problem_dir.exists():
+            printv(f"Problem-Unterordner '{problem_name}' noch nicht vorhanden → erstelle {problem_dir}")
+            problem_dir.mkdir(parents=True, exist_ok=True)
 
+            root_fasta = peptidereactor_path / "seqs.fasta"
+            root_classes = peptidereactor_path / "classes.txt"
+
+            if root_fasta.exists():
+                target = problem_dir / "seqs.fasta"
+                printv(f"Verschiebe {root_fasta} → {target}")
+                root_fasta.rename(target)
+
+            if root_classes.exists():
+                target = problem_dir / "classes.txt"
+                printv(f"Verschiebe {root_classes} → {target}")
+                root_classes.rename(target)
+
+    # ---------------------------------------------------
+    # Hilfsfunktion: einen Ordner mit seqs.fasta + classes.txt nach .h5 konvertieren
+    # ---------------------------------------------------
+    def process_folder(folder: Path):
         printv(f"Verarbeite Ordner: {folder.name}")
-        h5_files = list(folder.glob("*.h5"))
-        if h5_files:
-            printv(f".h5 Datei bereits vorhanden in {folder.name}, überspringe Konvertierung.")
-            continue
 
-        print(f"Erstelle .h5 Datei für {folder.name} ...")
-
-        sequences = []
-        labels = []
+        print(f"Erstelle/überschreibe .h5 Datei für {folder.name} ...")
 
         fasta_path = folder / "seqs.fasta"
         classes_path = folder / "classes.txt"
 
         if not fasta_path.exists() or not classes_path.exists():
             printv(f"FASTA oder classes.txt nicht gefunden in {folder.name}, überspringe Ordner.")
-            continue
+            return
 
+        # Lade Labels
         class_lines = classes_path.read_text().strip().splitlines()
 
-        for i, line in enumerate(fasta_path.read_text().splitlines()):
-            if line.startswith(">"):
-                continue
+        # Lade FASTA und sammle nur Sequenzzeilen (keine Header)
+        fasta_lines = fasta_path.read_text().splitlines()
+        sequences = []
+
+        for line in fasta_lines:
+            line = line.strip()
+            if not line or line.startswith(">"):
+                continue  # Header oder leere Zeile überspringen
             sequences.append(line)
-            # dein ursprünglicher Index-Trick: int(i//2)-1 – ich gehe davon aus, dass das so gewollt ist:
-            labels.append(int(class_lines[int(i // 2)]))
+
+        n_seq = len(sequences)
+        n_labels = len(class_lines)
+
+        printv(f"{folder.name}: Rohdaten – #Sequenzen={n_seq}, #Labels={n_labels}")
+
+        # Robustheit: aneinander anpassen
+        if n_seq > n_labels:
+            printv(
+                f"Warnung: Mehr Sequenzen ({n_seq}) als Labels ({n_labels}) in {folder.name}. "
+                f"Schneide die letzten {n_seq - n_labels} Sequenzen ab."
+            )
+            sequences = sequences[:n_labels]
+            n_seq = n_labels
+
+        elif n_labels > n_seq:
+            printv(
+                f"Warnung: Mehr Labels ({n_labels}) als Sequenzen ({n_seq}) in {folder.name}. "
+                f"Verwende nur die ersten {n_seq} Labels."
+            )
+            class_lines = class_lines[:n_seq]
+            n_labels = n_seq
+
+        # Jetzt: n_seq == n_labels
+        labels = [int(cl) for cl in class_lines]
+
+        printv(
+            f"{folder.name}: Angepasste Daten – #Sequenzen={n_seq}, #Labels={n_labels}"
+        )
 
         X = compute_fcgrs(sequences=sequences, res=res)
         out_h5 = folder / f"{folder.name}.h5"
+
+        if out_h5.exists():
+            printv(f"{out_h5} existiert bereits und wird überschrieben.")
+
         with h5py.File(out_h5, "w") as hf:
             hf.create_dataset("X", data=X, dtype=np.float32)
-            hf.create_dataset("y", data=labels, dtype=np.int8)
+            hf.create_dataset("y", data=np.array(labels, dtype=np.int8), dtype=np.int8)
             hf.create_dataset("seqs", data=np.array(sequences, dtype=h5py.string_dtype()))
 
         print(f"Saved dataset to {out_h5}")
+
+    # ---------------------------------------------------
+    # 2) Alle Unterordner verarbeiten
+    # ---------------------------------------------------
+    for folder in peptidereactor_path.iterdir():
+        if folder.is_dir():
+            process_folder(folder)
+
+
+# ==============================================================
+# MAIN
+# ==============================================================
 
 if __name__ == "__main__":
     load_config("sample_config.yaml")

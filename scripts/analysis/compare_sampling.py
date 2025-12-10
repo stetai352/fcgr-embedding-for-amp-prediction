@@ -18,6 +18,11 @@ Goal:
     - RN_precision: fraction of true negatives among RN
     - RN_neg_recall: fraction of all true negatives chosen as RN
     - dropped_true_neg: how many true negatives are not used at all
+    - Confusion-matrix–style fractions:
+        - TN_RN_frac_true_neg = RN_TN / true_neg
+        - FN_RN_frac_true_pos = RN_FN / true_pos
+        - FP_pos_frac_true_neg = FP_pos / true_neg
+        - TP_pos_frac_true_pos = TP_pos / true_pos
 - Additionally: plots comparing performance across datasets and strategies.
 """
 
@@ -111,7 +116,6 @@ def compare_sampling_and_plot():
         return
 
     # Strategy names as they appear as suffixes in filenames
-    # include all implemented samplers
     strategies = [
         "random",
         "decoy",
@@ -211,6 +215,12 @@ def compare_sampling_and_plot():
         rn_neg_recall = tn_rn / true_neg if true_neg > 0 else 0.0
         dropped_neg_frac = dropped_neg / true_neg if true_neg > 0 else 0.0
 
+        # Confusion-matrix–style fractions
+        tn_rn_frac_true_neg = tn_rn / true_neg if true_neg > 0 else 0.0
+        fn_rn_frac_true_pos = fn_rn / true_pos if true_pos > 0 else 0.0
+        fp_pos_frac_true_neg = fp_pos / true_neg if true_neg > 0 else 0.0
+        tp_pos_frac_true_pos = tp_pos / true_pos if true_pos > 0 else 0.0
+
         printv("Quality of RN selection:", "info")
         printv(f"  RN true negatives (TN_RN): {tn_rn}", "info")
         printv(f"  RN false negatives (FN_RN, true positives used as RN): {fn_rn}", "info")
@@ -238,6 +248,10 @@ def compare_sampling_and_plot():
             dropped_neg,
             dropped_pos,
             dropped_neg_frac,
+            tn_rn_frac_true_neg,
+            fn_rn_frac_true_pos,
+            fp_pos_frac_true_neg,
+            tp_pos_frac_true_pos,
         ])
 
     # Global summary
@@ -280,6 +294,10 @@ def compare_sampling_and_plot():
         "dropped_true_neg",
         "dropped_true_pos",
         "dropped_neg_frac",
+        "TN_RN_frac_true_neg",
+        "FN_RN_frac_true_pos",
+        "FP_pos_frac_true_neg",
+        "TP_pos_frac_true_pos",
     ]
 
     with csv_path.open("w", newline="") as f:
@@ -300,6 +318,14 @@ def compare_sampling_and_plot():
         dropped_neg_frac_std=("dropped_neg_frac", "std"),
         RN_precision_mean=("RN_precision", "mean"),
         RN_precision_std=("RN_precision", "std"),
+        TN_RN_frac_true_neg_mean=("TN_RN_frac_true_neg", "mean"),
+        TN_RN_frac_true_neg_std=("TN_RN_frac_true_neg", "std"),
+        FN_RN_frac_true_pos_mean=("FN_RN_frac_true_pos", "mean"),
+        FN_RN_frac_true_pos_std=("FN_RN_frac_true_pos", "std"),
+        FP_pos_frac_true_neg_mean=("FP_pos_frac_true_neg", "mean"),
+        FP_pos_frac_true_neg_std=("FP_pos_frac_true_neg", "std"),
+        TP_pos_frac_true_pos_mean=("TP_pos_frac_true_pos", "mean"),
+        TP_pos_frac_true_pos_std=("TP_pos_frac_true_pos", "std"),
     ).reset_index()
 
     printv("Aggregated statistics per strategy:", "info")
@@ -318,67 +344,66 @@ def compare_sampling_and_plot():
     # Use only strategies actually present in the dataframe
     strategies_for_plot = sorted(df["strategy"].unique())
 
-    # 1) Boxplot for RN_neg_recall (recall of true negatives)
-    fig1, ax1 = plt.subplots(figsize=(8, 4))
+    # Helper for making boxplots for a given metric
+    def _make_boxplot(metric_col, ylabel, title, filename):
+        fig, ax = plt.subplots(figsize=(8, 4))
 
-    data_recall = [
-        df[df["strategy"] == s]["RN_neg_recall"].values
-        for s in strategies_for_plot
-    ]
+        data = [
+            df[df["strategy"] == s][metric_col].values
+            for s in strategies_for_plot
+        ]
 
-    ax1.boxplot(
-        data_recall,
-        labels=strategies_for_plot,
-        showfliers=True,  # set False if you want to hide outliers
+        ax.boxplot(
+            data,
+            labels=strategies_for_plot,
+            showfliers=True,
+        )
+
+        ax.set_xticklabels(
+            strategies_for_plot,
+            rotation=45,
+            ha="right",
+            fontsize=label_fontsize,
+        )
+        ax.set_ylim(0, 1.05)
+        ax.set_ylabel(ylabel, fontsize=label_fontsize)
+        ax.set_title(title, fontsize=label_fontsize + 2)
+        ax.tick_params(axis="y", labelsize=label_fontsize)
+
+        fig.tight_layout()
+        out_path = analysis_dir / filename
+        fig.savefig(out_path, dpi=200)
+        plt.close(fig)
+        printv(f"Plot saved: {out_path}", "info")
+
+    # Confusion-matrix–style fractions: per-strategy boxplots
+    _make_boxplot(
+        metric_col="TN_RN_frac_true_neg",
+        ylabel="TN_RN / true_neg",
+        title="Fraction of true negatives recovered as RN",
+        filename="sampling_TN_RN_frac_true_neg_boxplot.png",
     )
 
-    ax1.set_xticklabels(
-        strategies_for_plot,
-        rotation=45,
-        ha="right",
-        fontsize=label_fontsize,
-    )
-    ax1.set_ylim(0, 1.05)
-    ax1.set_ylabel("RN_neg_recall", fontsize=label_fontsize)
-    ax1.set_title("Recall of true negatives per sampling strategy", fontsize=label_fontsize + 2)
-    ax1.tick_params(axis="y", labelsize=label_fontsize)
-
-    fig1.tight_layout()
-    out_plot1 = analysis_dir / "sampling_RN_neg_recall_boxplot.png"
-    fig1.savefig(out_plot1, dpi=200)
-    plt.close(fig1)
-    printv(f"Plot saved: {out_plot1}", "info")
-
-    # 2) Boxplot for fraction of dropped negatives
-    fig2, ax2 = plt.subplots(figsize=(8, 4))
-
-    data_dropped = [
-        df[df["strategy"] == s]["dropped_neg_frac"].values
-        for s in strategies_for_plot
-    ]
-
-    ax2.boxplot(
-        data_dropped,
-        labels=strategies_for_plot,
-        showfliers=True,
+    _make_boxplot(
+        metric_col="FN_RN_frac_true_pos",
+        ylabel="FN_RN / true_pos",
+        title="Fraction of true positives misclassified as RN",
+        filename="sampling_FN_RN_frac_true_pos_boxplot.png",
     )
 
-    ax2.set_xticklabels(
-        strategies_for_plot,
-        rotation=45,
-        ha="right",
-        fontsize=label_fontsize,
+    _make_boxplot(
+        metric_col="FP_pos_frac_true_neg",
+        ylabel="FP_pos / true_neg",
+        title="Fraction of true negatives misclassified as positive",
+        filename="sampling_FP_pos_frac_true_neg_boxplot.png",
     )
-    ax2.set_ylim(0, 1.05)
-    ax2.set_ylabel("Fraction of dropped true negatives", fontsize=label_fontsize)
-    ax2.set_title("Dropped true negatives per sampling strategy", fontsize=label_fontsize + 2)
-    ax2.tick_params(axis="y", labelsize=label_fontsize)
 
-    fig2.tight_layout()
-    out_plot2 = analysis_dir / "sampling_dropped_negatives_fraction_boxplot.png"
-    fig2.savefig(out_plot2, dpi=200)
-    plt.close(fig2)
-    printv(f"Plot saved: {out_plot2}", "info")
+    _make_boxplot(
+        metric_col="TP_pos_frac_true_pos",
+        ylabel="TP_pos / true_pos",
+        title="Fraction of true positives kept as positive",
+        filename="sampling_TP_pos_frac_true_pos_boxplot.png",
+    )
 
 
 if __name__ == "__main__":

@@ -47,7 +47,7 @@ benchmark:
   sampling_benchmark: true
 
 logging:
-  verbosity: "warning"
+  verbosity: "debug"
 
 training:
   train: false
@@ -74,8 +74,7 @@ sampling:
   # or a comma-separated combination, e.g. "random,decoy"
   # or "all" to run every available strategy
   hide_pos_frac: 0.3
-  method: "none"
-  method_opt: "decoy"
+  method: "all"
 
   # Output folders for sampled files
   peptidereactor_out_path: "./outputs/peptidereactor"
