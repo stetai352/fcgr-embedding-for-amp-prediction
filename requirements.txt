@@ -10,3 +10,4 @@ biopython
 pyyaml
 h5py
 pulearn
+xgboost

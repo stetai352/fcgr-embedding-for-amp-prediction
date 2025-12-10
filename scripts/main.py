@@ -36,6 +36,8 @@ def sample_data():
         raise ValueError("Sampling Methode ist nicht in der Konfigurationsdatei angegeben.")
 
     printv(f"Verwende Sampling Methode(n): {sampling_method}")
+    sampling_method_optimization = sampling_cfg.get("method_opt", [])
+    printv(f"Verwende Sampling Optimierung Methode(n): {sampling_method_optimization}")
 
     # Eingabewurzel & Ausgabewurzel aus Config
     in_root = Path(config["preprocessing"].get("peptidereactor_path", "./data/peptidereactor/"))
@@ -52,7 +54,7 @@ def sample_data():
 
     # Sampler aus sampling_cfg erstellen
     samplers = get_samplers(sampling_method, sampling_cfg)  # gibt (name, sampler_instance)
-
+    samplers_to_optimize = get_samplers(sampling_method_optimization, sampling_cfg)
     for h5_in in h5_files:
         rel_path = h5_in.relative_to(in_root)  # z.B. 'sub1/sub2/file.h5'
         rel_dir = rel_path.parent
@@ -63,6 +65,10 @@ def sample_data():
             printv(f"Starte Sampling mit Strategie '{name}' auf Datei: {h5_in}")
             h5_out = out_dir / f"{stem}_{name}.h5"
             sampler.run_on_file(h5_in, h5_out)
+        for name, sampler in samplers_to_optimize:
+            printv(f"Starte Sampling-Optimierung mit Strategie '{name}' auf Datei: {h5_in}")
+            h5_out = out_dir / f"{stem}_{name}_optimized.h5"
+            sampler.run_on_file(h5_in, h5_out, optimize=True)
 
 
 # ---------------------------------------------------------------------------

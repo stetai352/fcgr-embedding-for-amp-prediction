@@ -16,6 +16,7 @@ from sklearn.svm import SVC, OneClassSVM
 from sklearn.ensemble import IsolationForest
 
 from helpers.helpers import printv
+import itertools
 
 
 # ---------------------------------------------------------------------------
@@ -47,17 +48,17 @@ class Sampler:
       as negatives (RN) by comparing against the original H5.
     """
 
-    def __init__(self, name: str, seed: int = 123, hide_pos_frac: float = 0.0):
+    def __init__(self, name: str, seed: int = 123, hide_pos_frac: float = 0.0, percentage_negatives: float = 0.5):
         self.name = name
         self.seed = seed
         # fraction of true positives to hide into the unlabeled pool
         self.hide_pos_frac = float(hide_pos_frac)
-
+        self.percentage_negatives_overall = float(percentage_negatives)
         # set by sample(...)
         self.idx_pos_keep: np.ndarray = np.array([], dtype=np.int64)
         self.idx_neg_keep: np.ndarray = np.array([], dtype=np.int64)
 
-    def run_on_file(self, h5_in: Path, h5_out: Path):
+    def run_on_file(self, h5_in: Path, h5_out: Path, optimize=False):
         """
         Complete pipeline for a single input HDF5 file.
         h5_in  : path to input file
@@ -159,42 +160,50 @@ class Sampler:
             X_flat = X_h5[:].reshape(N, res * res).astype(np.float32)
 
             # strategy-specific selection on PU (P, U)
+            # TODO: check for optimization in config
+            if optimize:
+                printv(f"[{self.name}] Starting hyperparameter optimization...", "info")
+                # TODO: metric Funktion definieren, also negative ROC -> Score
+                self.optimize(params={},metric_func=lambda p: 0.0,h5_in=h5_in, h5_out=h5_out, n_rounds=1, X_flat=X_flat, idx_P=idx_P, idx_U=idx_U, percentage_dataset=0.1, verbose=True, seqs=seqs, X_h5=X_h5)
             self.sample(X_flat, idx_P, idx_U)
+            # write new HDF5 with sampled data
+            self.check_and_write(h5_in, h5_out, X_h5, seqs, idx_P)
 
-            if self.idx_pos_keep.size == 0:
-                printv(
-                    f"[{self.name}] WARNING: no labeled positives selected; "
-                    f"defaulting to all P_labeled.",
-                    "warning"
-                )
-                self.idx_pos_keep = idx_P.copy()
-            if self.idx_neg_keep.size == 0:
-                raise RuntimeError(
-                    f"[{self.name}] No negatives (RN) selected in {h5_in}; "
-                    f"check parameters."
-                )
-
-            # idx_pos_keep and idx_neg_keep are always in terms of original indices
-            idx_keep = np.concatenate([self.idx_pos_keep, self.idx_neg_keep])
-            y_keep = np.concatenate([
-                np.ones(len(self.idx_pos_keep), dtype=np.int8),   # labeled positives
-                np.zeros(len(self.idx_neg_keep), dtype=np.int8),  # RN (from U)
-            ])
-
-            order = np.argsort(idx_keep)
-            idx_keep_sorted = idx_keep[order]
-            y_new = y_keep[order]
-            seqs_new = [seqs[i] for i in idx_keep_sorted]
-            X_new = X_h5[idx_keep_sorted]
-
+    def check_and_write(self, h5_in: Path, h5_out: Path, X_h5: np.ndarray, seqs: List[str], idx_P: np.ndarray):
+        if self.idx_pos_keep.size == 0:
             printv(
-                f"[{self.name}] New dataset for {h5_in.name}: M = {len(idx_keep_sorted)} "
-                f"({int((y_new == 1).sum())} positives, {int((y_new == 0).sum())} negatives)",
-                "info"
+                f"[{self.name}] WARNING: no labeled positives selected; "
+                f"defaulting to all P_labeled.",
+                "warning"
+            )
+            self.idx_pos_keep = idx_P.copy()
+        if self.idx_neg_keep.size == 0:
+            raise RuntimeError(
+                f"[{self.name}] No negatives (RN) selected in {h5_in}; "
+                f"check parameters."
             )
 
-            # write HDF5
-            self._write_h5(h5_out, X_new, y_new, seqs_new, idx_keep_sorted)
+        # idx_pos_keep and idx_neg_keep are always in terms of original indices
+        idx_keep = np.concatenate([self.idx_pos_keep, self.idx_neg_keep])
+        y_keep = np.concatenate([
+            np.ones(len(self.idx_pos_keep), dtype=np.int8),   # labeled positives
+            np.zeros(len(self.idx_neg_keep), dtype=np.int8),  # RN (from U)
+        ])
+
+        order = np.argsort(idx_keep)
+        idx_keep_sorted = idx_keep[order]
+        y_new = y_keep[order]
+        seqs_new = [seqs[i] for i in idx_keep_sorted]
+        X_new = X_h5[idx_keep_sorted]
+
+        printv(
+            f"[{self.name}] New dataset for {h5_in.name}: M = {len(idx_keep_sorted)} "
+            f"({int((y_new == 1).sum())} positives, {int((y_new == 0).sum())} negatives)",
+            "info"
+        )
+
+        # write HDF5
+        self._write_h5(h5_out, X_new, y_new, seqs_new, idx_keep_sorted)
 
     def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray):
         """
@@ -202,6 +211,143 @@ class Sampler:
         Sets self.idx_pos_keep and self.idx_neg_keep.
         """
         raise NotImplementedError
+    
+    def optimize(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, params: Dict, metric_func,X_h5: np.ndarray, seqs: List[str],h5_in: Path, h5_out: Path, n_rounds: int = 3, 
+                     early_stop_threshold: float = 0.01,percentage_dataset=0.1, verbose=False) -> Dict:
+        """
+        Hyperparameter Optimierung durch Intervallschachtelung und Gitter-Suche.
+        
+        Args:
+            params: Dict mit parameter namen -> {"min": float, "max": float, "step": float}
+            percentage_dataset: float, wieviel Prozent des Datensatzes genutzt werden sollen (0.0-1.0) um zeit zu sparen ! noch nicht implementiert
+            metric_func: Metrik, wie gut eine Samplingstrategie ist um direkte vergleichbarkeit callable(param_dict) -> float (höher ist besser)
+            n_rounds: Anzahl der verbesserungsrunden durch Intervallschachtelung
+            early_stop_threshold: stop if improvement < this value
+        
+        Returns:
+            best_params: Dict der besten Parameter nach Optimierung
+        """
+        write_all = True  # zum debuggen, ob alle Kombinationen auch in h5 geschrieben werden sollen, nur für die Initiale Datenauswertung
+        
+        if params is None or len(params) == 0:
+            printv("No parameters provided for optimization.", "warning")
+            return 
+        # Teilmenge des np.ndarray Datensatzes nutzen, die percentage_dataset entspricht
+        n_P = int(len(idx_P) * percentage_dataset)
+        n_U = int(len(idx_U) * percentage_dataset)
+        
+        subset_idx_P = idx_P[np.random.choice(len(idx_P), size=n_P, replace=False)]
+        subset_idx_U = idx_U[np.random.choice(len(idx_U), size=n_U, replace=False)]
+
+        
+        def round_to_m_decimals(val: float, m: int = 2) -> float:
+            return round(val, m)
+        
+        best_params = {k: round_to_m_decimals(v.get("default", v["min"])) 
+                for k, v in params.items()}
+        best_score = metric_func(best_params)
+        
+        if verbose:
+            printv(f"[optimize] Initial score: {best_score:.6f}", "warning")
+        
+        for round_num in range(n_rounds):
+            if verbose:
+                printv(f"[optimize] Round {round_num + 1}/{n_rounds}", "info")
+            
+            # Create search ranges
+            ranges = {}
+            for k, v in params.items():
+                pmin = v.get("min", 0.0)
+                pmax = v.get("max", 1.0)
+                
+                # Narrow search range around current best
+                width = pmax - pmin
+                center = best_params[k]
+                new_min = max(pmin, center - width / 4)
+                new_max = min(pmax, center + width / 4)
+                
+                # Generate step based on precision (2 decimals)
+                step = max(0.01, (new_max - new_min) / 10)
+                
+                ranges[k] = {
+                    "min": new_min,
+                    "max": new_max,
+                    "step": step
+                }
+            
+            # Generate all combinations
+            param_names = list(ranges.keys())
+            param_values = [
+                [round_to_m_decimals(v) 
+                    for v in np.arange(ranges[k]["min"], 
+                                    ranges[k]["max"] + ranges[k]["step"], 
+                                    ranges[k]["step"])]
+                for k in param_names
+            ]
+            
+            round_best_score = best_score
+            round_best_params = best_params.copy()
+            
+            # Test all combinations
+            for combo in itertools.product(*param_values):
+                # aufrufen der sampling methode mit der Kombination
+                printv(f"[optimize] Testing combination: {combo}", "warning")
+                candidate = {k: v for k, v in zip(param_names, combo)}
+                # sampling methode aufrufen mit diesem parameter set und subset_X_flat,subset_idx_P,subset_idx_U
+                
+                self.sample(**candidate, X_flat=X_flat, idx_P=subset_idx_P, idx_U=subset_idx_U)
+                if write_all:
+                    # Bennenung der h5 datei mit parametern
+                    out_path=str(h5_out).split('.h5')[0]+"_"+"_".join([f"{k}:{v}" for k, v in candidate.items()])+".h5"
+                    self.check_and_write(h5_in=h5_in, h5_out=Path(out_path),idx_P=subset_idx_P,X_h5=X_h5, seqs=seqs)
+
+                #candidate = dict(zip(param_names, combo))
+                try:
+                    score = metric_func(candidate)
+                    # writing the h5 files for each candidate 
+                    
+                    #
+                    if score > round_best_score:
+                        round_best_score = score
+                        round_best_params = candidate.copy()
+                        
+                        if verbose:
+                            printv(f"[optimize] New best: {candidate} → {score:.6f}", "debug")
+                except Exception as e:
+                    if verbose:
+                        printv(f"[optimize] Skipping {candidate}: {str(e)}", "debug")
+                    continue
+            
+            # Check for early stopping
+            improvement = round_best_score - best_score
+            if verbose:
+                printv(
+                    f"[optimize] Round {round_num + 1} best: {round_best_score:.6f} "
+                    f"(improvement: {improvement:.6f})",
+                    "info"
+                )
+            
+            if improvement < early_stop_threshold:
+                if verbose:
+                    printv(
+                        f"[optimize] Early stop: improvement ({improvement:.6f}) "
+                        f"< threshold ({early_stop_threshold:.6f})",
+                        "info"
+                    )
+                break
+            
+            best_score = round_best_score
+            best_params = round_best_params
+        
+        # Final rounding to 2 decimals
+        best_params = {k: round_to_m_decimals(v) for k, v in best_params.items()}
+        
+        if verbose:
+            printv(f"[optimize] Final best params: {best_params} (score: {best_score:.6f})", "info")
+        
+        return best_params
+
+        
 
     def _write_h5(self, out_path: Path, X_new: np.ndarray, y_new: np.ndarray,
                   seqs_new: List[str], idx_keep_sorted: np.ndarray):
@@ -214,6 +360,7 @@ class Sampler:
         """
         out_path.parent.mkdir(parents=True, exist_ok=True)
         printv(f"[{self.name}] Writing HDF5: {out_path}", "info")
+       # with h5py.File(f"{out_path}_hide_pos:{self.hide_pos_frac}_perc_neg:{self.percentage_negatives_overall}", "w") as hf_out:
         with h5py.File(out_path, "w") as hf_out:
             hf_out.create_dataset("X", data=X_new, dtype=np.float32)
             hf_out.create_dataset("y", data=y_new, dtype=np.int8)
@@ -326,7 +473,12 @@ class DecoySampler(Sampler):
         self.rn_min = rn_min
         self.num_round = num_round
 
-    def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray):
+    def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, q_rn: float = None, rn_min: int = None):
+        if q_rn is not None:
+            self.q_rn = q_rn
+        if rn_min is not None:
+            self.rn_min = rn_min  
+        
         np.random.seed(self.seed)
         random.seed(self.seed)
 
@@ -389,6 +541,15 @@ class DecoySampler(Sampler):
 
         self.idx_neg_keep = np.sort(idx_RN)
 
+    # nimmt args für optimize entgegen 
+    def optimize(self, **kwargs):
+        
+        params = {
+            "q_rn": {"min": 0.01, "max": 0.2, "step": 0.02, "default": self.q_rn},
+        }
+        # params in **kwargs überschreiben 
+        kwargs["params"] = params
+        return super().optimize( **kwargs)
 
 # ---------------------------------------------------------------------------
 # Spy Sampler (PU Spy Method)
@@ -1333,6 +1494,8 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
 
     if strategy_names == "all":
         names = list(SAMPLING_STRATEGIES.keys())
+    elif strategy_names == "none" or strategy_names.strip() == "":
+        names = []
     else:
         names = strategy_names.translate(
             {ord(c): None for c in string.whitespace}
@@ -1343,6 +1506,7 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
         if strategy_name not in SAMPLING_STRATEGIES:
             raise ValueError(f"Unknown sampling strategy: {strategy_name}")
         printv(f"Sampling strategy: {strategy_name}", "info")
+        
 
         if strategy_name == "random":
             sampler = RandomSampler(
@@ -1350,7 +1514,7 @@ def get_samplers(strategy_names: str, sampling_cfg: Dict) -> List[Tuple[str, Sam
                 ratio_unlabeled=prm_random.get("ratio_unlabeled", 1.0),
                 seed=default_seed,
                 hide_pos_frac=hide_pos_frac,
-            )
+            )  
         elif strategy_name == "decoy":
             sampler = DecoySampler(
                 q_rn=prm_decoy.get("q_rn", 0.05),
