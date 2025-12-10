@@ -158,8 +158,6 @@ def fcgr_numpy(seq: str, res: int = 32) -> np.ndarray:
 
         A[xm, ym] += 1.0
 
-    if A.max() > 0:
-        A /= A.max()
 
     return A.astype(np.float32)
 
