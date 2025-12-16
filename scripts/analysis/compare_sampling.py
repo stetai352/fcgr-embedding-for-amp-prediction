@@ -23,7 +23,21 @@ Goal:
         - FN_RN_frac_true_pos = RN_FN / true_pos
         - FP_pos_frac_true_neg = FP_pos / true_neg
         - TP_pos_frac_true_pos = TP_pos / true_pos
-- Additionally: plots comparing performance across datasets and strategies.
+
+Plot control (NEW):
+- Top-level config section `analysis:` controls plotting:
+    analysis:
+      out_path: "./outputs/peptidereactor/analysis"
+      plot_mode: "average"        # "average" or "separate"
+      separate_dirname: "plots_by_problem"
+
+Modes:
+- plot_mode="average":
+    First average metrics across problems per (dataset_dir, strategy),
+    then boxplot across dataset_dir for each strategy.
+- plot_mode="separate":
+    Create plots per problem (problem inferred as base_name), saving
+    into analysis/<separate_dirname>/.
 """
 
 from pathlib import Path
@@ -94,11 +108,25 @@ def compare_sampling_and_plot():
     prep_cfg = cfg.get("preprocessing", {})
     samp_cfg = cfg.get("sampling", {})
 
+    # NEW: top-level analysis config (not under sampling)
+    analysis_cfg = cfg.get("analysis", {})
+    plot_mode = analysis_cfg.get("plot_mode", "average")  # "average" or "separate"
+    separate_dirname = analysis_cfg.get("separate_dirname", "plots_by_problem")
+
     in_root = Path(prep_cfg.get("peptidereactor_path", "./data/peptidereactor/"))
     out_root = Path(samp_cfg.get("peptidereactor_out_path", "./outputs/peptidereactor"))
-    analysis_dir = Path(
-        samp_cfg.get("analysis_out_path", "./outputs/peptidereactor/analysis")
+
+    # Prefer analysis.out_path if present, else fall back to legacy sampling.analysis_out_path
+    analysis_base_dir = Path(
+        analysis_cfg.get(
+            "out_path",
+            samp_cfg.get("analysis_out_path", "./outputs/peptidereactor/analysis"),
+        )
     )
+
+    # NEW: always write into a subfolder named after the mode
+    # e.g. <out_path>/average or <out_path>/separate
+    analysis_dir = analysis_base_dir / plot_mode
     analysis_dir.mkdir(parents=True, exist_ok=True)
 
     if not in_root.exists():
@@ -109,6 +137,7 @@ def compare_sampling_and_plot():
     printv(f"Original H5 root: {in_root}", "info")
     printv(f"Sampled  H5 root: {out_root}", "info")
     printv(f"Analysis output: {analysis_dir}", "info")
+    printv(f"Plot mode: {plot_mode}", "info")
 
     sampled_files = sorted(out_root.rglob("*.h5"))
     if not sampled_files:
@@ -259,7 +288,9 @@ def compare_sampling_and_plot():
     printv(f"Total true: Pos={total_true_pos}, Neg={total_true_neg}", "info")
     printv(f"Total sampled: Pos={total_sampled_pos}, Neg/RN={total_sampled_neg}", "info")
 
-    global_rn_precision = total_tn_rn / (total_tn_rn + total_fn_rn) if (total_tn_rn + total_fn_rn) > 0 else 1.0
+    global_rn_precision = (
+        total_tn_rn / (total_tn_rn + total_fn_rn) if (total_tn_rn + total_fn_rn) > 0 else 1.0
+    )
     global_rn_neg_recall = total_tn_rn / total_true_neg if total_true_neg > 0 else 0.0
 
     printv("Global RN quality:", "info")
@@ -310,7 +341,7 @@ def compare_sampling_and_plot():
     # Further aggregation using pandas
     df = pd.read_csv(csv_path)
 
-    # Group by strategy and compute mean + std over datasets
+    # Group by strategy and compute mean + std over datasets (this is a summary table)
     grouped = df.groupby("strategy").agg(
         RN_neg_recall_mean=("RN_neg_recall", "mean"),
         RN_neg_recall_std=("RN_neg_recall", "std"),
@@ -331,33 +362,30 @@ def compare_sampling_and_plot():
     printv("Aggregated statistics per strategy:", "info")
     printv(grouped.to_string(index=False), "info")
 
-    # Save summary
     summary_csv = analysis_dir / "sampling_strategy_summary.csv"
     grouped.to_csv(summary_csv, index=False)
     printv(f"Summary saved to: {summary_csv}", "info")
 
     # ============= PLOTS =============
-
-    # Common settings for label size so everything fits nicely
     label_fontsize = 8
-
-    # Use only strategies actually present in the dataframe
     strategies_for_plot = sorted(df["strategy"].unique())
 
-    # Helper for making boxplots for a given metric
-    def _make_boxplot(metric_col, ylabel, title, filename):
+    plot_specs = [
+        ("TN_RN_frac_true_neg", "TN_RN / true_neg", "Fraction of true negatives recovered as RN", "sampling_TN_RN_frac_true_neg"),
+        ("FN_RN_frac_true_pos", "FN_RN / true_pos", "Fraction of true positives misclassified as RN", "sampling_FN_RN_frac_true_pos"),
+        ("FP_pos_frac_true_neg", "FP_pos / true_neg", "Fraction of true negatives misclassified as positive", "sampling_FP_pos_frac_true_neg"),
+        ("TP_pos_frac_true_pos", "TP_pos / true_pos", "Fraction of true positives kept as positive", "sampling_TP_pos_frac_true_pos"),
+    ]
+
+    def _make_boxplot_from_frame(frame, metric_col, ylabel, title, out_path):
         fig, ax = plt.subplots(figsize=(8, 4))
 
         data = [
-            df[df["strategy"] == s][metric_col].values
+            frame[frame["strategy"] == s][metric_col].dropna().values
             for s in strategies_for_plot
         ]
 
-        ax.boxplot(
-            data,
-            labels=strategies_for_plot,
-            showfliers=True,
-        )
+        ax.boxplot(data, labels=strategies_for_plot, showfliers=True)
 
         ax.set_xticklabels(
             strategies_for_plot,
@@ -371,41 +399,55 @@ def compare_sampling_and_plot():
         ax.tick_params(axis="y", labelsize=label_fontsize)
 
         fig.tight_layout()
-        out_path = analysis_dir / filename
         fig.savefig(out_path, dpi=200)
         plt.close(fig)
         printv(f"Plot saved: {out_path}", "info")
 
-    # Confusion-matrix–style fractions: per-strategy boxplots
-    _make_boxplot(
-        metric_col="TN_RN_frac_true_neg",
-        ylabel="TN_RN / true_neg",
-        title="Fraction of true negatives recovered as RN",
-        filename="sampling_TN_RN_frac_true_neg_boxplot.png",
-    )
+    if plot_mode == "average":
+        # Average across problems first, per dataset_dir × strategy
+        metric_cols = [m for (m, _, _, _) in plot_specs]
+        df_plot = (
+            df.groupby(["dataset_dir", "strategy"], as_index=False)[metric_cols]
+              .mean()
+        )
 
-    _make_boxplot(
-        metric_col="FN_RN_frac_true_pos",
-        ylabel="FN_RN / true_pos",
-        title="Fraction of true positives misclassified as RN",
-        filename="sampling_FN_RN_frac_true_pos_boxplot.png",
-    )
+        for metric_col, ylabel, title, prefix in plot_specs:
+            out_path = analysis_dir / f"{prefix}_boxplot_AVG_over_problems.png"
+            _make_boxplot_from_frame(
+                df_plot,
+                metric_col=metric_col,
+                ylabel=ylabel,
+                title=f"{title} (avg over problems)",
+                out_path=out_path,
+            )
 
-    _make_boxplot(
-        metric_col="FP_pos_frac_true_neg",
-        ylabel="FP_pos / true_neg",
-        title="Fraction of true negatives misclassified as positive",
-        filename="sampling_FP_pos_frac_true_neg_boxplot.png",
-    )
+    elif plot_mode == "separate":
+        # One set of plots per problem (problem inferred as base_name)
+        per_problem_dir = analysis_dir / separate_dirname
+        per_problem_dir.mkdir(parents=True, exist_ok=True)
 
-    _make_boxplot(
-        metric_col="TP_pos_frac_true_pos",
-        ylabel="TP_pos / true_pos",
-        title="Fraction of true positives kept as positive",
-        filename="sampling_TP_pos_frac_true_pos_boxplot.png",
-    )
+        problems = sorted(df["base_name"].unique())
+
+        for prob in problems:
+            df_prob = df[df["base_name"] == prob]
+            if df_prob.empty:
+                continue
+
+            safe_prob = "".join(c if (c.isalnum() or c in "-_") else "_" for c in str(prob))
+
+            for metric_col, ylabel, title, prefix in plot_specs:
+                out_path = per_problem_dir / f"{prefix}_boxplot_problem_{safe_prob}.png"
+                _make_boxplot_from_frame(
+                    df_prob,
+                    metric_col=metric_col,
+                    ylabel=ylabel,
+                    title=f"{title} (problem: {prob})",
+                    out_path=out_path,
+                )
+
+    else:
+        raise ValueError(f"Unknown plot_mode='{plot_mode}'. Use 'average' or 'separate'.")
 
 
 if __name__ == "__main__":
-    # Direct script call
     compare_sampling_and_plot()
