@@ -76,7 +76,7 @@ sampling:
   hide_pos_frac: 0.3
   method: "all"
 
-  method_opt: "decoy,centroid,ocsvm,iforest,nnpu"
+  method_opt: "spy,decoy,centroid,ocsvm,iforest,nnpu"
 
   # Output folders for sampled files
   peptidereactor_out_path: "./outputs/peptidereactor"
@@ -164,3 +164,19 @@ sampling:
     # Device & seed
     device: null           # "cuda", "cpu", or null for auto
     seed: 123
+
+
+analysis:
+  # Base folder for ALL analysis artifacts (CSV + summary + plots)
+  out_path: "./outputs/peptidereactor/analysis"
+
+  # Choose which analysis mode to run.
+  # The script will write into:
+  #   <out_path>/average/...
+  # or
+  #   <out_path>/separate/...
+  plot_mode: "average"      # "average" or "separate"
+
+  # Only used when plot_mode == "separate":
+  # plots will go into: <out_path>/separate/<separate_dirname>/
+  separate_dirname: "plots_by_problem"
