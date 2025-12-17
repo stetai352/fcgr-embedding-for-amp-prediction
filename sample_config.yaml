@@ -47,7 +47,7 @@ benchmark:
   sampling_benchmark: true
 
 logging:
-  verbosity: "debug"
+  verbosity: "info"
 
 training:
   train: false
@@ -75,8 +75,6 @@ sampling:
   # or "all" to run every available strategy
   hide_pos_frac: 0.3
   method: "all"
-
-  method_opt: "spy,decoy,centroid,ocsvm,iforest,nnpu"
 
   # Output folders for sampled files
   peptidereactor_out_path: "./outputs/peptidereactor"

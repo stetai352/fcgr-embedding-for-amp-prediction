@@ -36,39 +36,33 @@ def sample_data():
         raise ValueError("Sampling Methode ist nicht in der Konfigurationsdatei angegeben.")
 
     printv(f"Verwende Sampling Methode(n): {sampling_method}")
-    # string, e.g. "decoy,centroid" or "none" or ""
-    sampling_method_optimization = sampling_cfg.get("method_opt", "")
-    printv(f"Verwende Sampling Optimierung Methode(n): {sampling_method_optimization}")
 
-    # Eingabewurzel & Ausgabewurzel aus Config
     in_root = Path(config["preprocessing"].get("peptidereactor_path", "./data/peptidereactor/"))
     out_root = Path(sampling_cfg.get("peptidereactor_out_path", "./outputs/peptidereactor"))
 
     if not in_root.exists():
         raise FileNotFoundError(f"Eingabepfad existiert nicht: {in_root}")
 
-    # Alle HDF5-Dateien rekursiv sammeln
     h5_files = sorted(in_root.rglob("*.h5"))
     if not h5_files:
         printv(f"Keine HDF5-Dateien unter {in_root} gefunden.", "warning")
         return
 
-    # Sampler aus sampling_cfg erstellen
-    samplers = get_samplers(sampling_method, sampling_cfg)  # gibt (name, sampler_instance)
-    samplers_to_optimize = get_samplers(sampling_method_optimization, sampling_cfg)
+    # one list of samplers, and we optimize each one (if it supports optimize())
+    samplers = get_samplers(sampling_method, sampling_cfg)
+
     for h5_in in h5_files:
-        rel_path = h5_in.relative_to(in_root)  # z.B. 'sub1/sub2/file.h5'
+        rel_path = h5_in.relative_to(in_root)
         rel_dir = rel_path.parent
         stem = rel_path.stem
 
         out_dir = out_root / rel_dir
+
         for name, sampler in samplers:
-            printv(f"Starte Sampling mit Strategie '{name}' auf Datei: {h5_in}")
-            h5_out = out_dir / f"{stem}_{name}.h5"
-            sampler.run_on_file(h5_in, h5_out)
-        for name, sampler in samplers_to_optimize:
-            printv(f"Starte Sampling-Optimierung mit Strategie '{name}' auf Datei: {h5_in}")
+            printv(f"Starte Sampling (OPTIMIZED) mit Strategie '{name}' auf Datei: {h5_in}")
             h5_out = out_dir / f"{stem}_{name}_optimized.h5"
+
+            # IMPORTANT: optimize=True for ALL
             sampler.run_on_file(h5_in, h5_out, optimize=True)
 
 

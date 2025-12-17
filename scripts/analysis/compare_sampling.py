@@ -24,7 +24,7 @@ Goal:
         - FP_pos_frac_true_neg = FP_pos / true_neg
         - TP_pos_frac_true_pos = TP_pos / true_pos
 
-Plot control (NEW):
+Plot control:
 - Top-level config section `analysis:` controls plotting:
     analysis:
       out_path: "./outputs/peptidereactor/analysis"
@@ -38,6 +38,10 @@ Modes:
 - plot_mode="separate":
     Create plots per problem (problem inferred as base_name), saving
     into analysis/<separate_dirname>/.
+
+IMPORTANT (your request):
+- Only analyze sampled files that end with `_optimized.h5`.
+- Non-optimized sampled files are ignored/skipped.
 """
 
 from pathlib import Path
@@ -53,16 +57,30 @@ from scripts.helpers.helpers import printv, log_time
 
 def _suffix_match(stem: str, strategies):
     """
-    Robustly detect strategy as a suffix in the filename stem.
+    Match ONLY optimized strategy files.
+
+    Expected filename stem format:
+      <base_name>_<strategy>_optimized
+
     Examples:
-      stem = 'acp_anticp_decoy'            -> ('acp_anticp', 'decoy')
-      stem = 'acp_anticp_class_posterior'  -> ('acp_anticp', 'class_posterior')
+      stem = 'acp_anticp_decoy_optimized'            -> ('acp_anticp', 'decoy')
+      stem = 'acp_anticp_class_posterior_optimized'  -> ('acp_anticp', 'class_posterior')
+      stem = 'amp_antibp_nnpu_optimized'             -> ('amp_antibp', 'nnpu')
+
+    Anything not ending with '_optimized' is skipped.
     """
+    if not stem.endswith("_optimized"):
+        return None, None
+
+    core = stem[: -len("_optimized")]
+
+    # NOTE: order matters only if one strategy name is a suffix of another.
     for strat in strategies:
         suf = "_" + strat
-        if stem.endswith(suf):
-            base = stem[: -len(suf)]
+        if core.endswith(suf):
+            base = core[: -len(suf)]
             return base, strat
+
     return None, None
 
 
@@ -108,7 +126,7 @@ def compare_sampling_and_plot():
     prep_cfg = cfg.get("preprocessing", {})
     samp_cfg = cfg.get("sampling", {})
 
-    # NEW: top-level analysis config (not under sampling)
+    # Top-level analysis config (not under sampling)
     analysis_cfg = cfg.get("analysis", {})
     plot_mode = analysis_cfg.get("plot_mode", "average")  # "average" or "separate"
     separate_dirname = analysis_cfg.get("separate_dirname", "plots_by_problem")
@@ -124,8 +142,7 @@ def compare_sampling_and_plot():
         )
     )
 
-    # NEW: always write into a subfolder named after the mode
-    # e.g. <out_path>/average or <out_path>/separate
+    # Always write into a subfolder named after the mode
     analysis_dir = analysis_base_dir / plot_mode
     analysis_dir.mkdir(parents=True, exist_ok=True)
 
@@ -138,13 +155,15 @@ def compare_sampling_and_plot():
     printv(f"Sampled  H5 root: {out_root}", "info")
     printv(f"Analysis output: {analysis_dir}", "info")
     printv(f"Plot mode: {plot_mode}", "info")
+    printv("NOTE: Only using sampled files ending with `_optimized.h5`.", "info")
 
-    sampled_files = sorted(out_root.rglob("*.h5"))
+    # Only consider optimized files (enforced again by _suffix_match too)
+    sampled_files = sorted(out_root.rglob("*_optimized.h5"))
     if not sampled_files:
-        printv(f"No sampled H5 files found under {out_root}.", "warning")
+        printv(f"No optimized sampled H5 files found under {out_root}.", "warning")
         return
 
-    # Strategy names as they appear as suffixes in filenames
+    # Strategy names as they appear as suffixes in filenames (before "_optimized")
     strategies = [
         "random",
         "decoy",
@@ -172,18 +191,19 @@ def compare_sampling_and_plot():
 
     rows = []
 
-    printv("\n===== Comparing sampling vs. true labels =====\n", "info")
+    printv("\n===== Comparing sampling vs. true labels (OPTIMIZED ONLY) =====\n", "info")
 
     for h5_sample in sampled_files:
         rel_path = h5_sample.relative_to(out_root)
         rel_dir = rel_path.parent
-        stem = rel_path.stem
+        stem = rel_path.stem  # e.g. amp_antibp_nnpu_optimized
 
         base_stem, strategy = _suffix_match(stem, strategies)
         if base_stem is None:
-            printv(f"[SKIP] Could not parse strategy from filename: {h5_sample}", "debug")
+            printv(f"[SKIP] Could not parse strategy/base from filename: {h5_sample}", "debug")
             continue
 
+        # Original file is expected to be <base_stem>.h5 in the same relative folder under in_root
         orig_h5 = in_root / rel_dir / f"{base_stem}.h5"
         if not orig_h5.exists():
             printv(
@@ -194,7 +214,7 @@ def compare_sampling_and_plot():
 
         printv(f"\n--- File pair ---", "info")
         printv(f"Original: {orig_h5}", "info")
-        printv(f"Sampled : {h5_sample}  (strategy: {strategy})", "info")
+        printv(f"Sampled : {h5_sample}  (strategy: {strategy}, optimized)", "info")
 
         with h5py.File(orig_h5, "r") as hf_orig, h5py.File(h5_sample, "r") as hf_samp:
             y_orig = hf_orig["y"][:]           # true labels
@@ -284,7 +304,7 @@ def compare_sampling_and_plot():
         ])
 
     # Global summary
-    printv("\n===== Global summary over all files & strategies =====", "info")
+    printv("\n===== Global summary over all files & strategies (OPTIMIZED ONLY) =====", "info")
     printv(f"Total true: Pos={total_true_pos}, Neg={total_true_neg}", "info")
     printv(f"Total sampled: Pos={total_sampled_pos}, Neg/RN={total_sampled_neg}", "info")
 
@@ -302,7 +322,7 @@ def compare_sampling_and_plot():
 
     # CSV report
     if not rows:
-        printv("No file pairs compared, no CSV/plots generated.", "warning")
+        printv("No file pairs compared (optimized-only). No CSV/plots generated.", "warning")
         return
 
     csv_path = analysis_dir / "sampling_true_label_comparison.csv"
@@ -341,7 +361,7 @@ def compare_sampling_and_plot():
     # Further aggregation using pandas
     df = pd.read_csv(csv_path)
 
-    # Group by strategy and compute mean + std over datasets (this is a summary table)
+    # Group by strategy and compute mean + std over datasets (summary table)
     grouped = df.groupby("strategy").agg(
         RN_neg_recall_mean=("RN_neg_recall", "mean"),
         RN_neg_recall_std=("RN_neg_recall", "std"),
@@ -371,10 +391,30 @@ def compare_sampling_and_plot():
     strategies_for_plot = sorted(df["strategy"].unique())
 
     plot_specs = [
-        ("TN_RN_frac_true_neg", "TN_RN / true_neg", "Fraction of true negatives recovered as RN", "sampling_TN_RN_frac_true_neg"),
-        ("FN_RN_frac_true_pos", "FN_RN / true_pos", "Fraction of true positives misclassified as RN", "sampling_FN_RN_frac_true_pos"),
-        ("FP_pos_frac_true_neg", "FP_pos / true_neg", "Fraction of true negatives misclassified as positive", "sampling_FP_pos_frac_true_neg"),
-        ("TP_pos_frac_true_pos", "TP_pos / true_pos", "Fraction of true positives kept as positive", "sampling_TP_pos_frac_true_pos"),
+        (
+            "TN_RN_frac_true_neg",
+            "TN_RN / true_neg",
+            "Fraction of true negatives recovered as RN",
+            "sampling_TN_RN_frac_true_neg",
+        ),
+        (
+            "FN_RN_frac_true_pos",
+            "FN_RN / true_pos",
+            "Fraction of true positives misclassified as RN",
+            "sampling_FN_RN_frac_true_pos",
+        ),
+        (
+            "FP_pos_frac_true_neg",
+            "FP_pos / true_neg",
+            "Fraction of true negatives misclassified as positive",
+            "sampling_FP_pos_frac_true_neg",
+        ),
+        (
+            "TP_pos_frac_true_pos",
+            "TP_pos / true_pos",
+            "Fraction of true positives kept as positive",
+            "sampling_TP_pos_frac_true_pos",
+        ),
     ]
 
     def _make_boxplot_from_frame(frame, metric_col, ylabel, title, out_path):
