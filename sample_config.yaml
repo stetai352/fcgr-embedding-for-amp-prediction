@@ -26,7 +26,7 @@ preprocessing:
 
   preprocess: false
   fcgr_resolution: 32
-  out_h5: "fcgr_kaos.h5"  # H5 filename for AMP: ./data/amp/fcgr_kaos.h5
+  out_h5: "fcgr_kaos.h5"
 
   # AMP-specific input files (relative to paths.amp_dir)
   compass_json: "compass_data.json"
@@ -55,126 +55,88 @@ training:
   learning_rate: 0.001
 
 sampling:
-  # which problem inside the H5
   problem: "is_amp"
 
-  # global switches
   sample: true
   resample: false
 
-  # one or multiple sampling methods:
-  #   "random"
-  #   "decoy"
-  #   "spy"
-  #   "class_posterior"
-  #   "centroid"
-  #   "ocsvm"
-  #   "iforest"
-  #   "self_training"
-  # or a comma-separated combination, e.g. "random,decoy"
-  # or "all" to run every available strategy
   hide_pos_frac: 0.3
+  hide_pos_fracs: [0.05, 0.10, 0.30, 0.50]
   method: "all"
 
-  # Output folders for sampled files
   peptidereactor_out_path: "./outputs/peptidereactor"
   analysis_out_path: "./outputs/peptidereactor/analysis"
 
-  # Parameters for RandomSampler
+  # Parameters for RandomSampler (simplified version: only ratio_unlabeled)
   paramRandom:
-    ratio_unlabeled: 0.5   # fraction of U to keep as negatives if ratio_labeled == 0
-    ratio_labeled: 0.0     # if >0: negatives = ratio_labeled * |P|
+    ratio_unlabeled: 0.5   # fraction of U to keep as negatives
 
-  # Parameters for DecoySampler (XGBoost-based PU decoy)
+  # Parameters for DecoySampler
   paramDecoy:
-    q_rn: 0.2            # quantile of U with lowest score to treat as RN
-    rn_min: 10             # minimum number of reliable negatives
-    num_round: 300         # XGBoost boosting rounds
-    seed: 123              # random seed
+    q_rn: 0.2
+    rn_min: 10
+    num_round: 300
+    seed: 123
 
-  # Parameters for SpySampler (PU Spy method)
-  paramSpy:
-    spy_ratio: 0.15        # fraction of P that become spies
-    spy_quantile: 0.10     # quantile on spy scores to set RN threshold
-    rn_min: 10             # minimum number of reliable negatives
-    num_round: 300         # XGBoost rounds
-    seed: 123              # random seed
-
-  # Parameters for ClassPosteriorSampler (Elkan & Noto / pulearn)
-  paramClassPosterior:
-    C: 10
-    kernel: "rbf"
-    gamma: 0.4
-    probability: true
-    hold_out_ratio: 0.2
-    neg_threshold: 0.5     # U with P(y=1|x) < neg_threshold become RN
-
-  # Parameters for CentroidSampler (distance to positive centroid)
+  # Parameters for CentroidSampler
   paramCentroid:
-    q_rn: 0.2            # top (farthest) quantile of U to treat as RN
-    rn_min: 10             # minimum number of reliable negatives
+    q_rn: 0.2
+    rn_min: 10
 
-  # Parameters for OCSVMSampler (One-Class SVM)
+  # Parameters for OCSVMSampler
   paramOCSVM:
     kernel: "rbf"
-    nu: 0.1                # fraction of outliers upper bound
+    nu: 0.1
     gamma: 0.1
-    q_rn: 0.2             # quantile of lowest scores to treat as RN
+    q_rn: 0.2
     rn_min: 10
 
   # Parameters for IsolationForestSampler
   paramIsolationForest:
     n_estimators: 100
     max_samples: "auto"
-    q_rn: 0.2            # quantile of lowest scores to treat as RN
+    q_rn: 0.2
     rn_min: 10
 
-  # Parameters for SelfTrainingSampler (iterative PU self-training)
-  paramSelfTraining:
-    init_rn_frac: 0.2     # initial fraction of U chosen as RN
-    neg_threshold: 0.1     # P(y=1|x) < threshold → RN
-    rn_min: 10
-    max_iter: 5
-    num_round: 200         # XGBoost rounds per iteration
-
+  # Parameters for nnPU (simplified version)
   paramNNPU:
-    # MLP architecture
-    hidden_dim: 128        # your choice; 512 like the script is also fine
-
-    # nnPU training hyperparams
+    hidden_dim: 128
     lr: 0.0005
     epochs: 15
     batch_size: 256
-
-    # Class prior π
-    # - if pi is null / omitted → estimate via Elkan–Noto
-    # - if you know it (e.g. 0.1), set it here
-    pi: null               # or 0.1, 0.2, ...
-
-    # Elkan–Noto π-estimator settings (only used if pi: null)
+    pi: null
     pi_est_epochs: 10
     pi_est_batch_size: 256
-
-    # RN selection from U (lower tail of P(y=1|x))
-    q_rn: 0.2             # 5% lowest prob become RN
-    rn_min: 10             # at least this many RN
-
-    # Device & seed
-    device: null           # "cuda", "cpu", or null for auto
+    q_rn: 0.2
+    rn_min: 10
     seed: 123
+
+  # Parameters for SpySampler
+  paramSpy:
+    spy_ratio: 0.15
+    spy_quantile: 0.10
+    rn_min: 10
+    num_round: 300
+
+  # Parameters for ClassPosteriorSampler (pulearn)
+  paramClassPosterior:
+    C: 10.0
+    kernel: "rbf"
+    gamma: 0.4
+    probability: true
+    hold_out_ratio: 0.2
+    neg_threshold: 0.5
+
+  # Parameters for SelfTrainingSampler
+  paramSelfTraining:
+    init_rn_frac: 0.2
+    neg_threshold: 0.1
+    rn_min: 10
+    max_iter: 5
+    num_round: 200
 
 
 analysis:
-  # Base folder for ALL analysis artifacts (CSV + summary + plots)
   out_path: "./outputs/peptidereactor/analysis"
-
-  # Choose which analysis mode to run.
-  # The script will write into:
-  #   <out_path>/average/...
-  # or
-  #   <out_path>/separate/...
-  plot_mode: "average"      # "average" or "separate"
-
-  # Only used when plot_mode == "separate":
-  # plots will go into: <out_path>/separate/<separate_dirname>/
+  plot_mode: "average"
   separate_dirname: "plots_by_problem"
