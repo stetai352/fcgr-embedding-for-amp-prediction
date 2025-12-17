@@ -282,9 +282,9 @@ class QRNSampler(Sampler):
         self.idx_neg_keep = np.sort(idx_U[np.argsort(scores)[:k]])
 
 
-# -------------------------------
-# Implementations (short)
-# -------------------------------
+
+# Implementations
+
 @dataclass
 class RandomSampler(Sampler):
     name: str = "random"
@@ -455,35 +455,86 @@ class DecoySampler(QRNSampler):
 
 
 @dataclass
-class SpySampler(Sampler):
+class SpySampler(QRNSampler):
+    """
+    Spy scoring model + QRN selection with caching:
+      - score_U trains once and caches full-U scores + rank order
+      - grid search over q_rn/rn_min becomes cheap (no retraining)
+    """
     name: str = "spy"
+
+    # spy behavior (affects scoring model)
     spy_ratio: float = 0.15
-    spy_quantile: float = 0.10
-    rn_min: int = 10
     num_round: int = 300
 
-    def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> None:
+    # optional caps for speed
+    max_train_U: int = 50000
+    max_train_P: int = 10000
+
+    # optional early stopping
+    eval_frac: float = 0.0
+    early_stopping_rounds: int = 25
+
+    # caching
+    _cached_key: Optional[Tuple[Any, ...]] = None
+    _cached_scores: Optional[np.ndarray] = None
+    _cached_order: Optional[np.ndarray] = None
+
+    def param_space(self):
+        return {
+            "q_rn": (Q_MIN, Q_MAX, Q_STEP, float(self.q_rn), float),
+            "rn_min": (10, 200, 10, int(self.rn_min), int),
+        }
+
+    def _subsample_idx(self, idx: np.ndarray, max_n: int) -> np.ndarray:
+        if max_n <= 0 or len(idx) <= max_n:
+            return idx
+        pick = np.random.choice(len(idx), size=max_n, replace=False)
+        return idx[pick]
+
+    def _ensure_cached(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray) -> None:
+        # Cache depends on dataset sizes + key hyperparams that affect scoring model
+        key = (
+            len(idx_P), len(idx_U), X_flat.shape[1],
+            float(self.spy_ratio), int(self.num_round),
+            int(self.max_train_P), int(self.max_train_U),
+            float(self.eval_frac), int(self.early_stopping_rounds),
+            int(self.seed),
+        )
+        if self._cached_key == key and self._cached_scores is not None and self._cached_order is not None:
+            return
+
         np.random.seed(self.seed)
         random.seed(self.seed)
 
-        self.idx_pos_keep = idx_P.copy()
         if len(idx_P) < 2:
             raise RuntimeError("[spy] Need at least 2 positives.")
 
-        n_spy = max(1, int(self.spy_ratio * len(idx_P)))
-        n_spy = min(n_spy, len(idx_P) - 1)
+        # --- subsample to bound training cost (scoring is still done on FULL U) ---
+        idx_P_tr = self._subsample_idx(idx_P, int(self.max_train_P))
+        idx_U_pool = self._subsample_idx(idx_U, int(self.max_train_U))
 
-        spy_local = np.random.choice(len(idx_P), size=n_spy, replace=False)
-        spy_idx = idx_P[spy_local]
-        real_P = np.setdiff1d(idx_P, spy_idx)
+        if len(idx_P_tr) < 2:
+            raise RuntimeError("[spy] After subsampling, need at least 2 positives.")
 
-        neg_pool = np.concatenate([idx_U, spy_idx])
-        X_train = np.vstack([X_flat[real_P], X_flat[neg_pool]])
+        # --- choose spies from TRAIN positives ---
+        n_spy = max(1, int(self.spy_ratio * len(idx_P_tr)))
+        n_spy = min(n_spy, len(idx_P_tr) - 1)
+
+        spy_local = np.random.choice(len(idx_P_tr), size=n_spy, replace=False)
+        spy_idx = idx_P_tr[spy_local]
+        real_P = np.setdiff1d(idx_P_tr, spy_idx)
+
+        # Train: real_P as positive, (U_pool + spies) as negative
+        neg_pool = np.concatenate([idx_U_pool, spy_idx])
+        train_idx = np.concatenate([real_P, neg_pool])
         y_train = np.concatenate(
             [np.ones(len(real_P), dtype=np.int32), np.zeros(len(neg_pool), dtype=np.int32)]
         )
 
-        dtrain = xgb.DMatrix(X_train, label=y_train)
+        Xtr = X_flat[train_idx]
+        dtrain = xgb.DMatrix(Xtr, label=y_train)
+
         params = dict(
             objective="binary:logistic",
             eval_metric="auc",
@@ -493,63 +544,132 @@ class SpySampler(Sampler):
             colsample_bytree=0.8,
             seed=self.seed,
             nthread=0,
+            tree_method="hist",  # big CPU speedup
         )
-        model = xgb.train(params=params, dtrain=dtrain, num_boost_round=int(self.num_round), verbose_eval=False)
-        scores = model.predict(xgb.DMatrix(X_flat[neg_pool]))
 
-        is_spy = np.isin(neg_pool, spy_idx)
-        spy_scores = scores[is_spy]
-        u_scores = scores[~is_spy]
-        u_idx = neg_pool[~is_spy]
+        # --- optional early stopping ---
+        if self.eval_frac and self.eval_frac > 0.0:
+            n = len(train_idx)
+            n_val = max(1, int(self.eval_frac * n))
+            perm = np.random.permutation(n)
+            va = perm[:n_val]
+            tr = perm[n_val:]
 
-        if len(spy_scores):
-            thr = np.quantile(spy_scores, self.spy_quantile)
+            dtr = xgb.DMatrix(Xtr[tr], label=y_train[tr])
+            dva = xgb.DMatrix(Xtr[va], label=y_train[va])
+            evals = [(dtr, "train"), (dva, "valid")]
+
+            model = xgb.train(
+                params=params,
+                dtrain=dtr,
+                num_boost_round=int(self.num_round),
+                evals=evals,
+                early_stopping_rounds=int(self.early_stopping_rounds),
+                verbose_eval=False,
+            )
         else:
-            thr = np.quantile(u_scores, self.spy_quantile)
+            model = xgb.train(
+                params=params,
+                dtrain=dtrain,
+                num_boost_round=int(self.num_round),
+                verbose_eval=False,
+            )
 
-        idx_RN = u_idx[u_scores < thr]
-        if len(idx_RN) < self.rn_min:
-            order = np.argsort(u_scores)
-            k = min(max(self.rn_min, 1), len(u_idx))
-            idx_RN = u_idx[order[:k]]
+        # IMPORTANT: score FULL U so RN selection covers entire pool
+        scores_U = model.predict(xgb.DMatrix(X_flat[idx_U])).astype(np.float32)
 
-        self.idx_neg_keep = np.sort(idx_RN)
+        # lower score => more negative-like (QRN convention)
+        order = np.argsort(scores_U)
+
+        self._cached_key = key
+        self._cached_scores = scores_U
+        self._cached_order = order
+
+    def score_U(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> np.ndarray:
+        self._ensure_cached(X_flat, idx_P, idx_U)
+        return self._cached_scores  # type: ignore
 
 
 @dataclass
-class ClassPosteriorSampler(Sampler):
+class ClassPosteriorSampler(QRNSampler):
     name: str = "class_posterior"
+
     C: float = 10.0
     kernel: str = "rbf"
     gamma: float = 0.4
     probability: bool = True
     hold_out_ratio: float = 0.2
-    neg_threshold: float = 0.5
 
-    def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> None:
-        self.idx_pos_keep = idx_P.copy()
+    # optional caps for speed (training only; scoring still on FULL U)
+    max_train_P: int = 10000
+    max_train_U: int = 50000
 
-        X = np.vstack([X_flat[idx_P], X_flat[idx_U]])
-        y = np.array([1] * len(idx_P) + [-1] * len(idx_U), dtype=np.int32)
+    _cached_key: Optional[Tuple[Any, ...]] = None
+    _cached_scores: Optional[np.ndarray] = None  # p_pos for full U
+    _cached_order: Optional[np.ndarray] = None
 
-        svc = SVC(C=float(self.C), kernel=str(self.kernel), gamma=float(self.gamma), probability=bool(self.probability))
+    def param_space(self):
+        return {
+            "q_rn": (Q_MIN, Q_MAX, Q_STEP, float(self.q_rn), float),
+            "rn_min": (10, 200, 10, int(self.rn_min), int),
+        }
+
+    def _subsample_idx(self, idx: np.ndarray, max_n: int) -> np.ndarray:
+        if max_n <= 0 or len(idx) <= max_n:
+            return idx
+        pick = np.random.choice(len(idx), size=max_n, replace=False)
+        return idx[pick]
+
+    def _ensure_cached(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray) -> None:
+        key = (
+            len(idx_P), len(idx_U), X_flat.shape[1],
+            float(self.C), str(self.kernel), float(self.gamma), bool(self.probability),
+            float(self.hold_out_ratio),
+            int(self.max_train_P), int(self.max_train_U),
+            int(self.seed),
+        )
+        if self._cached_key == key and self._cached_scores is not None and self._cached_order is not None:
+            return
+
+        np.random.seed(self.seed)
+        random.seed(self.seed)
+
+        # subsample for training cost
+        idx_P_tr = self._subsample_idx(idx_P, int(self.max_train_P))
+        idx_U_tr = self._subsample_idx(idx_U, int(self.max_train_U))
+
+        # Fit PU model on (P + U_train)
+        X_train = np.vstack([X_flat[idx_P_tr], X_flat[idx_U_tr]])
+        y_train = np.array([1] * len(idx_P_tr) + [-1] * len(idx_U_tr), dtype=np.int32)
+
+        svc = SVC(
+            C=float(self.C),
+            kernel=str(self.kernel),
+            gamma=float(self.gamma),
+            probability=bool(self.probability),
+        )
         pu = pulearn.WeightedElkanotoPuClassifier(
             estimator=svc,
-            labeled=len(idx_P),
-            unlabeled=len(idx_U),
+            labeled=len(idx_P_tr),
+            unlabeled=len(idx_U_tr),
             hold_out_ratio=float(self.hold_out_ratio),
         )
-        pu.fit(X, y)
+        pu.fit(X_train, y_train)
 
+        # Score FULL U
         p = np.asarray(pu.predict_proba(X_flat[idx_U]))
-        p_pos = p[:, 1] if p.ndim == 2 and p.shape[1] == 2 else p.ravel()
+        p_pos = (p[:, 1] if p.ndim == 2 and p.shape[1] == 2 else p.ravel()).astype(np.float32)
 
-        idx_RN = idx_U[p_pos < float(self.neg_threshold)]
-        if len(idx_RN) == 0:
-            k = max(1, int(math.ceil(0.05 * len(idx_U))))
-            idx_RN = idx_U[np.argsort(p_pos)[:k]]
+        # lower p_pos => more negative-like
+        order = np.argsort(p_pos)
 
-        self.idx_neg_keep = np.sort(idx_RN)
+        self._cached_key = key
+        self._cached_scores = p_pos
+        self._cached_order = order
+
+    def score_U(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> np.ndarray:
+        self._ensure_cached(X_flat, idx_P, idx_U)
+        return self._cached_scores  # type: ignore
 
 
 @dataclass

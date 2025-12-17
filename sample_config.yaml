@@ -62,7 +62,7 @@ sampling:
 
   hide_pos_frac: 0.3
   hide_pos_fracs: [0.05, 0.10, 0.30, 0.50]
-  method: "self_training"
+  method: "class_posterior"
 
   peptidereactor_out_path: "./outputs/peptidereactor"
   analysis_out_path: "./outputs/peptidereactor/analysis"
@@ -111,21 +111,27 @@ sampling:
     rn_min: 10
     seed: 123
 
-  # Parameters for SpySampler
   paramSpy:
     spy_ratio: 0.15
-    spy_quantile: 0.10
+    q_rn: 0.2
     rn_min: 10
     num_round: 300
 
-  # Parameters for ClassPosteriorSampler (pulearn)
+    # optional speed caps (only if you kept them in the refactor)
+    max_train_P: 10000
+    max_train_U: 50000
+
+
+    # Parameters for ClassPosteriorSampler (pulearn)
   paramClassPosterior:
     C: 10.0
     kernel: "rbf"
     gamma: 0.4
     probability: true
     hold_out_ratio: 0.2
-    neg_threshold: 0.5
+
+    q_rn: 0.2
+    rn_min: 10
 
   # Parameters for SelfTrainingSampler
   paramSelfTraining:
