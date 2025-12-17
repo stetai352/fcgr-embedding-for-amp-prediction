@@ -555,11 +555,49 @@ class ClassPosteriorSampler(Sampler):
 @dataclass
 class SelfTrainingSampler(Sampler):
     name: str = "self_training"
+
+    # self-training controls
     init_rn_frac: float = 0.2
     neg_threshold: float = 0.1
     rn_min: int = 10
     max_iter: int = 5
     num_round: int = 200
+
+    # NEW: how to seed RN
+    init_sampler: str = "decoy"     # "decoy", "nnpu", "centroid", etc.
+    init_q_rn: Optional[float] = None  # if None, uses init_rn_frac
+    init_rn_min: Optional[int] = None  # if None, uses rn_min
+
+    def _seed_rn(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray) -> np.ndarray:
+        q = float(self.init_rn_frac if self.init_q_rn is None else self.init_q_rn)
+        rn_min = int(self.rn_min if self.init_rn_min is None else self.init_rn_min)
+
+        if self.init_sampler == "decoy":
+            seed = DecoySampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            seed.sample(X_flat, idx_P, idx_U, q_rn=q, rn_min=rn_min)
+            return seed.idx_neg_keep
+
+        if self.init_sampler == "centroid":
+            seed = CentroidSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            seed.sample(X_flat, idx_P, idx_U, q_rn=q)
+            return seed.idx_neg_keep
+
+        if self.init_sampler == "iforest":
+            seed = IsolationForestSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            seed.sample(X_flat, idx_P, idx_U, q_rn=q)
+            return seed.idx_neg_keep
+
+        if self.init_sampler == "ocsvm":
+            seed = OCSVMSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            seed.sample(X_flat, idx_P, idx_U, q_rn=q)
+            return seed.idx_neg_keep
+
+        if self.init_sampler == "nnpu":
+            seed = NNPUSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            seed.sample(X_flat, idx_P, idx_U, q_rn=q, model_path_hint=None, cache_key=None)
+            return seed.idx_neg_keep
+
+        raise ValueError(f"Unknown init_sampler='{self.init_sampler}'")
 
     def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> None:
         np.random.seed(self.seed)
@@ -567,9 +605,8 @@ class SelfTrainingSampler(Sampler):
 
         self.idx_pos_keep = idx_P.copy()
 
-        n_init = max(1, int(self.init_rn_frac * len(idx_U)))
-        n_init = min(n_init, len(idx_U))
-        rn_current = np.sort(np.random.choice(idx_U, size=n_init, replace=False))
+        # ✅ NEW: seed RN using a miner instead of random choice
+        rn_current = np.sort(self._seed_rn(X_flat, idx_P, idx_U))
 
         X_U = X_flat[idx_U]
 

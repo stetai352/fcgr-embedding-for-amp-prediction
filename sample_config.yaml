@@ -62,7 +62,7 @@ sampling:
 
   hide_pos_frac: 0.3
   hide_pos_fracs: [0.05, 0.10, 0.30, 0.50]
-  method: "all"
+  method: "self_training"
 
   peptidereactor_out_path: "./outputs/peptidereactor"
   analysis_out_path: "./outputs/peptidereactor/analysis"
