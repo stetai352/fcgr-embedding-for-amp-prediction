@@ -553,96 +553,120 @@ class ClassPosteriorSampler(Sampler):
 
 
 @dataclass
-class SelfTrainingSampler(Sampler):
+class SelfTrainingSampler(QRNSampler):
     name: str = "self_training"
-
-    # self-training controls
-    init_rn_frac: float = 0.2
-    neg_threshold: float = 0.1
-    rn_min: int = 10
     max_iter: int = 5
     num_round: int = 200
 
-    # NEW: how to seed RN
-    init_sampler: str = "decoy"     # "decoy", "nnpu", "centroid", etc.
-    init_q_rn: Optional[float] = None  # if None, uses init_rn_frac
-    init_rn_min: Optional[int] = None  # if None, uses rn_min
+    init_sampler: str = "decoy"
+    init_q_rn: float = 0.2
+    init_rn_min: int = 10
+    seed_num_round: int = 150
 
-    def _seed_rn(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray) -> np.ndarray:
-        q = float(self.init_rn_frac if self.init_q_rn is None else self.init_q_rn)
-        rn_min = int(self.rn_min if self.init_rn_min is None else self.init_rn_min)
+    # NEW: fixed refresh behavior (so q_rn can vary cheaply)
+    q_refresh: float = 0.2
+    rn_min_refresh: int = 10
 
-        if self.init_sampler == "decoy":
-            seed = DecoySampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
-            seed.sample(X_flat, idx_P, idx_U, q_rn=q, rn_min=rn_min)
-            return seed.idx_neg_keep
+    _cached_key: Optional[Tuple[Any, ...]] = None
+    _cached_scores: Optional[np.ndarray] = None
+    _cached_order: Optional[np.ndarray] = None
 
-        if self.init_sampler == "centroid":
-            seed = CentroidSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
-            seed.sample(X_flat, idx_P, idx_U, q_rn=q)
-            return seed.idx_neg_keep
+    def param_space(self):
+        # Optimize only final selection params (cheap once scores cached)
+        return {
+            "q_rn": (Q_MIN, Q_MAX, Q_STEP, float(self.q_rn), float),
+            "rn_min": (10, 200, 10, int(self.rn_min), int),
+        }
 
-        if self.init_sampler == "iforest":
-            seed = IsolationForestSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
-            seed.sample(X_flat, idx_P, idx_U, q_rn=q)
-            return seed.idx_neg_keep
+    def _ensure_cached_scores(self, X_flat, idx_P, idx_U):
+        key = (
+            len(idx_P), len(idx_U), X_flat.shape[1],
+            self.max_iter, self.num_round,
+            self.init_sampler, self.init_q_rn, self.init_rn_min, self.seed_num_round,
+            self.q_refresh, self.rn_min_refresh,
+            self.seed
+        )
+        if self._cached_key == key and self._cached_scores is not None and self._cached_order is not None:
+            return
 
-        if self.init_sampler == "ocsvm":
-            seed = OCSVMSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
-            seed.sample(X_flat, idx_P, idx_U, q_rn=q)
-            return seed.idx_neg_keep
+        np.random.seed(self.seed); random.seed(self.seed)
 
-        if self.init_sampler == "nnpu":
-            seed = NNPUSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
-            seed.sample(X_flat, idx_P, idx_U, q_rn=q, model_path_hint=None, cache_key=None)
-            return seed.idx_neg_keep
-
-        raise ValueError(f"Unknown init_sampler='{self.init_sampler}'")
-
-    def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> None:
-        np.random.seed(self.seed)
-        random.seed(self.seed)
-
-        self.idx_pos_keep = idx_P.copy()
-
-        # ✅ NEW: seed RN using a miner instead of random choice
         rn_current = np.sort(self._seed_rn(X_flat, idx_P, idx_U))
+        k0 = pick_k(self.q_refresh, len(idx_U), self.rn_min_refresh)
+        if rn_current.size < k0:
+            rn_current = np.sort(np.random.choice(idx_U, size=k0, replace=False))
 
-        X_U = X_flat[idx_U]
+        XU = X_flat[idx_U]
+        scores = None
 
         for _ in range(int(self.max_iter)):
             idx_train = np.concatenate([idx_P, rn_current])
-            y_train = np.concatenate(
-                [np.ones(len(idx_P), dtype=np.int32), np.zeros(len(rn_current), dtype=np.int32)]
-            )
+            y_train = np.concatenate([np.ones(len(idx_P)), np.zeros(len(rn_current))]).astype(np.int32)
 
             dtrain = xgb.DMatrix(X_flat[idx_train], label=y_train)
-            params = dict(
-                objective="binary:logistic",
-                eval_metric="auc",
-                max_depth=4,
-                eta=0.1,
-                subsample=0.8,
-                colsample_bytree=0.8,
-                seed=self.seed,
-                nthread=0,
+            model = xgb.train(
+                params=dict(
+                    objective="binary:logistic",
+                    eval_metric="auc",
+                    max_depth=4, eta=0.1, subsample=0.8, colsample_bytree=0.8,
+                    seed=self.seed, nthread=0, tree_method="hist",
+                ),
+                dtrain=dtrain,
+                num_boost_round=int(self.num_round),
+                verbose_eval=False,
             )
-            model = xgb.train(params=params, dtrain=dtrain, num_boost_round=int(self.num_round), verbose_eval=False)
 
-            scores = model.predict(xgb.DMatrix(X_U))
-            cand_idx = idx_U[scores < float(self.neg_threshold)]
+            scores = model.predict(xgb.DMatrix(XU)).astype(np.float32)
 
-            if len(cand_idx) < self.rn_min:
-                k = min(max(self.rn_min, 1), len(idx_U))
-                cand_idx = idx_U[np.argsort(scores)[:k]]
-
-            rn_new = np.sort(cand_idx)
+            k = pick_k(self.q_refresh, len(idx_U), self.rn_min_refresh)
+            rn_new = np.sort(idx_U[np.argsort(scores)[:k]])
             if rn_new.shape == rn_current.shape and np.array_equal(rn_new, rn_current):
                 rn_current = rn_new
                 break
             rn_current = rn_new
 
-        self.idx_neg_keep = rn_current
+        order = np.argsort(scores)
+        self._cached_key = key
+        self._cached_scores = scores
+        self._cached_order = order
+
+    def score_U(self, X_flat, idx_P, idx_U, **kw):
+        self._ensure_cached_scores(X_flat, idx_P, idx_U)
+        return self._cached_scores
+
+    def _seed_rn(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray) -> np.ndarray:
+        if self.init_sampler == "decoy":
+            s = DecoySampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            s.num_round = int(getattr(self, "seed_num_round", 150))
+            s.sample(
+                X_flat, idx_P, idx_U,
+                q_rn=float(self.init_q_rn),
+                rn_min=int(self.init_rn_min),
+            )
+            return s.idx_neg_keep
+
+        if self.init_sampler == "centroid":
+            s = CentroidSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            s.sample(X_flat, idx_P, idx_U, q_rn=float(self.init_q_rn))
+            return s.idx_neg_keep
+
+        if self.init_sampler == "iforest":
+            s = IsolationForestSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            s.sample(X_flat, idx_P, idx_U, q_rn=float(self.init_q_rn))
+            return s.idx_neg_keep
+
+        if self.init_sampler == "ocsvm":
+            s = OCSVMSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            s.sample(X_flat, idx_P, idx_U, q_rn=float(self.init_q_rn))
+            return s.idx_neg_keep
+
+        if self.init_sampler == "nnpu":
+            s = NNPUSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            s.sample(X_flat, idx_P, idx_U, q_rn=float(self.init_q_rn), model_path_hint=None, cache_key=None)
+            return s.idx_neg_keep
+
+        raise ValueError(f"Unknown init_sampler='{self.init_sampler}'")
+
 
 # -------------------------------
 # nnPU (minimized compute + progress logging + model save/load)
