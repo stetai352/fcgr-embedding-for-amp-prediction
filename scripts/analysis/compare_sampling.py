@@ -28,17 +28,45 @@ def _read_sampler_attr(p: Path) -> str | None:
         return None
 
 
-def _infer_base_from_stem(stem: str, sampler: str | None, known: list[str]) -> str | None:
+def _read_hide_frac(p: Path) -> float | None:
+    try:
+        with h5py.File(p, "r") as hf:
+            h = hf.attrs.get("hide_pos_frac", None)
+            return float(h) if h is not None else None
+    except Exception:
+        return None
+
+
+import re
+
+def _infer_base_from_stem(
+    stem: str,
+    sampler: str | None,
+    known: list[str],
+) -> str | None:
+    """
+    Expected sampled filename patterns:
+      <base>_<sampler>_hideXX
+      <base>_<sampler>
+
+    Returns <base>
+    """
+
+    # 1) remove hide suffix if present (e.g. _hide05, _hide30)
+    stem_no_hide = re.sub(r"_hide\d{2}$", "", stem)
+
+    # 2) remove sampler suffix
     if sampler:
         suf = "_" + sampler
-        if stem.endswith(suf):
-            return stem[: -len(suf)]
+        if stem_no_hide.endswith(suf):
+            return stem_no_hide[: -len(suf)]
+
     for s in sorted(known, key=len, reverse=True):
         suf = "_" + s
-        if stem.endswith(suf):
-            return stem[: -len(suf)]
-    return stem or None
+        if stem_no_hide.endswith(suf):
+            return stem_no_hide[: -len(suf)]
 
+    return stem_no_hide or None
 
 def _compute_counts(y_orig: np.ndarray, y_samp: np.ndarray, orig_idx: np.ndarray) -> dict:
     y_true = y_orig[orig_idx].astype(int)
@@ -51,6 +79,48 @@ def _compute_counts(y_orig: np.ndarray, y_samp: np.ndarray, orig_idx: np.ndarray
         tp_pos=int(np.sum((y_true == 1) & pos)),
         fp_pos=int(np.sum((y_true == 0) & pos)),
     )
+
+
+def _box(
+    frame: pd.DataFrame,
+    metric: str,
+    ylabel: str,
+    title: str,
+    out_path: Path,
+    strategies_for_plot: list[str],
+    label_fs: int = 8,
+):
+    fig, ax = plt.subplots(figsize=(8, 4))
+    data = [frame[frame["strategy"] == s][metric].dropna().values for s in strategies_for_plot]
+    ax.boxplot(data, labels=strategies_for_plot, showfliers=True)
+    ax.set_xticklabels(strategies_for_plot, rotation=45, ha="right", fontsize=label_fs)
+    ax.set_ylim(0, 1.05)
+    ax.set_ylabel(ylabel, fontsize=label_fs)
+    ax.set_title(title, fontsize=label_fs + 2)
+    ax.tick_params(axis="y", labelsize=label_fs)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=200)
+    plt.close(fig)
+    printv(f"Plot saved: {out_path}", "info")
+
+
+def _summary_by_strategy(df: pd.DataFrame) -> pd.DataFrame:
+    return df.groupby("strategy").agg(
+        RN_neg_recall_mean=("RN_neg_recall", "mean"),
+        RN_neg_recall_std=("RN_neg_recall", "std"),
+        dropped_neg_frac_mean=("dropped_neg_frac", "mean"),
+        dropped_neg_frac_std=("dropped_neg_frac", "std"),
+        RN_precision_mean=("RN_precision", "mean"),
+        RN_precision_std=("RN_precision", "std"),
+        TN_RN_frac_true_neg_mean=("TN_RN_frac_true_neg", "mean"),
+        TN_RN_frac_true_neg_std=("TN_RN_frac_true_neg", "std"),
+        FN_RN_frac_true_pos_mean=("FN_RN_frac_true_pos", "mean"),
+        FN_RN_frac_true_pos_std=("FN_RN_frac_true_pos", "std"),
+        FP_pos_frac_true_neg_mean=("FP_pos_frac_true_neg", "mean"),
+        FP_pos_frac_true_neg_std=("FP_pos_frac_true_neg", "std"),
+        TP_pos_frac_true_pos_mean=("TP_pos_frac_true_pos", "mean"),
+        TP_pos_frac_true_pos_std=("TP_pos_frac_true_pos", "std"),
+    ).reset_index()
 
 
 @log_time("compare_sampling_and_plot")
@@ -66,7 +136,9 @@ def compare_sampling_and_plot():
 
     in_root = Path(prep_cfg.get("peptidereactor_path", "./data/peptidereactor/"))
     out_root = Path(samp_cfg.get("peptidereactor_out_path", "./outputs/peptidereactor"))
-    analysis_base = Path(analysis_cfg.get("out_path", samp_cfg.get("analysis_out_path", "./outputs/peptidereactor/analysis")))
+    analysis_base = Path(
+        analysis_cfg.get("out_path", samp_cfg.get("analysis_out_path", "./outputs/peptidereactor/analysis"))
+    )
     analysis_dir = (analysis_base / plot_mode)
     analysis_dir.mkdir(parents=True, exist_ok=True)
 
@@ -90,15 +162,27 @@ def compare_sampling_and_plot():
         printv(f"No sampled H5 files found under {out_root}.", "warning")
         return
 
-    totals = dict(true_pos=0, true_neg=0, sampled_pos=0, sampled_neg=0, tn_rn=0, fn_rn=0, tp_pos=0, fp_pos=0, dropped_neg=0, dropped_pos=0)
+    totals = dict(
+        true_pos=0, true_neg=0, sampled_pos=0, sampled_neg=0,
+        tn_rn=0, fn_rn=0, tp_pos=0, fp_pos=0,
+        dropped_neg=0, dropped_pos=0
+    )
     rows = []
 
+    # -------------------------------
+    # Pair sampled H5s to original H5s
+    # -------------------------------
     for h5_sample in sampled_files:
         rel_path = h5_sample.relative_to(out_root)
         rel_dir = rel_path.parent
         stem = rel_path.stem
 
         sampler = _read_sampler_attr(h5_sample)
+        hide_frac = _read_hide_frac(h5_sample)
+        if hide_frac is None:
+            printv(f"[SKIP] Missing hide_pos_frac attr: {h5_sample}", "warning")
+            continue
+
         if sampler is None:
             printv(f"[SKIP] Missing hf.attrs['sampler']: {h5_sample}", "debug")
             continue
@@ -121,14 +205,15 @@ def compare_sampling_and_plot():
             y_samp = hf_s["y"][:]
             orig_idx = hf_s["orig_idx"][:]
 
-        N_orig = len(y_orig)
         true_pos = int((y_orig == 1).sum())
         true_neg = int((y_orig == 0).sum())
-        N_samp = len(y_samp)
         sampled_pos = int((y_samp == 1).sum())
         sampled_neg = int((y_samp == 0).sum())
 
-        for k, v in (("true_pos", true_pos), ("true_neg", true_neg), ("sampled_pos", sampled_pos), ("sampled_neg", sampled_neg)):
+        for k, v in (
+            ("true_pos", true_pos), ("true_neg", true_neg),
+            ("sampled_pos", sampled_pos), ("sampled_neg", sampled_neg)
+        ):
             totals[k] += v
 
         c = _compute_counts(y_orig, y_samp, orig_idx)
@@ -155,13 +240,14 @@ def compare_sampling_and_plot():
         tp_pos_frac_true_pos = tp_pos / true_pos if true_pos else 0.0
 
         rows.append([
-            str(rel_dir), base, sampler,
-            N_orig, true_pos, true_neg,
-            N_samp, sampled_pos, sampled_neg,
+            str(rel_dir), base, sampler, float(hide_frac),
+            len(y_orig), true_pos, true_neg,
+            len(y_samp), sampled_pos, sampled_neg,
             tn_rn, fn_rn, tp_pos, fp_pos,
             rn_precision, rn_neg_recall,
             dropped_neg, dropped_pos, dropped_neg_frac,
-            tn_rn_frac_true_neg, fn_rn_frac_true_pos, fp_pos_frac_true_neg, tp_pos_frac_true_pos,
+            tn_rn_frac_true_neg, fn_rn_frac_true_pos,
+            fp_pos_frac_true_neg, tp_pos_frac_true_pos,
         ])
 
     printv("\n===== Global summary =====", "info")
@@ -177,15 +263,19 @@ def compare_sampling_and_plot():
         printv("No file pairs compared. No CSV/plots generated.", "warning")
         return
 
+    # -------------------------------
+    # Save raw comparison CSV
+    # -------------------------------
     csv_path = analysis_dir / "sampling_true_label_comparison.csv"
     header = [
-        "dataset_dir", "base_name", "strategy",
+        "dataset_dir", "base_name", "strategy", "hide_pos_frac",
         "N_orig", "true_pos", "true_neg",
         "N_sampled", "sampled_pos", "sampled_neg",
         "RN_TN", "RN_FN", "TP_pos", "FP_pos",
         "RN_precision", "RN_neg_recall",
         "dropped_true_neg", "dropped_true_pos", "dropped_neg_frac",
-        "TN_RN_frac_true_neg", "FN_RN_frac_true_pos", "FP_pos_frac_true_neg", "TP_pos_frac_true_pos",
+        "TN_RN_frac_true_neg", "FN_RN_frac_true_pos",
+        "FP_pos_frac_true_neg", "TP_pos_frac_true_pos",
     ]
     with csv_path.open("w", newline="") as f:
         w = csv.writer(f)
@@ -194,28 +284,15 @@ def compare_sampling_and_plot():
     printv(f"CSV report saved to: {csv_path}", "info")
 
     df = pd.read_csv(csv_path)
-    grouped = df.groupby("strategy").agg(
-        RN_neg_recall_mean=("RN_neg_recall", "mean"),
-        RN_neg_recall_std=("RN_neg_recall", "std"),
-        dropped_neg_frac_mean=("dropped_neg_frac", "mean"),
-        dropped_neg_frac_std=("dropped_neg_frac", "std"),
-        RN_precision_mean=("RN_precision", "mean"),
-        RN_precision_std=("RN_precision", "std"),
-        TN_RN_frac_true_neg_mean=("TN_RN_frac_true_neg", "mean"),
-        TN_RN_frac_true_neg_std=("TN_RN_frac_true_neg", "std"),
-        FN_RN_frac_true_pos_mean=("FN_RN_frac_true_pos", "mean"),
-        FN_RN_frac_true_pos_std=("FN_RN_frac_true_pos", "std"),
-        FP_pos_frac_true_neg_mean=("FP_pos_frac_true_neg", "mean"),
-        FP_pos_frac_true_neg_std=("FP_pos_frac_true_neg", "std"),
-        TP_pos_frac_true_pos_mean=("TP_pos_frac_true_pos", "mean"),
-        TP_pos_frac_true_pos_std=("TP_pos_frac_true_pos", "std"),
-    ).reset_index()
-    summary_csv = analysis_dir / "sampling_strategy_summary.csv"
-    grouped.to_csv(summary_csv, index=False)
-    printv(f"Summary saved to: {summary_csv}", "info")
+    df["hide_label"] = df["hide_pos_frac"].apply(lambda h: f"hide{int(round(h * 100)):02d}")
+
+    # Summary across ALL hides (kept)
+    summary_all = _summary_by_strategy(df)
+    summary_csv_all = analysis_dir / "sampling_strategy_summary_ALL_hides.csv"
+    summary_all.to_csv(summary_csv_all, index=False)
+    printv(f"Summary (ALL hides) saved to: {summary_csv_all}", "info")
 
     label_fs = 8
-    strategies_for_plot = sorted(df["strategy"].unique())
     plot_specs = [
         ("TN_RN_frac_true_neg", "TN_RN / true_neg", "Fraction of true negatives recovered as RN", "sampling_TN_RN_frac_true_neg"),
         ("FN_RN_frac_true_pos", "FN_RN / true_pos", "Fraction of true positives misclassified as RN", "sampling_FN_RN_frac_true_pos"),
@@ -223,37 +300,63 @@ def compare_sampling_and_plot():
         ("TP_pos_frac_true_pos", "TP_pos / true_pos", "Fraction of true positives kept as positive", "sampling_TP_pos_frac_true_pos"),
     ]
 
-    def _box(frame: pd.DataFrame, metric: str, ylabel: str, title: str, out_path: Path):
-        fig, ax = plt.subplots(figsize=(8, 4))
-        data = [frame[frame["strategy"] == s][metric].dropna().values for s in strategies_for_plot]
-        ax.boxplot(data, labels=strategies_for_plot, showfliers=True)
-        ax.set_xticklabels(strategies_for_plot, rotation=45, ha="right", fontsize=label_fs)
-        ax.set_ylim(0, 1.05)
-        ax.set_ylabel(ylabel, fontsize=label_fs)
-        ax.set_title(title, fontsize=label_fs + 2)
-        ax.tick_params(axis="y", labelsize=label_fs)
-        fig.tight_layout()
-        fig.savefig(out_path, dpi=200)
-        plt.close(fig)
-        printv(f"Plot saved: {out_path}", "info")
+    # -------------------------------------------------
+    # NEW: Create separate plots per hide level
+    # -------------------------------------------------
+    hide_labels = sorted(df["hide_label"].unique())
+    for hide_label in hide_labels:
+        df_h = df[df["hide_label"] == hide_label].copy()
+        if df_h.empty:
+            continue
 
-    if plot_mode == "average":
-        metric_cols = [m for (m, _, _, _) in plot_specs]
-        df_plot = df.groupby(["dataset_dir", "strategy"], as_index=False)[metric_cols].mean()
-        for metric, ylabel, title, prefix in plot_specs:
-            _box(df_plot, metric, ylabel, f"{title} (avg over problems)", analysis_dir / f"{prefix}_boxplot_AVG_over_problems.png")
-    elif plot_mode == "separate":
-        per_problem_dir = analysis_dir / separate_dirname
-        per_problem_dir.mkdir(parents=True, exist_ok=True)
-        for prob in sorted(df["base_name"].unique()):
-            df_prob = df[df["base_name"] == prob]
-            if df_prob.empty:
-                continue
-            safe = "".join(c if (c.isalnum() or c in "-_") else "_" for c in str(prob))
+        hide_dir = analysis_dir / hide_label
+        hide_dir.mkdir(parents=True, exist_ok=True)
+
+        strategies_for_plot = sorted(df_h["strategy"].unique())
+
+        # Save summary per hide
+        summary_h = _summary_by_strategy(df_h)
+        summary_csv_h = hide_dir / f"sampling_strategy_summary_{hide_label}.csv"
+        summary_h.to_csv(summary_csv_h, index=False)
+        printv(f"Summary ({hide_label}) saved to: {summary_csv_h}", "info")
+
+        if plot_mode == "average":
+            metric_cols = [m for (m, _, _, _) in plot_specs]
+            df_plot = df_h.groupby(["dataset_dir", "strategy"], as_index=False)[metric_cols].mean()
+
             for metric, ylabel, title, prefix in plot_specs:
-                _box(df_prob, metric, ylabel, f"{title} (problem: {prob})", per_problem_dir / f"{prefix}_boxplot_problem_{safe}.png")
-    else:
-        raise ValueError(f"Unknown plot_mode='{plot_mode}'. Use 'average' or 'separate'.")
+                _box(
+                    df_plot,
+                    metric,
+                    ylabel,
+                    f"{title} ({hide_label}, avg over problems)",
+                    hide_dir / f"{prefix}_boxplot_{hide_label}_AVG_over_problems.png",
+                    strategies_for_plot=strategies_for_plot,
+                    label_fs=label_fs,
+                )
+
+        elif plot_mode == "separate":
+            per_problem_dir = hide_dir / separate_dirname
+            per_problem_dir.mkdir(parents=True, exist_ok=True)
+
+            for prob in sorted(df_h["base_name"].unique()):
+                df_prob = df_h[df_h["base_name"] == prob]
+                if df_prob.empty:
+                    continue
+
+                safe = "".join(c if (c.isalnum() or c in "-_") else "_" for c in str(prob))
+                for metric, ylabel, title, prefix in plot_specs:
+                    _box(
+                        df_prob,
+                        metric,
+                        ylabel,
+                        f"{title} ({hide_label}, problem: {prob})",
+                        per_problem_dir / f"{prefix}_boxplot_{hide_label}_problem_{safe}.png",
+                        strategies_for_plot=strategies_for_plot,
+                        label_fs=label_fs,
+                    )
+        else:
+            raise ValueError(f"Unknown plot_mode='{plot_mode}'. Use 'average' or 'separate'.")
 
 
 if __name__ == "__main__":
