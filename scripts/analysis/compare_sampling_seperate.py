@@ -152,27 +152,30 @@ if __name__ == "__main__":
                 y_orig = hf_orig["y"][:]
                 y_samp = hf_samp["y"][:]
                 orig_idx = hf_samp["orig_idx"][:]
+                fn_rate = hf_samp["fn_rate"][:]
+                tn_recall = hf_samp["tn_recall"][:]
         except Exception as e:
             printv(f"[SKIP] Error reading H5 pair {orig_h5} / {h5_sample}: {e}", "warning")
             continue
 
-        true_pos = int((y_orig == 1).sum())
-        true_neg = int((y_orig == 0).sum())
-
-        counts = _compute_counts(y_orig, y_samp, orig_idx)
-        tn_rn = counts["tn_rn"]
-        fn_rn = counts["fn_rn"]
-
-        tn_rn_frac_true_neg = tn_rn / true_neg if true_neg > 0 else 0.0
-        fn_rn_frac_true_pos = fn_rn / true_pos if true_pos > 0 else 0.0
+        # Prefer using metrics stored in the sampled H5: tn_recall and fn_rate.
+        # These may be scalars or arrays (per-run); take the mean when array-like.
+        try:
+            fn_rate_val = float(np.mean(fn_rate)) if np.size(fn_rate) else float("nan")
+        except Exception:
+            fn_rate_val = float("nan")
+        try:
+            tn_recall_val = float(np.mean(tn_recall)) if np.size(tn_recall) else float("nan")
+        except Exception:
+            tn_recall_val = float("nan")
 
         rows.append({
             "dataset_dir": str(rel_dir),
             "base_name": base_stem,
             "strategy": strategy,
             "hide": hide,
-            "TN_RN_frac_true_neg": tn_rn_frac_true_neg,
-            "FN_RN_frac_true_pos": fn_rn_frac_true_pos,
+            "tn_recall": tn_recall_val,
+            "fn_rate": fn_rate_val,
         })
 
     if not rows:
@@ -192,29 +195,29 @@ if __name__ == "__main__":
         out_sub = perf_dir / hide_label
         out_sub.mkdir(parents=True, exist_ok=True)
 
-        # average per problem & strategy
+        # average per problem & strategy (use tn_recall and fn_rate)
         grp = df_h.groupby(["dataset_dir", "strategy"], as_index=False).agg({
-            "TN_RN_frac_true_neg": "mean",
-            "FN_RN_frac_true_pos": "mean",
+            "tn_recall": "mean",
+            "fn_rate": "mean",
         })
 
         strategies_for_plot = sorted(grp["strategy"].unique())
 
         # build dict strategy -> list of per-problem values
-        tn_by_strategy = {s: grp[grp["strategy"] == s]["TN_RN_frac_true_neg"].tolist() for s in strategies_for_plot}
-        fn_by_strategy = {s: grp[grp["strategy"] == s]["FN_RN_frac_true_pos"].tolist() for s in strategies_for_plot}
+        tn_by_strategy = {s: grp[grp["strategy"] == s]["tn_recall"].tolist() for s in strategies_for_plot}
+        fn_by_strategy = {s: grp[grp["strategy"] == s]["fn_rate"].tolist() for s in strategies_for_plot}
 
         _boxplot_strategies(
             tn_by_strategy,
-            out_sub / f"TN_RN_frac_true_neg_box_by_strategy_avg_over_problems_{hide_label}.png",
-            ylabel="TN_RN_frac_true_neg",
-            title=f"TN_RN_frac_true_neg — {hide_label}",
+            out_sub / f"tn_recall_box_by_strategy_avg_over_problems_{hide_label}.png",
+            ylabel="tn_recall",
+            title=f"tn_recall — {hide_label}",
         )
         _boxplot_strategies(
             fn_by_strategy,
-            out_sub / f"FN_RN_frac_true_pos_box_by_strategy_avg_over_problems_{hide_label}.png",
-            ylabel="FN_RN_frac_true_pos",
-            title=f"FN_RN_frac_true_pos — {hide_label}",
+            out_sub / f"fn_rate_box_by_strategy_avg_over_problems_{hide_label}.png",
+            ylabel="fn_rate",
+            title=f"fn_rate — {hide_label}",
         )
 
     # 2) For each problem: per-strategy boxplots across hide values (distribution over hides)
@@ -235,22 +238,22 @@ if __name__ == "__main__":
         tn_by_strategy = {}
         fn_by_strategy = {}
         for s in strategies_for_plot:
-            vals_tn = df_p[df_p["strategy"] == s].groupby("hide_label")["TN_RN_frac_true_neg"].mean().tolist()
-            vals_fn = df_p[df_p["strategy"] == s].groupby("hide_label")["FN_RN_frac_true_pos"].mean().tolist()
+            vals_tn = df_p[df_p["strategy"] == s].groupby("hide_label")["tn_recall"].mean().tolist()
+            vals_fn = df_p[df_p["strategy"] == s].groupby("hide_label")["fn_rate"].mean().tolist()
             tn_by_strategy[s] = vals_tn
             fn_by_strategy[s] = vals_fn
 
         _boxplot_strategies(
             tn_by_strategy,
-            out_sub / f"TN_RN_frac_true_neg_box_by_strategy_across_hides_{problem}.png",
-            ylabel="TN_RN_frac_true_neg",
-            title=f"{problem} — TN_RN_frac_true_neg (across hides)",
+            out_sub / f"tn_recall_box_by_strategy_across_hides_{problem}.png",
+            ylabel="tn_recall",
+            title=f"{problem} — tn_recall (across hides)",
         )
         _boxplot_strategies(
             fn_by_strategy,
-            out_sub / f"FN_RN_frac_true_pos_box_by_strategy_across_hides_{problem}.png",
-            ylabel="FN_RN_frac_true_pos",
-            title=f"{problem} — FN_RN_frac_true_pos (across hides)",
+            out_sub / f"fn_rate_box_by_strategy_across_hides_{problem}.png",
+            ylabel="fn_rate",
+            title=f"{problem} — fn_rate (across hides)",
         )
 
     printv(f"Boxplots saved to: {perf_dir}", "info")
