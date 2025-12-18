@@ -1,23 +1,26 @@
 # main.py
-
 from pathlib import Path
 
 from helpers.config_loader import load_config, get_config
 from helpers.helpers import log_time, printv
 
-from sampling.sampling import get_samplers
 from preprocessing.build_fcgr_h5_kaos import peptidereactor_to_h5
+
+# Sampler registry (from sampling.py you created)
+from sampling.sampling import SAMPLERS
+
 
 # ---------------------------------------------------------------------------
 # Config laden
 # ---------------------------------------------------------------------------
-
 config_file_path = "sample_config.yaml"
 load_config(config_file_path)
 config = get_config()
 
 
-# Trainingsfunktion, die das Modell trainiert
+# ---------------------------------------------------------------------------
+# Trainingsfunktion (placeholder)
+# ---------------------------------------------------------------------------
 def train_model():
     epochs = config["training"].get("epochs", 10)
     learning_rate = config["training"].get("learning_rate", 0.001)
@@ -26,81 +29,139 @@ def train_model():
 
 
 # ---------------------------------------------------------------------------
+# Sampler builder
+# ---------------------------------------------------------------------------
+def build_samplers(methods: str, sampling_cfg: dict):
+    methods = (methods or "").strip().lower()
+    if not methods:
+        return []
+
+    if methods == "all":
+        names = list(SAMPLERS.keys())
+    else:
+        names = [m.strip() for m in methods.split(",") if m.strip()]
+
+    seed = sampling_cfg.get("seed", 123)
+    hide = float(sampling_cfg.get("hide_pos_frac", 0.0))
+
+    # YAML → sampler params mapping
+    per_method_params = {
+        "random": sampling_cfg.get("paramRandom", {}) or {},
+        "decoy": sampling_cfg.get("paramDecoy", {}) or {},
+        "centroid": sampling_cfg.get("paramCentroid", {}) or {},
+        "ocsvm": sampling_cfg.get("paramOCSVM", {}) or {},
+        "iforest": sampling_cfg.get("paramIsolationForest", {}) or {},
+        "nnpu": sampling_cfg.get("paramNNPU", {}) or {},
+
+        # Added back (from long version)
+        "spy": sampling_cfg.get("paramSpy", {}) or {},
+        "class_posterior": sampling_cfg.get("paramClassPosterior", {}) or {},
+        "self_training": sampling_cfg.get("paramSelfTraining", {}) or {},
+    }
+
+    samplers = []
+    for name in names:
+        if name == "" or name is None or name == "none":
+            continue
+        if name not in SAMPLERS:
+            raise ValueError(f"Unknown sampling strategy: {name}")
+
+        params = dict(per_method_params.get(name, {}))
+
+        # all samplers inherit Sampler, so these are safe defaults
+        params.setdefault("seed", seed)
+        params.setdefault("hide_pos_frac", hide)
+
+        sampler = SAMPLERS[name](**params)
+        samplers.append((name, sampler))
+
+    return samplers
+
+
+# ---------------------------------------------------------------------------
 # Sampling
 # ---------------------------------------------------------------------------
-
 def sample_data():
     sampling_cfg = config.get("sampling", {})
     sampling_method = sampling_cfg.get("method")
+    optimization_method = sampling_cfg.get("opt_method", None)
     if not sampling_method:
         raise ValueError("Sampling Methode ist nicht in der Konfigurationsdatei angegeben.")
 
-    printv(f"Verwende Sampling Methode(n): {sampling_method}")
-    # string, e.g. "decoy,centroid" or "none" or ""
-    sampling_method_optimization = sampling_cfg.get("method_opt", "")
-    printv(f"Verwende Sampling Optimierung Methode(n): {sampling_method_optimization}")
+    printv(f"Verwende Sampling Methode(n): {sampling_method}", "info")
 
-    # Eingabewurzel & Ausgabewurzel aus Config
     in_root = Path(config["preprocessing"].get("peptidereactor_path", "./data/peptidereactor/"))
     out_root = Path(sampling_cfg.get("peptidereactor_out_path", "./outputs/peptidereactor"))
 
     if not in_root.exists():
         raise FileNotFoundError(f"Eingabepfad existiert nicht: {in_root}")
 
-    # Alle HDF5-Dateien rekursiv sammeln
     h5_files = sorted(in_root.rglob("*.h5"))
     if not h5_files:
         printv(f"Keine HDF5-Dateien unter {in_root} gefunden.", "warning")
         return
 
-    # Sampler aus sampling_cfg erstellen
-    samplers = get_samplers(sampling_method, sampling_cfg)  # gibt (name, sampler_instance)
-    samplers_to_optimize = get_samplers(sampling_method_optimization, sampling_cfg)
+    # NEW: allow multiple hide levels
+    hide_levels = sampling_cfg.get("hide_pos_fracs", None)
+    if hide_levels is None:
+        hide_levels = [float(sampling_cfg.get("hide_pos_frac", 0.0))]
+    hide_levels = [float(h) for h in hide_levels]
+    # IMPORTANT: build samplers once per hide level (so hide_pos_frac differs)
     for h5_in in h5_files:
-        rel_path = h5_in.relative_to(in_root)  # z.B. 'sub1/sub2/file.h5'
-        rel_dir = rel_path.parent
+        rel_path = h5_in.relative_to(in_root)
+        out_dir = out_root / rel_path.parent
+        out_dir.mkdir(parents=True, exist_ok=True)
+
         stem = rel_path.stem
+        for name, sampler in build_samplers(sampling_method, sampling_cfg):
+            printv(
+                f"Starte Sampling '{name}' hide={hide:.2f} auf Datei: {h5_in}",
+                "debug",
+            )
+            h5_out = out_dir / f"{stem}_{name}_hide{int(round(hide*100)):02d}.h5"
+            sampler.run_on_file(h5_in, h5_out, optimize=False)
+        for hide in hide_levels:
+            # build samplers for this hide level
+            sampling_cfg_local = dict(sampling_cfg)
+            sampling_cfg_local["hide_pos_frac"] = hide
+            samplers = build_samplers(optimization_method, sampling_cfg_local)
 
-        out_dir = out_root / rel_dir
-        for name, sampler in samplers:
-            printv(f"Starte Sampling mit Strategie '{name}' auf Datei: {h5_in}")
-            h5_out = out_dir / f"{stem}_{name}.h5"
-            sampler.run_on_file(h5_in, h5_out)
-        for name, sampler in samplers_to_optimize:
-            printv(f"Starte Sampling-Optimierung mit Strategie '{name}' auf Datei: {h5_in}")
-            h5_out = out_dir / f"{stem}_{name}_optimized.h5"
-            sampler.run_on_file(h5_in, h5_out, optimize=True)
-
+            for name, sampler in samplers:
+                printv(
+                    f"Starte Sampling (OPTIMIZED) '{name}' hide={hide:.2f} auf Datei: {h5_in}",
+                    "debug",
+                )
+                h5_out = out_dir / f"{stem}_{name}_hide{int(round(hide*100)):02d}.h5"
+                sampler.run_on_file(h5_in, h5_out, optimize=True)
+            
 
 # ---------------------------------------------------------------------------
 # Preprocessing: FCGR
 # ---------------------------------------------------------------------------
-
 def convert_to_fcgr():
     resolution = config["preprocessing"].get("fcgr_resolution", 32)
-    printv(f"Konvertiere Daten zu FCGR mit Auflösung: {resolution}x{resolution}")
+    printv(f"Konvertiere Daten zu FCGR mit Auflösung: {resolution}x{resolution}", "info")
     peptidereactor_to_h5()
 
 
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
-
-@log_time("main")  # Laufzeit der main Funktion wird geloggt
+@log_time("main")
 def main():
-    if config["preprocessing"].get("preprocess", False):
-        printv("Starte Preprocessing Prozess...")
+    if config.get("preprocessing", {}).get("preprocess", False):
+        printv("Starte Preprocessing Prozess...", "info")
         convert_to_fcgr()
 
-    if config["sampling"].get("sample", False):
-        printv("Starte Sampling Prozess...")
+    if config.get("sampling", {}).get("sample", False):
+        printv("Starte Sampling Prozess...", "info")
         sample_data()
 
-    if config["training"].get("train", False):
-        printv("Starte Training...")
+    if config.get("training", {}).get("train", False):
+        printv("Starte Training...", "info")
         train_model()
 
-    printv("Programm erfolgreich beendet.")
+    printv("Programm erfolgreich beendet.", "info")
 
 
 if __name__ == "__main__":
