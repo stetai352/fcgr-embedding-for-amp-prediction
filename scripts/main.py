@@ -61,6 +61,8 @@ def build_samplers(methods: str, sampling_cfg: dict):
 
     samplers = []
     for name in names:
+        if name == "" or name is None or name == "none":
+            continue
         if name not in SAMPLERS:
             raise ValueError(f"Unknown sampling strategy: {name}")
 
@@ -82,6 +84,7 @@ def build_samplers(methods: str, sampling_cfg: dict):
 def sample_data():
     sampling_cfg = config.get("sampling", {})
     sampling_method = sampling_cfg.get("method")
+    optimization_method = sampling_cfg.get("opt_method", None)
     if not sampling_method:
         raise ValueError("Sampling Methode ist nicht in der Konfigurationsdatei angegeben.")
 
@@ -103,7 +106,6 @@ def sample_data():
     if hide_levels is None:
         hide_levels = [float(sampling_cfg.get("hide_pos_frac", 0.0))]
     hide_levels = [float(h) for h in hide_levels]
-
     # IMPORTANT: build samplers once per hide level (so hide_pos_frac differs)
     for h5_in in h5_files:
         rel_path = h5_in.relative_to(in_root)
@@ -111,20 +113,27 @@ def sample_data():
         out_dir.mkdir(parents=True, exist_ok=True)
 
         stem = rel_path.stem
-
+        for name, sampler in build_samplers(sampling_method, sampling_cfg):
+            printv(
+                f"Starte Sampling '{name}' hide={hide:.2f} auf Datei: {h5_in}",
+                "debug",
+            )
+            h5_out = out_dir / f"{stem}_{name}_hide{int(round(hide*100)):02d}.h5"
+            sampler.run_on_file(h5_in, h5_out, optimize=False)
         for hide in hide_levels:
             # build samplers for this hide level
             sampling_cfg_local = dict(sampling_cfg)
             sampling_cfg_local["hide_pos_frac"] = hide
-            samplers = build_samplers(sampling_method, sampling_cfg_local)
+            samplers = build_samplers(optimization_method, sampling_cfg_local)
 
             for name, sampler in samplers:
                 printv(
                     f"Starte Sampling (OPTIMIZED) '{name}' hide={hide:.2f} auf Datei: {h5_in}",
-                    "info",
+                    "debug",
                 )
                 h5_out = out_dir / f"{stem}_{name}_hide{int(round(hide*100)):02d}.h5"
                 sampler.run_on_file(h5_in, h5_out, optimize=True)
+            
 
 # ---------------------------------------------------------------------------
 # Preprocessing: FCGR

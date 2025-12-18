@@ -61,8 +61,9 @@ sampling:
   resample: false
 
   hide_pos_frac: 0.3
-  hide_pos_fracs: [0.05, 0.10, 0.30, 0.50]
-  method: "class_posterior"
+  hide_pos_fracs: [0.05, 0.10,0.15,0.20,0.25, 0.30,0.35, 0.40,0.45, 0.50]
+  method: "none"
+  opt_method: "all"
 
   peptidereactor_out_path: "./outputs/peptidereactor"
   analysis_out_path: "./outputs/peptidereactor/analysis"

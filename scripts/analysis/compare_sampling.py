@@ -11,6 +11,12 @@ import h5py
 import pandas as pd
 import matplotlib.pyplot as plt
 
+import sys
+
+_project_root = Path(__file__).resolve().parents[2]
+if str(_project_root) not in sys.path:
+    sys.path.insert(0, str(_project_root))
+
 from scripts.helpers.config_loader import load_config, get_config
 from scripts.helpers.helpers import printv, log_time
 
@@ -142,7 +148,7 @@ def _box(
 ):
     fig, ax = plt.subplots(figsize=(8, 4))
     data = [frame[frame["strategy"] == s][metric].dropna().values for s in strategies_for_plot]
-    ax.boxplot(data, labels=strategies_for_plot, showfliers=True)
+    ax.boxplot(data, tick_labels=strategies_for_plot, showfliers=True)
     ax.set_xticklabels(strategies_for_plot, rotation=45, ha="right", fontsize=label_fs)
     if ylim is not None:
         ax.set_ylim(*ylim)

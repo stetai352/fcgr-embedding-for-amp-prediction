@@ -242,6 +242,8 @@ class Sampler:
             hf.attrs["tn_rate"] = float(tn_rate)
             hf.attrs["fn_rate"] = float(fn_rate)
             hf.attrs["tn_recall"] = float(tn_recall)
+            #storing the parameters used for sampling in the output file
+            hf.attrs["best_params"] = str(self.last_best_params)
 
             # compatibility attrs (the long version wrote these explicitly)
             if hasattr(self, "q_rn"):
@@ -271,7 +273,7 @@ class QRNSampler(Sampler):
         return {"q_rn": (Q_MIN, Q_MAX, Q_STEP, float(self.q_rn), float)}
 
     def score_U(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> np.ndarray:
-        raise NotImplementedError
+        raise NotImplementedError # TODO: implement or remove 
 
     def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> None:
         self.q_rn = float(kw.get("q_rn", self.q_rn))
@@ -300,7 +302,7 @@ class RandomSampler(Sampler):
 @dataclass
 class CentroidSampler(QRNSampler):
     name: str = "centroid"
-    def score_U(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> np.ndarray:
+    def score_U(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> np.ndarray:  # TODO: just one score_U since they are all the same
         c = X_flat[idx_P].mean(axis=0)
         d = X_flat[idx_U] - c
         dist2 = np.einsum("ij,ij->i", d, d)
@@ -314,7 +316,7 @@ class OCSVMSampler(QRNSampler):
     nu: float = 0.1
     gamma: float = 0.1
 
-    def score_U(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> np.ndarray:
+    def score_U(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> np.ndarray: # TODO: just one score_U since they are all the same
         oc = OneClassSVM(kernel=self.kernel, nu=self.nu, gamma=self.gamma)
         oc.fit(X_flat[idx_P])
         # decision_function: higher=inlier; we want outliers => low values
@@ -862,7 +864,7 @@ def estimate_pi_elkan_noto(
             if (st + 1) % log_every == 0 or (st + 1) == steps:
                 printv(f"[nnpu/pi] ep {ep+1}/{epochs} step {st+1}/{steps} loss={loss.item():.4f}", "info")
 
-        printv(f"[nnpu/pi] ep {ep+1}/{epochs} done in {time.time()-t0:.1f}s", "info")
+        printv(f"[nnpu/pi] ep {ep+1}/{epochs} done in {time.time()-t0:.1f}s", "debug")
 
     prob_P = nnpu_predict_proba(model, X_P, device=device)
     prob_U = nnpu_predict_proba(model, X_U, device=device)
@@ -926,10 +928,10 @@ def train_nnpu(
                 printv(
                     f"[nnpu] ep {ep+1}/{epochs} step {st+1}/{steps} "
                     f"loss={loss.item():.4f} loss_pos={loss_pos.item():.4f} loss_neg={loss_neg.item():.4f}",
-                    "info",
+                    "debug",
                 )
 
-        printv(f"[nnpu] ep {ep+1}/{epochs} done in {time.time()-t0:.1f}s (pi={pi:.4f})", "info")
+        printv(f"[nnpu] ep {ep+1}/{epochs} done in {time.time()-t0:.1f}s (pi={pi:.4f})", "debug")
 
     return model
 
@@ -972,7 +974,7 @@ class NNPUSampler(QRNSampler):
     def _save_model(self, model: nn.Module, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         torch.save({"state_dict": model.state_dict(), "hidden_dim": int(self.hidden_dim)}, path)
-        printv(f"[nnpu] Saved model: {path}", "info")
+        printv(f"[nnpu] Saved model: {path}", "debug")
 
     def _try_load_model(self, input_dim: int, path: Path, device: str) -> Optional[nn.Module]:
         if not path.exists():
@@ -983,7 +985,7 @@ class NNPUSampler(QRNSampler):
             model = MLP(input_dim, H).to(device)
             model.load_state_dict(ckpt["state_dict"])
             model.eval()
-            printv(f"[nnpu] Loaded model: {path}", "info")
+            printv(f"[nnpu] Loaded model: {path}", "debug")
             return model
         except Exception as e:
             printv(f"[nnpu] Failed to load model {path}: {e}", "warning")
@@ -1075,7 +1077,7 @@ class NNPUSampler(QRNSampler):
             f"P={len(idx_P)} U={len(idx_U)} | "
             f"train_cap P={self.max_train_P} U={self.max_train_U} | "
             f"epochs={self.epochs} bs={self.batch_size} max_steps/ep={self.max_steps_per_epoch}",
-            "info",
+            "debug",
         )
 
         self._ensure_cached(X_flat, idx_P, idx_U, model_path_hint=model_path_hint, cache_key=cache_key)
@@ -1083,7 +1085,7 @@ class NNPUSampler(QRNSampler):
         k = pick_k(self.q_rn, len(idx_U), self.rn_min)
         self.idx_neg_keep = np.sort(idx_U[self._cached_order[:k]])
 
-        printv(f"[nnpu] done: selected k={len(self.idx_neg_keep)} RN (q_rn={self.q_rn}, rn_min={self.rn_min})", "info")
+        printv(f"[nnpu] done: selected k={len(self.idx_neg_keep)} RN (q_rn={self.q_rn}, rn_min={self.rn_min})", "debug")
 
 
 # -------------------------------

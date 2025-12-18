@@ -34,6 +34,15 @@ import csv
 import pandas as pd
 import matplotlib.pyplot as plt
 
+import sys
+# Make package-style imports work when running this file as a script.
+# Project layout: <project_root>/scripts/{analysis,helpers,...}
+# Add the project root (two levels up from this file) to sys.path so that
+# "scripts.helpers" can be imported when executing the script directly.
+_project_root = Path(__file__).resolve().parents[2]
+if str(_project_root) not in sys.path:
+    sys.path.insert(0, str(_project_root))
+
 from scripts.helpers.config_loader import load_config, get_config
 from scripts.helpers.helpers import printv, log_time
 
