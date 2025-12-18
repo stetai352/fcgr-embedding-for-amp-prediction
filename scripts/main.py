@@ -6,7 +6,7 @@ from helpers.helpers import log_time, printv
 
 from preprocessing.build_fcgr_h5_kaos import peptidereactor_to_h5
 
-# Sampler registry (from sampling.py you created)
+# Sampler registry (from sampling.py)
 from sampling.sampling import SAMPLERS
 
 
@@ -22,9 +22,10 @@ config = get_config()
 # Trainingsfunktion (placeholder)
 # ---------------------------------------------------------------------------
 def train_model():
-    epochs = config["training"].get("epochs", 10)
-    learning_rate = config["training"].get("learning_rate", 0.001)
+    epochs = config.get("training", {}).get("epochs", 10)
+    learning_rate = config.get("training", {}).get("learning_rate", 0.001)
     # TODO: Trainingslogik implementieren
+    _ = (epochs, learning_rate)
     pass
 
 
@@ -33,7 +34,7 @@ def train_model():
 # ---------------------------------------------------------------------------
 def build_samplers(methods: str, sampling_cfg: dict):
     methods = (methods or "").strip().lower()
-    if not methods:
+    if not methods or methods == "none":
         return []
 
     if methods == "all":
@@ -41,7 +42,7 @@ def build_samplers(methods: str, sampling_cfg: dict):
     else:
         names = [m.strip() for m in methods.split(",") if m.strip()]
 
-    seed = sampling_cfg.get("seed", 123)
+    seed = int(sampling_cfg.get("seed", 123))
     hide = float(sampling_cfg.get("hide_pos_frac", 0.0))
 
     # YAML → sampler params mapping
@@ -52,8 +53,6 @@ def build_samplers(methods: str, sampling_cfg: dict):
         "ocsvm": sampling_cfg.get("paramOCSVM", {}) or {},
         "iforest": sampling_cfg.get("paramIsolationForest", {}) or {},
         "nnpu": sampling_cfg.get("paramNNPU", {}) or {},
-
-        # Added back (from long version)
         "spy": sampling_cfg.get("paramSpy", {}) or {},
         "class_posterior": sampling_cfg.get("paramClassPosterior", {}) or {},
         "self_training": sampling_cfg.get("paramSelfTraining", {}) or {},
@@ -61,14 +60,14 @@ def build_samplers(methods: str, sampling_cfg: dict):
 
     samplers = []
     for name in names:
-        if name == "" or name is None or name == "none":
+        if not name or name == "none":
             continue
         if name not in SAMPLERS:
             raise ValueError(f"Unknown sampling strategy: {name}")
 
         params = dict(per_method_params.get(name, {}))
 
-        # all samplers inherit Sampler, so these are safe defaults
+        # defaults applied to all samplers
         params.setdefault("seed", seed)
         params.setdefault("hide_pos_frac", hide)
 
@@ -82,16 +81,24 @@ def build_samplers(methods: str, sampling_cfg: dict):
 # Sampling
 # ---------------------------------------------------------------------------
 def sample_data():
-    sampling_cfg = config.get("sampling", {})
-    sampling_method = sampling_cfg.get("method")
-    optimization_method = sampling_cfg.get("opt_method", None)
+    sampling_cfg = config.get("sampling", {}) or {}
+    sampling_method = (sampling_cfg.get("method") or "").strip()
+    optimization_method = (sampling_cfg.get("opt_method") or "").strip()
+
     if not sampling_method:
         raise ValueError("Sampling Methode ist nicht in der Konfigurationsdatei angegeben.")
 
     printv(f"Verwende Sampling Methode(n): {sampling_method}", "info")
+    if optimization_method and optimization_method.lower() != "none":
+        printv(f"Verwende Optimierungs-Methode(n): {optimization_method}", "info")
 
-    in_root = Path(config["preprocessing"].get("peptidereactor_path", "./data/peptidereactor/"))
-    out_root = Path(sampling_cfg.get("peptidereactor_out_path", "./outputs/peptidereactor"))
+    # ---- NEW CONFIG PATH RESOLUTION ----
+    dataset = (config.get("dataset") or "peptidereactor").strip()
+    paths_cfg = config.get("paths", {}) or {}
+    ds_paths = paths_cfg.get(dataset, {}) or {}
+
+    in_root = Path(ds_paths.get("data", paths_cfg.get("data_dir", "./data")))
+    out_root = Path(ds_paths.get("out", paths_cfg.get("out_dir", "./outputs")))
 
     if not in_root.exists():
         raise FileNotFoundError(f"Eingabepfad existiert nicht: {in_root}")
@@ -101,45 +108,47 @@ def sample_data():
         printv(f"Keine HDF5-Dateien unter {in_root} gefunden.", "warning")
         return
 
-    # NEW: allow multiple hide levels
+    # ---- hide levels ----
     hide_levels = sampling_cfg.get("hide_pos_fracs", None)
     if hide_levels is None:
-        hide_levels = [float(sampling_cfg.get("hide_pos_frac", 0.0))]
+        hide_levels = [sampling_cfg.get("hide_pos_frac", 0.0)]
     hide_levels = [float(h) for h in hide_levels]
-    # IMPORTANT: build samplers once per hide level (so hide_pos_frac differs)
+
     for h5_in in h5_files:
         rel_path = h5_in.relative_to(in_root)
         out_dir = out_root / rel_path.parent
         out_dir.mkdir(parents=True, exist_ok=True)
-
         stem = rel_path.stem
-        for name, sampler in build_samplers(sampling_method, sampling_cfg):
-            printv(
-                f"Starte Sampling '{name}' hide={hide:.2f} auf Datei: {h5_in}",
-                "debug",
-            )
-            h5_out = out_dir / f"{stem}_{name}_hide{int(round(hide*100)):02d}.h5"
-            sampler.run_on_file(h5_in, h5_out, optimize=False)
+
         for hide in hide_levels:
-            # build samplers for this hide level
             sampling_cfg_local = dict(sampling_cfg)
             sampling_cfg_local["hide_pos_frac"] = hide
-            samplers = build_samplers(optimization_method, sampling_cfg_local)
 
-            for name, sampler in samplers:
+            # ---- non-optimized runs ----
+            for name, sampler in build_samplers(sampling_method, sampling_cfg_local):
                 printv(
-                    f"Starte Sampling (OPTIMIZED) '{name}' hide={hide:.2f} auf Datei: {h5_in}",
+                    f"Starte Sampling '{name}' hide={hide:.2f} auf Datei: {h5_in}",
                     "debug",
                 )
-                h5_out = out_dir / f"{stem}_{name}_hide{int(round(hide*100)):02d}.h5"
-                sampler.run_on_file(h5_in, h5_out, optimize=True)
-            
+                h5_out = out_dir / f"{stem}_{name}_hide{int(round(hide * 100)):02d}.h5"
+                sampler.run_on_file(h5_in, h5_out, optimize=False)
+
+            # ---- optimized runs (optional) ----
+            if optimization_method and optimization_method.lower() != "none":
+                for name, sampler in build_samplers(optimization_method, sampling_cfg_local):
+                    printv(
+                        f"Starte Sampling (OPTIMIZED) '{name}' hide={hide:.2f} auf Datei: {h5_in}",
+                        "debug",
+                    )
+                    h5_out = out_dir / f"{stem}_{name}_hide{int(round(hide * 100)):02d}.h5"
+                    sampler.run_on_file(h5_in, h5_out, optimize=True)
+
 
 # ---------------------------------------------------------------------------
 # Preprocessing: FCGR
 # ---------------------------------------------------------------------------
 def convert_to_fcgr():
-    resolution = config["preprocessing"].get("fcgr_resolution", 32)
+    resolution = config.get("preprocessing", {}).get("fcgr_resolution", 32)
     printv(f"Konvertiere Daten zu FCGR mit Auflösung: {resolution}x{resolution}", "info")
     peptidereactor_to_h5()
 
