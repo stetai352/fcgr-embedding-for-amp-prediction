@@ -1,0 +1,17 @@
+{
+  "method": "elkan_noto_crossfit",
+  "dataset": "amp",
+  "input_h5": "data/amp/fcgr_kaos.h5",
+  "pi_hat": 0.02756599148761012,
+  "c_hat": 0.40154269337654114,
+  "mu_hat": 0.011068922467529774,
+  "params": {
+    "k_folds": 5,
+    "epochs": 8,
+    "batch_size": 512,
+    "lr": 0.001,
+    "hidden_dim": 256,
+    "seed": 123,
+    "device": "cpu"
+  }
+}
