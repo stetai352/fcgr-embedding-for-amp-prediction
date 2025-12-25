@@ -1,16 +1,21 @@
+dataset: "peptidereactor"   # "amp" | "peptidereactor"
+
 paths:
-  # Base data directory
   data_dir: "./data"
+  out_dir: "./outputs"
 
-  # AMP-specific data / outputs
-  amp_dir: "./data/amp"
-  out_amp: "./outputs/amp"
+  # Dataset-specific roots (defined once)
+  amp:
+    data: "./data/amp"
+    out: "./outputs/amp"
+    compass_json: "compass_data.json"
+    unlabeled_fasta: "unlabeled.fasta"
 
-  # Peptidereactor data / outputs
-  peptidereactor_dir: "./data/peptidereactor"
-  out_peptidereactor: "./outputs/peptidereactor"
+  peptidereactor:
+    data: "./data/peptidereactor"
+    out: "./outputs/peptidereactor"
 
-  # Legacy paths for your other preprocessing / visualization
+  # Legacy paths
   data_raw_pos: &data_raw_pos "./data/1-raw/positive.fasta"
   data_raw_unl: &data_raw_unl "./data/1-raw/unlabeled.fasta"
   data_fil_pos: &data_fil_pos "./data/2-cleaned/positive_filtered.fasta"
@@ -18,22 +23,13 @@ paths:
   data_fil_red_unl: &data_fil_red_unl "./data/3-filtered/unlabeled_filtered_red.fasta"
   problems: "./data/problems.h5"
 
-preprocessing:
-  # Switch which data source should be processed:
-  #   "amp"            → AMP dataset (Compass + unlabeled FASTA) → H5 to ./data/amp/
-  #   "peptidereactor" → Peptidereactor folder → H5 to ./data/peptidereactor/<folder>/
-  source: "amp"          # or "peptidereactor"
+runtime:
+  h5_name: "fcgr_kaos.h5"
 
+preprocessing:
   preprocess: false
   fcgr_resolution: 32
   out_h5: "fcgr_kaos.h5"
-
-  # AMP-specific input files (relative to paths.amp_dir)
-  compass_json: "compass_data.json"
-  unlabeled_fasta: "unlabeled.fasta"
-
-  # Base folder for Peptidereactor
-  peptidereactor_path: "./data/peptidereactor/"
 
 viz:
   input_file_unl: *data_fil_unl
@@ -55,22 +51,20 @@ training:
   learning_rate: 0.001
 
 sampling:
-  problem: "is_amp"
-
-  sample: true
+  sample: false
   resample: false
 
   hide_pos_frac: 0.3
-  hide_pos_fracs: [0.05, 0.10,0.15,0.20,0.25, 0.30,0.35, 0.40,0.45, 0.50]
+  hide_pos_fracs: [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50]
   method: "none"
   opt_method: "all"
 
-  peptidereactor_out_path: "./outputs/peptidereactor"
-  analysis_out_path: "./outputs/peptidereactor/analysis"
+  # Subfolders under the active dataset output root (resolved in code)
+  analysis_out_subdir: "analysis"
 
-  # Parameters for RandomSampler (simplified version: only ratio_unlabeled)
+  # Parameters for RandomSampler
   paramRandom:
-    ratio_unlabeled: 0.5   # fraction of U to keep as negatives
+    ratio_unlabeled: 0.5
 
   # Parameters for DecoySampler
   paramDecoy:
@@ -99,7 +93,7 @@ sampling:
     q_rn: 0.2
     rn_min: 10
 
-  # Parameters for nnPU (simplified version)
+  # Parameters for nnPU (simplified)
   paramNNPU:
     hidden_dim: 128
     lr: 0.0005
@@ -112,29 +106,26 @@ sampling:
     rn_min: 10
     seed: 123
 
+  # Spy sampler
   paramSpy:
     spy_ratio: 0.15
     q_rn: 0.2
     rn_min: 10
     num_round: 300
-
-    # optional speed caps (only if you kept them in the refactor)
     max_train_P: 10000
     max_train_U: 50000
 
-
-    # Parameters for ClassPosteriorSampler (pulearn)
+  # ClassPosteriorSampler (pulearn)
   paramClassPosterior:
     C: 10.0
     kernel: "rbf"
     gamma: 0.4
     probability: true
     hold_out_ratio: 0.2
-
     q_rn: 0.2
     rn_min: 10
 
-  # Parameters for SelfTrainingSampler
+  # SelfTrainingSampler
   paramSelfTraining:
     init_sampler: "decoy"
     init_q_rn: 0.2
@@ -144,16 +135,31 @@ sampling:
     max_iter: 5
     num_round: 200
 
-    # fixed refresh inside loop (train once)
     q_refresh: 0.2
     rn_min_refresh: 10
 
-    # final selection (optimize varies these)
     q_rn: 0.2
     rn_min: 10
 
+prior_estimation:
+  h5_name: "fcgr_kaos.h5"
+
+  # NEW: shared output subfolder (same for all datasets)
+  out_subdir: "prior_estimation"
+
+  paramElkanNoto:
+    hide_pos_fracs: [0.03, 0.05, 0.10, 0.20, 0.30]       # NEW: hide 3% of positives into unlabeled
+    pept_h5_glob: "*.h5"
+    k_folds: 5
+    epochs: 8
+    batch_size: 512
+    lr: 0.001
+    hidden_dim: 256
+    seed: 123
+    device: null
+
 
 analysis:
-  out_path: "./outputs/peptidereactor/analysis"
   plot_mode: "average"
   separate_dirname: "plots_by_problem"
+  out_subdir: "analysis"
