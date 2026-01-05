@@ -80,6 +80,7 @@ def build_samplers(methods: str, sampling_cfg: dict):
 # ---------------------------------------------------------------------------
 # Sampling
 # ---------------------------------------------------------------------------
+@log_time("sampling")
 def sample_data():
     sampling_cfg = config.get("sampling", {}) or {}
     sampling_method = (sampling_cfg.get("method") or "").strip()

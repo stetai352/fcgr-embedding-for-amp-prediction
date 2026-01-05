@@ -140,7 +140,7 @@ class Sampler:
 
             best = {}
             if optimize and hasattr(self, "param_space"):
-                best = self.optimize(X_flat, idx_P, idx_U, extra_sample_kwargs=extra_kwargs)
+                best = self.optimize_new(X_flat, idx_P, idx_U, extra_sample_kwargs=extra_kwargs)
                 self.last_best_params = dict(best)
                 self.sample(X_flat, idx_P, idx_U, **best, **extra_kwargs)
             else:
@@ -211,7 +211,103 @@ class Sampler:
 
         printv(f"[{self.name}] best={best_params} score={best_score:.6f}", "info")
         return best_params
+    def optimize_new(
+        self,
+        X_flat: np.ndarray,
+        idx_P: np.ndarray,
+        idx_U: np.ndarray,
+        extra_sample_kwargs: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        import optuna
+        import warnings
+        optuna.logging.set_verbosity(optuna.logging.WARNING)
+        from optuna.trial import TrialState
+        from optuna.exceptions import ExperimentalWarning
+        
+        warnings.filterwarnings(
+            "ignore",
+            category=ExperimentalWarning,
+        )
+        space = self.param_space()  # {name: (min,max,step,default,type)}
+        sk = extra_sample_kwargs or {}
+        # parameters for early stopping and max trials
+        dec_precision = 4  # decimal precision to which floating params get optimized
+        n_trials_max = 50+50 * len(space) 
+        window = n_trials_max // 5
+        threshold = 1e-6
+        
+        # defining how the sampling and scoring is done for a given trial 
+        def objective(trial: optuna.Trial) -> float:
+            params = {}
 
+            for k, (lo, hi,step, default, typ) in space.items():
+                if typ == int:
+                        params[k] = trial.suggest_int(k, lo, hi, step=1)
+                else:
+                        params[k] = trial.suggest_float(k, lo, hi, step=10**(-dec_precision))
+
+            try:
+                self.sample(X_flat, idx_P, idx_U, **params, **sk)
+                score = self.metric()
+            except Exception:
+                # in case of failure, highest score so this parameter set is not chosen
+                return float("inf")
+
+            return score  # minimization
+
+        sampler = optuna.samplers.TPESampler(
+            seed=self.seed,
+            multivariate=True,
+            group=True,
+        )
+
+        study = optuna.create_study(
+            direction="minimize",
+            sampler=sampler
+        )
+
+        study.enqueue_trial({k: v[3] for k, v in space.items()})
+
+        # iterating with early stopping when there is no improvement over 'window' trials
+        best_so_far = float("inf")   # bisher bester Score
+        no_improvement_count = 0     # Counter für Trials ohne Fortschritt
+
+        for i in range(n_trials_max):
+            # starting a new trial
+            study.optimize(objective, n_trials=1, show_progress_bar=False)
+            
+            
+            completed_scores = [t.value for t in study.trials if t.state == TrialState.COMPLETE]
+            #print(f"Trial #{len(completed_scores)} completed, current best={study.best_value:.6f}")
+
+            # evaluation wheter the trial has a siginificantly better score than best_so_fast
+            current_best = np.min(completed_scores)
+            if current_best < best_so_far - threshold:
+                best_so_far = current_best
+                no_improvement_count = 0  # 0 trials without improvement
+            else:
+                no_improvement_count += 1  # another trial without improvement
+
+            # early stopping if the last 'window' trials did not improve the best score significantly 
+            if no_improvement_count >= window:
+                printv(f"[Early Stop] Kein signifikanter Fortschritt über die letzten {window} Trials. Stop nach Trial #{len(completed_scores)}")
+                break
+
+        best_params = study.best_params
+        best_score = study.best_value
+        # rounding params to desired precision to which they were optimized to elminate floating point artifacts
+        best_params_rounded = {
+            k: round(v, dec_precision) if isinstance(v, float) else v
+            for k, v in best_params.items()
+        }
+        # giving the rounded params back
+        printv(
+            f"[{self.name}] best={best_params_rounded} score={best_score:6f}",
+            "info",
+        )
+
+        return best_params
+        
     def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> None:
         raise NotImplementedError
 
@@ -1072,20 +1168,20 @@ class NNPUSampler(QRNSampler):
         model_path_hint = kw.get("model_path_hint", None)
         cache_key = kw.get("cache_key", None)
 
-        printv(
-            f"[nnpu] start (device={self._device()}) | "
-            f"P={len(idx_P)} U={len(idx_U)} | "
-            f"train_cap P={self.max_train_P} U={self.max_train_U} | "
-            f"epochs={self.epochs} bs={self.batch_size} max_steps/ep={self.max_steps_per_epoch}",
-            "debug",
-        )
+        # printv(
+        #     f"[nnpu] start (device={self._device()}) | "
+        #     f"P={len(idx_P)} U={len(idx_U)} | "
+        #     f"train_cap P={self.max_train_P} U={self.max_train_U} | "
+        #     f"epochs={self.epochs} bs={self.batch_size} max_steps/ep={self.max_steps_per_epoch}",
+        #     "debug",
+        # )
 
         self._ensure_cached(X_flat, idx_P, idx_U, model_path_hint=model_path_hint, cache_key=cache_key)
 
         k = pick_k(self.q_rn, len(idx_U), self.rn_min)
         self.idx_neg_keep = np.sort(idx_U[self._cached_order[:k]])
 
-        printv(f"[nnpu] done: selected k={len(self.idx_neg_keep)} RN (q_rn={self.q_rn}, rn_min={self.rn_min})", "debug")
+        #printv(f"[nnpu] done: selected k={len(self.idx_neg_keep)} RN (q_rn={self.q_rn}, rn_min={self.rn_min})", "debug")
 
 
 # -------------------------------

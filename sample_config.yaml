@@ -43,7 +43,7 @@ benchmark:
   sampling_benchmark: true
 
 logging:
-  verbosity: "info"
+  verbosity: "debug"
 
 training:
   train: false
@@ -51,7 +51,7 @@ training:
   learning_rate: 0.001
 
 sampling:
-  sample: false
+  sample: true
   resample: false
 
   hide_pos_frac: 0.3
