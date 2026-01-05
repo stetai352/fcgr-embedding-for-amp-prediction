@@ -211,6 +211,7 @@ class Sampler:
 
         printv(f"[{self.name}] best={best_params} score={best_score:.6f}", "info")
         return best_params
+    
     def optimize_new(
         self,
         X_flat: np.ndarray,
