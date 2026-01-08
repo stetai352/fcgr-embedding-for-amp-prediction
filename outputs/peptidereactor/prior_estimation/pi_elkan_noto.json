@@ -15,29 +15,18 @@
       "problem": "acp_anticp",
       "input_h5": "data/peptidereactor/acp_anticp/acp_anticp.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "acp_anticp",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/acp_anticp/acp_anticp.h5",
-          "res": 50,
-          "pi_true_supervised": 0.5,
-          "n_total": 450,
-          "n_pos_total": 225,
-          "n_neg_total": 225,
-          "n_hide_pos": 7,
-          "n_labeled_pos": 218,
-          "n_unlabeled": 232,
-          "pi_hat": 0.7699888893784095,
-          "c_hat": 0.5316908955574036,
-          "mu_hat": 0.40939608216285706
-        },
         {
           "problem": "acp_anticp",
           "hide_pos_frac": 0.05,
@@ -50,9 +39,9 @@
           "n_hide_pos": 11,
           "n_labeled_pos": 214,
           "n_unlabeled": 236,
-          "pi_hat": 0.7889916889016042,
-          "c_hat": 0.5223072171211243,
-          "mu_hat": 0.4120960533618927
+          "pi_hat": 0.7811675282498787,
+          "c_hat": 0.5242488384246826,
+          "mu_hat": 0.40952616930007935
         },
         {
           "problem": "acp_anticp",
@@ -66,9 +55,25 @@
           "n_hide_pos": 22,
           "n_labeled_pos": 203,
           "n_unlabeled": 247,
-          "pi_hat": 0.7897932781084573,
-          "c_hat": 0.5039360523223877,
-          "mu_hat": 0.39800530672073364
+          "pi_hat": 0.7963629226868284,
+          "c_hat": 0.5042950510978699,
+          "mu_hat": 0.4016018807888031
+        },
+        {
+          "problem": "acp_anticp",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 450,
+          "n_pos_total": 225,
+          "n_neg_total": 225,
+          "n_hide_pos": 34,
+          "n_labeled_pos": 191,
+          "n_unlabeled": 259,
+          "pi_hat": 0.7923554525720891,
+          "c_hat": 0.49193623661994934,
+          "mu_hat": 0.38978835940361023
         },
         {
           "problem": "acp_anticp",
@@ -88,6 +93,22 @@
         },
         {
           "problem": "acp_anticp",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 450,
+          "n_pos_total": 225,
+          "n_neg_total": 225,
+          "n_hide_pos": 56,
+          "n_labeled_pos": 169,
+          "n_unlabeled": 281,
+          "pi_hat": 0.8248762174777293,
+          "c_hat": 0.4485545754432678,
+          "mu_hat": 0.37000200152397156
+        },
+        {
+          "problem": "acp_anticp",
           "hide_pos_frac": 0.3,
           "input_h5": "data/peptidereactor/acp_anticp/acp_anticp.h5",
           "res": 50,
@@ -98,9 +119,73 @@
           "n_hide_pos": 68,
           "n_labeled_pos": 157,
           "n_unlabeled": 293,
-          "pi_hat": 0.8146214515169136,
-          "c_hat": 0.4452302157878876,
-          "mu_hat": 0.3626940846443176
+          "pi_hat": 0.8144404261175102,
+          "c_hat": 0.44579532742500305,
+          "mu_hat": 0.3630737364292145
+        },
+        {
+          "problem": "acp_anticp",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 450,
+          "n_pos_total": 225,
+          "n_neg_total": 225,
+          "n_hide_pos": 79,
+          "n_labeled_pos": 146,
+          "n_unlabeled": 304,
+          "pi_hat": 0.8272636898028093,
+          "c_hat": 0.4276139736175537,
+          "mu_hat": 0.35374951362609863
+        },
+        {
+          "problem": "acp_anticp",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 450,
+          "n_pos_total": 225,
+          "n_neg_total": 225,
+          "n_hide_pos": 90,
+          "n_labeled_pos": 135,
+          "n_unlabeled": 315,
+          "pi_hat": 0.8591148791439057,
+          "c_hat": 0.4000535011291504,
+          "mu_hat": 0.3436919152736664
+        },
+        {
+          "problem": "acp_anticp",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 450,
+          "n_pos_total": 225,
+          "n_neg_total": 225,
+          "n_hide_pos": 101,
+          "n_labeled_pos": 124,
+          "n_unlabeled": 326,
+          "pi_hat": 0.8796480301965266,
+          "c_hat": 0.38751423358917236,
+          "mu_hat": 0.34087613224983215
+        },
+        {
+          "problem": "acp_anticp",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 450,
+          "n_pos_total": 225,
+          "n_neg_total": 225,
+          "n_hide_pos": 112,
+          "n_labeled_pos": 113,
+          "n_unlabeled": 337,
+          "pi_hat": 0.867180465525265,
+          "c_hat": 0.36170053482055664,
+          "mu_hat": 0.3136596381664276
         }
       ]
     },
@@ -108,29 +193,18 @@
       "problem": "acp_iacp",
       "input_h5": "data/peptidereactor/acp_iacp/acp_iacp.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "acp_iacp",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/acp_iacp/acp_iacp.h5",
-          "res": 50,
-          "pi_true_supervised": 0.4011627906976744,
-          "n_total": 344,
-          "n_pos_total": 138,
-          "n_neg_total": 206,
-          "n_hide_pos": 4,
-          "n_labeled_pos": 134,
-          "n_unlabeled": 210,
-          "pi_hat": 0.7690552260613011,
-          "c_hat": 0.49619144201278687,
-          "mu_hat": 0.3815986216068268
-        },
         {
           "problem": "acp_iacp",
           "hide_pos_frac": 0.05,
@@ -143,9 +217,9 @@
           "n_hide_pos": 7,
           "n_labeled_pos": 131,
           "n_unlabeled": 213,
-          "pi_hat": 0.7854417455760888,
-          "c_hat": 0.4967467784881592,
-          "mu_hat": 0.39016565680503845
+          "pi_hat": 0.7791175341905427,
+          "c_hat": 0.49384209513664246,
+          "mu_hat": 0.3847610354423523
         },
         {
           "problem": "acp_iacp",
@@ -159,9 +233,25 @@
           "n_hide_pos": 14,
           "n_labeled_pos": 124,
           "n_unlabeled": 220,
-          "pi_hat": 0.7786017702325244,
-          "c_hat": 0.492936372756958,
-          "mu_hat": 0.383801132440567
+          "pi_hat": 0.7726390387298465,
+          "c_hat": 0.48234322667121887,
+          "mu_hat": 0.372677206993103
+        },
+        {
+          "problem": "acp_iacp",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/acp_iacp/acp_iacp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4011627906976744,
+          "n_total": 344,
+          "n_pos_total": 138,
+          "n_neg_total": 206,
+          "n_hide_pos": 21,
+          "n_labeled_pos": 117,
+          "n_unlabeled": 227,
+          "pi_hat": 0.7928209589069508,
+          "c_hat": 0.475607305765152,
+          "mu_hat": 0.37707144021987915
         },
         {
           "problem": "acp_iacp",
@@ -175,9 +265,25 @@
           "n_hide_pos": 28,
           "n_labeled_pos": 110,
           "n_unlabeled": 234,
-          "pi_hat": 0.8374935115327645,
-          "c_hat": 0.45799168944358826,
-          "mu_hat": 0.3835650682449341
+          "pi_hat": 0.8390326482079336,
+          "c_hat": 0.4560617208480835,
+          "mu_hat": 0.3826506733894348
+        },
+        {
+          "problem": "acp_iacp",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/acp_iacp/acp_iacp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4011627906976744,
+          "n_total": 344,
+          "n_pos_total": 138,
+          "n_neg_total": 206,
+          "n_hide_pos": 34,
+          "n_labeled_pos": 104,
+          "n_unlabeled": 240,
+          "pi_hat": 0.8636477985205557,
+          "c_hat": 0.43986621499061584,
+          "mu_hat": 0.37988948822021484
         },
         {
           "problem": "acp_iacp",
@@ -191,9 +297,73 @@
           "n_hide_pos": 41,
           "n_labeled_pos": 97,
           "n_unlabeled": 247,
-          "pi_hat": 0.8472761149914527,
-          "c_hat": 0.42575082182884216,
-          "mu_hat": 0.36072850227355957
+          "pi_hat": 0.850316457411563,
+          "c_hat": 0.4233488142490387,
+          "mu_hat": 0.3599804639816284
+        },
+        {
+          "problem": "acp_iacp",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/acp_iacp/acp_iacp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4011627906976744,
+          "n_total": 344,
+          "n_pos_total": 138,
+          "n_neg_total": 206,
+          "n_hide_pos": 48,
+          "n_labeled_pos": 90,
+          "n_unlabeled": 254,
+          "pi_hat": 0.8883308449495008,
+          "c_hat": 0.4016944169998169,
+          "mu_hat": 0.35683754086494446
+        },
+        {
+          "problem": "acp_iacp",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/acp_iacp/acp_iacp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4011627906976744,
+          "n_total": 344,
+          "n_pos_total": 138,
+          "n_neg_total": 206,
+          "n_hide_pos": 55,
+          "n_labeled_pos": 83,
+          "n_unlabeled": 261,
+          "pi_hat": 0.8663791746600338,
+          "c_hat": 0.3966842591762543,
+          "mu_hat": 0.3436789810657501
+        },
+        {
+          "problem": "acp_iacp",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/acp_iacp/acp_iacp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4011627906976744,
+          "n_total": 344,
+          "n_pos_total": 138,
+          "n_neg_total": 206,
+          "n_hide_pos": 62,
+          "n_labeled_pos": 76,
+          "n_unlabeled": 268,
+          "pi_hat": 0.8719672715924904,
+          "c_hat": 0.3737882971763611,
+          "mu_hat": 0.3259311616420746
+        },
+        {
+          "problem": "acp_iacp",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/acp_iacp/acp_iacp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4011627906976744,
+          "n_total": 344,
+          "n_pos_total": 138,
+          "n_neg_total": 206,
+          "n_hide_pos": 69,
+          "n_labeled_pos": 69,
+          "n_unlabeled": 275,
+          "pi_hat": 0.9490909087813264,
+          "c_hat": 0.35005855560302734,
+          "mu_hat": 0.3322373926639557
         }
       ]
     },
@@ -201,29 +371,18 @@
       "problem": "acp_mlacp",
       "input_h5": "data/peptidereactor/acp_mlacp/acp_mlacp.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "acp_mlacp",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/acp_mlacp/acp_mlacp.h5",
-          "res": 50,
-          "pi_true_supervised": 0.31965811965811963,
-          "n_total": 585,
-          "n_pos_total": 187,
-          "n_neg_total": 398,
-          "n_hide_pos": 6,
-          "n_labeled_pos": 181,
-          "n_unlabeled": 404,
-          "pi_hat": 0.7549105686941409,
-          "c_hat": 0.40976178646087646,
-          "mu_hat": 0.3093335032463074
-        },
         {
           "problem": "acp_mlacp",
           "hide_pos_frac": 0.05,
@@ -236,9 +395,9 @@
           "n_hide_pos": 9,
           "n_labeled_pos": 178,
           "n_unlabeled": 407,
-          "pi_hat": 0.7361694587804792,
-          "c_hat": 0.4147747755050659,
-          "mu_hat": 0.30534452199935913
+          "pi_hat": 0.7465216982940855,
+          "c_hat": 0.41439884901046753,
+          "mu_hat": 0.30935773253440857
         },
         {
           "problem": "acp_mlacp",
@@ -252,9 +411,25 @@
           "n_hide_pos": 19,
           "n_labeled_pos": 168,
           "n_unlabeled": 417,
-          "pi_hat": 0.7836578030593333,
-          "c_hat": 0.3957052230834961,
-          "mu_hat": 0.31009748578071594
+          "pi_hat": 0.7793021930216573,
+          "c_hat": 0.3931244909763336,
+          "mu_hat": 0.3063627779483795
+        },
+        {
+          "problem": "acp_mlacp",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/acp_mlacp/acp_mlacp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.31965811965811963,
+          "n_total": 585,
+          "n_pos_total": 187,
+          "n_neg_total": 398,
+          "n_hide_pos": 28,
+          "n_labeled_pos": 159,
+          "n_unlabeled": 426,
+          "pi_hat": 0.8023550508375342,
+          "c_hat": 0.38421007990837097,
+          "mu_hat": 0.3082728981971741
         },
         {
           "problem": "acp_mlacp",
@@ -268,9 +443,25 @@
           "n_hide_pos": 37,
           "n_labeled_pos": 150,
           "n_unlabeled": 435,
-          "pi_hat": 0.7929191002515498,
-          "c_hat": 0.3782309591770172,
-          "mu_hat": 0.29990655183792114
+          "pi_hat": 0.7817607379197576,
+          "c_hat": 0.3720509707927704,
+          "mu_hat": 0.2908548414707184
+        },
+        {
+          "problem": "acp_mlacp",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/acp_mlacp/acp_mlacp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.31965811965811963,
+          "n_total": 585,
+          "n_pos_total": 187,
+          "n_neg_total": 398,
+          "n_hide_pos": 47,
+          "n_labeled_pos": 140,
+          "n_unlabeled": 445,
+          "pi_hat": 0.8181813401579646,
+          "c_hat": 0.36840134859085083,
+          "mu_hat": 0.30141910910606384
         },
         {
           "problem": "acp_mlacp",
@@ -284,9 +475,73 @@
           "n_hide_pos": 56,
           "n_labeled_pos": 131,
           "n_unlabeled": 454,
-          "pi_hat": 0.834999990893788,
-          "c_hat": 0.3600021004676819,
-          "mu_hat": 0.3006017506122589
+          "pi_hat": 0.829954284022421,
+          "c_hat": 0.3525027930736542,
+          "mu_hat": 0.29256120324134827
+        },
+        {
+          "problem": "acp_mlacp",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/acp_mlacp/acp_mlacp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.31965811965811963,
+          "n_total": 585,
+          "n_pos_total": 187,
+          "n_neg_total": 398,
+          "n_hide_pos": 65,
+          "n_labeled_pos": 122,
+          "n_unlabeled": 463,
+          "pi_hat": 0.8537944118676908,
+          "c_hat": 0.3359422981739044,
+          "mu_hat": 0.28682565689086914
+        },
+        {
+          "problem": "acp_mlacp",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/acp_mlacp/acp_mlacp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.31965811965811963,
+          "n_total": 585,
+          "n_pos_total": 187,
+          "n_neg_total": 398,
+          "n_hide_pos": 75,
+          "n_labeled_pos": 112,
+          "n_unlabeled": 473,
+          "pi_hat": 0.8573427523495838,
+          "c_hat": 0.3290410339832306,
+          "mu_hat": 0.28210094571113586
+        },
+        {
+          "problem": "acp_mlacp",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/acp_mlacp/acp_mlacp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.31965811965811963,
+          "n_total": 585,
+          "n_pos_total": 187,
+          "n_neg_total": 398,
+          "n_hide_pos": 84,
+          "n_labeled_pos": 103,
+          "n_unlabeled": 482,
+          "pi_hat": 0.8570799883623922,
+          "c_hat": 0.3247174620628357,
+          "mu_hat": 0.27830883860588074
+        },
+        {
+          "problem": "acp_mlacp",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/acp_mlacp/acp_mlacp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.31965811965811963,
+          "n_total": 585,
+          "n_pos_total": 187,
+          "n_neg_total": 398,
+          "n_hide_pos": 94,
+          "n_labeled_pos": 93,
+          "n_unlabeled": 492,
+          "pi_hat": 0.8781648815456009,
+          "c_hat": 0.31365999579429626,
+          "mu_hat": 0.27544519305229187
         }
       ]
     },
@@ -294,29 +549,18 @@
       "problem": "afp_amppred",
       "input_h5": "data/peptidereactor/afp_amppred/afp_amppred.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "afp_amppred",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/afp_amppred/afp_amppred.h5",
-          "res": 50,
-          "pi_true_supervised": 0.5,
-          "n_total": 2768,
-          "n_pos_total": 1384,
-          "n_neg_total": 1384,
-          "n_hide_pos": 42,
-          "n_labeled_pos": 1342,
-          "n_unlabeled": 1426,
-          "pi_hat": 0.3439045366671646,
-          "c_hat": 0.7645037174224854,
-          "mu_hat": 0.26291629672050476
-        },
         {
           "problem": "afp_amppred",
           "hide_pos_frac": 0.05,
@@ -329,9 +573,9 @@
           "n_hide_pos": 69,
           "n_labeled_pos": 1315,
           "n_unlabeled": 1453,
-          "pi_hat": 0.3689219007407246,
-          "c_hat": 0.7545164823532104,
-          "mu_hat": 0.2783576548099518
+          "pi_hat": 0.3630767179287071,
+          "c_hat": 0.7460283637046814,
+          "mu_hat": 0.2708655297756195
         },
         {
           "problem": "afp_amppred",
@@ -345,9 +589,25 @@
           "n_hide_pos": 138,
           "n_labeled_pos": 1246,
           "n_unlabeled": 1522,
-          "pi_hat": 0.3959209926532318,
-          "c_hat": 0.7121142148971558,
-          "mu_hat": 0.2819409668445587
+          "pi_hat": 0.3968777617890873,
+          "c_hat": 0.7158445119857788,
+          "mu_hat": 0.28410276770591736
+        },
+        {
+          "problem": "afp_amppred",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/afp_amppred/afp_amppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 2768,
+          "n_pos_total": 1384,
+          "n_neg_total": 1384,
+          "n_hide_pos": 208,
+          "n_labeled_pos": 1176,
+          "n_unlabeled": 1592,
+          "pi_hat": 0.4251641414119088,
+          "c_hat": 0.6741687059402466,
+          "mu_hat": 0.28663235902786255
         },
         {
           "problem": "afp_amppred",
@@ -361,9 +621,25 @@
           "n_hide_pos": 277,
           "n_labeled_pos": 1107,
           "n_unlabeled": 1661,
-          "pi_hat": 0.46867708520874746,
-          "c_hat": 0.6253795027732849,
-          "mu_hat": 0.293101042509079
+          "pi_hat": 0.4684409399238619,
+          "c_hat": 0.6293010115623474,
+          "mu_hat": 0.2947903573513031
+        },
+        {
+          "problem": "afp_amppred",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/afp_amppred/afp_amppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 2768,
+          "n_pos_total": 1384,
+          "n_neg_total": 1384,
+          "n_hide_pos": 346,
+          "n_labeled_pos": 1038,
+          "n_unlabeled": 1730,
+          "pi_hat": 0.506915014908221,
+          "c_hat": 0.5792455673217773,
+          "mu_hat": 0.2936282753944397
         },
         {
           "problem": "afp_amppred",
@@ -377,9 +653,73 @@
           "n_hide_pos": 415,
           "n_labeled_pos": 969,
           "n_unlabeled": 1799,
-          "pi_hat": 0.5230055114473713,
-          "c_hat": 0.5432115197181702,
-          "mu_hat": 0.2841026186943054
+          "pi_hat": 0.5218866772727598,
+          "c_hat": 0.5493215322494507,
+          "mu_hat": 0.286683589220047
+        },
+        {
+          "problem": "afp_amppred",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/afp_amppred/afp_amppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 2768,
+          "n_pos_total": 1384,
+          "n_neg_total": 1384,
+          "n_hide_pos": 484,
+          "n_labeled_pos": 900,
+          "n_unlabeled": 1868,
+          "pi_hat": 0.5615587763208336,
+          "c_hat": 0.49567437171936035,
+          "mu_hat": 0.278350293636322
+        },
+        {
+          "problem": "afp_amppred",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/afp_amppred/afp_amppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 2768,
+          "n_pos_total": 1384,
+          "n_neg_total": 1384,
+          "n_hide_pos": 554,
+          "n_labeled_pos": 830,
+          "n_unlabeled": 1938,
+          "pi_hat": 0.5812444106175741,
+          "c_hat": 0.4508499205112457,
+          "mu_hat": 0.2620539963245392
+        },
+        {
+          "problem": "afp_amppred",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/afp_amppred/afp_amppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 2768,
+          "n_pos_total": 1384,
+          "n_neg_total": 1384,
+          "n_hide_pos": 623,
+          "n_labeled_pos": 761,
+          "n_unlabeled": 2007,
+          "pi_hat": 0.6329881152192536,
+          "c_hat": 0.40581807494163513,
+          "mu_hat": 0.2568780183792114
+        },
+        {
+          "problem": "afp_amppred",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/afp_amppred/afp_amppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 2768,
+          "n_pos_total": 1384,
+          "n_neg_total": 1384,
+          "n_hide_pos": 692,
+          "n_labeled_pos": 692,
+          "n_unlabeled": 2076,
+          "pi_hat": 0.7164738274227309,
+          "c_hat": 0.33701092004776,
+          "mu_hat": 0.24145950376987457
         }
       ]
     },
@@ -387,29 +727,18 @@
       "problem": "afp_antifp",
       "input_h5": "data/peptidereactor/afp_antifp/afp_antifp.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "afp_antifp",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/afp_antifp/afp_antifp.h5",
-          "res": 50,
-          "pi_true_supervised": 0.5003429355281207,
-          "n_total": 2916,
-          "n_pos_total": 1459,
-          "n_neg_total": 1457,
-          "n_hide_pos": 44,
-          "n_labeled_pos": 1415,
-          "n_unlabeled": 1501,
-          "pi_hat": 0.3202303206037749,
-          "c_hat": 0.7517328858375549,
-          "mu_hat": 0.24072766304016113
-        },
         {
           "problem": "afp_antifp",
           "hide_pos_frac": 0.05,
@@ -422,9 +751,9 @@
           "n_hide_pos": 73,
           "n_labeled_pos": 1386,
           "n_unlabeled": 1530,
-          "pi_hat": 0.3538681209154656,
-          "c_hat": 0.7288720607757568,
-          "mu_hat": 0.2579245865345001
+          "pi_hat": 0.3525024175870966,
+          "c_hat": 0.7279270887374878,
+          "mu_hat": 0.25659605860710144
         },
         {
           "problem": "afp_antifp",
@@ -438,9 +767,25 @@
           "n_hide_pos": 146,
           "n_labeled_pos": 1313,
           "n_unlabeled": 1603,
-          "pi_hat": 0.3618264102806516,
-          "c_hat": 0.701073169708252,
-          "mu_hat": 0.25366678833961487
+          "pi_hat": 0.36344550718729574,
+          "c_hat": 0.7006471157073975,
+          "mu_hat": 0.25464704632759094
+        },
+        {
+          "problem": "afp_antifp",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/afp_antifp/afp_antifp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5003429355281207,
+          "n_total": 2916,
+          "n_pos_total": 1459,
+          "n_neg_total": 1457,
+          "n_hide_pos": 219,
+          "n_labeled_pos": 1240,
+          "n_unlabeled": 1676,
+          "pi_hat": 0.40319564692928755,
+          "c_hat": 0.6571877002716064,
+          "mu_hat": 0.2649752199649811
         },
         {
           "problem": "afp_antifp",
@@ -454,9 +799,25 @@
           "n_hide_pos": 292,
           "n_labeled_pos": 1167,
           "n_unlabeled": 1749,
-          "pi_hat": 0.43802610462768404,
-          "c_hat": 0.5955526232719421,
-          "mu_hat": 0.2608675956726074
+          "pi_hat": 0.43987285547141863,
+          "c_hat": 0.6001693606376648,
+          "mu_hat": 0.26399821043014526
+        },
+        {
+          "problem": "afp_antifp",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/afp_antifp/afp_antifp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5003429355281207,
+          "n_total": 2916,
+          "n_pos_total": 1459,
+          "n_neg_total": 1457,
+          "n_hide_pos": 365,
+          "n_labeled_pos": 1094,
+          "n_unlabeled": 1822,
+          "pi_hat": 0.4562989859647382,
+          "c_hat": 0.5719730854034424,
+          "mu_hat": 0.2609907388687134
         },
         {
           "problem": "afp_antifp",
@@ -470,9 +831,73 @@
           "n_hide_pos": 438,
           "n_labeled_pos": 1021,
           "n_unlabeled": 1895,
-          "pi_hat": 0.4726534521983588,
-          "c_hat": 0.5406747460365295,
-          "mu_hat": 0.2555517852306366
+          "pi_hat": 0.4694476178491358,
+          "c_hat": 0.5380679965019226,
+          "mu_hat": 0.2525947391986847
+        },
+        {
+          "problem": "afp_antifp",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/afp_antifp/afp_antifp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5003429355281207,
+          "n_total": 2916,
+          "n_pos_total": 1459,
+          "n_neg_total": 1457,
+          "n_hide_pos": 511,
+          "n_labeled_pos": 948,
+          "n_unlabeled": 1968,
+          "pi_hat": 0.5042160438778811,
+          "c_hat": 0.5002793669700623,
+          "mu_hat": 0.2522488832473755
+        },
+        {
+          "problem": "afp_antifp",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/afp_antifp/afp_antifp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5003429355281207,
+          "n_total": 2916,
+          "n_pos_total": 1459,
+          "n_neg_total": 1457,
+          "n_hide_pos": 584,
+          "n_labeled_pos": 875,
+          "n_unlabeled": 2041,
+          "pi_hat": 0.5786182864855173,
+          "c_hat": 0.44410181045532227,
+          "mu_hat": 0.25696542859077454
+        },
+        {
+          "problem": "afp_antifp",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/afp_antifp/afp_antifp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5003429355281207,
+          "n_total": 2916,
+          "n_pos_total": 1459,
+          "n_neg_total": 1457,
+          "n_hide_pos": 657,
+          "n_labeled_pos": 802,
+          "n_unlabeled": 2114,
+          "pi_hat": 0.5959373361986171,
+          "c_hat": 0.4016934335231781,
+          "mu_hat": 0.23938411474227905
+        },
+        {
+          "problem": "afp_antifp",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/afp_antifp/afp_antifp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5003429355281207,
+          "n_total": 2916,
+          "n_pos_total": 1459,
+          "n_neg_total": 1457,
+          "n_hide_pos": 730,
+          "n_labeled_pos": 729,
+          "n_unlabeled": 2187,
+          "pi_hat": 0.6657823952312666,
+          "c_hat": 0.3350945711135864,
+          "mu_hat": 0.22310006618499756
         }
       ]
     },
@@ -480,29 +905,18 @@
       "problem": "aip_aippred",
       "input_h5": "data/peptidereactor/aip_aippred/aip_aippred.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "aip_aippred",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/aip_aippred/aip_aippred.h5",
-          "res": 50,
-          "pi_true_supervised": 0.4003813155386082,
-          "n_total": 1049,
-          "n_pos_total": 420,
-          "n_neg_total": 629,
-          "n_hide_pos": 13,
-          "n_labeled_pos": 407,
-          "n_unlabeled": 642,
-          "pi_hat": 0.9852846267066258,
-          "c_hat": 0.41389039158821106,
-          "mu_hat": 0.4077998399734497
-        },
         {
           "problem": "aip_aippred",
           "hide_pos_frac": 0.05,
@@ -515,9 +929,9 @@
           "n_hide_pos": 21,
           "n_labeled_pos": 399,
           "n_unlabeled": 650,
-          "pi_hat": 0.9758876890372614,
-          "c_hat": 0.4079807698726654,
-          "mu_hat": 0.3981434106826782
+          "pi_hat": 0.9808170694088308,
+          "c_hat": 0.4063480496406555,
+          "mu_hat": 0.39855310320854187
         },
         {
           "problem": "aip_aippred",
@@ -531,9 +945,25 @@
           "n_hide_pos": 42,
           "n_labeled_pos": 378,
           "n_unlabeled": 671,
-          "pi_hat": 0.9928218003607928,
-          "c_hat": 0.38542240858078003,
-          "mu_hat": 0.3826557695865631
+          "pi_hat": 0.9883028731801444,
+          "c_hat": 0.3871559202671051,
+          "mu_hat": 0.38262730836868286
+        },
+        {
+          "problem": "aip_aippred",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/aip_aippred/aip_aippred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4003813155386082,
+          "n_total": 1049,
+          "n_pos_total": 420,
+          "n_neg_total": 629,
+          "n_hide_pos": 63,
+          "n_labeled_pos": 357,
+          "n_unlabeled": 692,
+          "pi_hat": 0.9909033713031282,
+          "c_hat": 0.3619441092014313,
+          "mu_hat": 0.35865163803100586
         },
         {
           "problem": "aip_aippred",
@@ -548,8 +978,24 @@
           "n_labeled_pos": 336,
           "n_unlabeled": 713,
           "pi_hat": 0.999999,
-          "c_hat": 0.3338676989078522,
-          "mu_hat": 0.3360671401023865
+          "c_hat": 0.33786582946777344,
+          "mu_hat": 0.3411394953727722
+        },
+        {
+          "problem": "aip_aippred",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/aip_aippred/aip_aippred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4003813155386082,
+          "n_total": 1049,
+          "n_pos_total": 420,
+          "n_neg_total": 629,
+          "n_hide_pos": 105,
+          "n_labeled_pos": 315,
+          "n_unlabeled": 734,
+          "pi_hat": 0.999999,
+          "c_hat": 0.3260602653026581,
+          "mu_hat": 0.3280109465122223
         },
         {
           "problem": "aip_aippred",
@@ -564,8 +1010,72 @@
           "n_labeled_pos": 294,
           "n_unlabeled": 755,
           "pi_hat": 0.999999,
-          "c_hat": 0.30492234230041504,
-          "mu_hat": 0.31024155020713806
+          "c_hat": 0.3003295660018921,
+          "mu_hat": 0.3053334653377533
+        },
+        {
+          "problem": "aip_aippred",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/aip_aippred/aip_aippred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4003813155386082,
+          "n_total": 1049,
+          "n_pos_total": 420,
+          "n_neg_total": 629,
+          "n_hide_pos": 147,
+          "n_labeled_pos": 273,
+          "n_unlabeled": 776,
+          "pi_hat": 0.999999,
+          "c_hat": 0.2827213406562805,
+          "mu_hat": 0.2883320152759552
+        },
+        {
+          "problem": "aip_aippred",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/aip_aippred/aip_aippred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4003813155386082,
+          "n_total": 1049,
+          "n_pos_total": 420,
+          "n_neg_total": 629,
+          "n_hide_pos": 168,
+          "n_labeled_pos": 252,
+          "n_unlabeled": 797,
+          "pi_hat": 0.999999,
+          "c_hat": 0.2580597400665283,
+          "mu_hat": 0.2685156762599945
+        },
+        {
+          "problem": "aip_aippred",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/aip_aippred/aip_aippred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4003813155386082,
+          "n_total": 1049,
+          "n_pos_total": 420,
+          "n_neg_total": 629,
+          "n_hide_pos": 189,
+          "n_labeled_pos": 231,
+          "n_unlabeled": 818,
+          "pi_hat": 0.999999,
+          "c_hat": 0.2488516867160797,
+          "mu_hat": 0.26075756549835205
+        },
+        {
+          "problem": "aip_aippred",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/aip_aippred/aip_aippred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4003813155386082,
+          "n_total": 1049,
+          "n_pos_total": 420,
+          "n_neg_total": 629,
+          "n_hide_pos": 210,
+          "n_labeled_pos": 210,
+          "n_unlabeled": 839,
+          "pi_hat": 0.999999,
+          "c_hat": 0.23555298149585724,
+          "mu_hat": 0.24345573782920837
         }
       ]
     },
@@ -573,29 +1083,18 @@
       "problem": "aip_antiinflam",
       "input_h5": "data/peptidereactor/aip_antiinflam/aip_antiinflam.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "aip_antiinflam",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/aip_antiinflam/aip_antiinflam.h5",
-          "res": 50,
-          "pi_true_supervised": 0.4063088512241055,
-          "n_total": 2124,
-          "n_pos_total": 863,
-          "n_neg_total": 1261,
-          "n_hide_pos": 26,
-          "n_labeled_pos": 837,
-          "n_unlabeled": 1287,
-          "pi_hat": 0.7514798678119219,
-          "c_hat": 0.4580502510070801,
-          "mu_hat": 0.3442155420780182
-        },
         {
           "problem": "aip_antiinflam",
           "hide_pos_frac": 0.05,
@@ -608,9 +1107,9 @@
           "n_hide_pos": 43,
           "n_labeled_pos": 820,
           "n_unlabeled": 1304,
-          "pi_hat": 0.7623058995915546,
-          "c_hat": 0.4427385926246643,
-          "mu_hat": 0.33750224113464355
+          "pi_hat": 0.758522671689467,
+          "c_hat": 0.44021138548851013,
+          "mu_hat": 0.3339103162288666
         },
         {
           "problem": "aip_antiinflam",
@@ -624,9 +1123,25 @@
           "n_hide_pos": 86,
           "n_labeled_pos": 777,
           "n_unlabeled": 1347,
-          "pi_hat": 0.7802485342186322,
-          "c_hat": 0.41559702157974243,
-          "mu_hat": 0.32426896691322327
+          "pi_hat": 0.7841590086329948,
+          "c_hat": 0.4122513234615326,
+          "mu_hat": 0.3232705891132355
+        },
+        {
+          "problem": "aip_antiinflam",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/aip_antiinflam/aip_antiinflam.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4063088512241055,
+          "n_total": 2124,
+          "n_pos_total": 863,
+          "n_neg_total": 1261,
+          "n_hide_pos": 129,
+          "n_labeled_pos": 734,
+          "n_unlabeled": 1390,
+          "pi_hat": 0.8055618878762132,
+          "c_hat": 0.3808247745037079,
+          "mu_hat": 0.3067779242992401
         },
         {
           "problem": "aip_antiinflam",
@@ -640,9 +1155,25 @@
           "n_hide_pos": 173,
           "n_labeled_pos": 690,
           "n_unlabeled": 1434,
-          "pi_hat": 0.8030981854602374,
-          "c_hat": 0.3513558506965637,
-          "mu_hat": 0.2821732461452484
+          "pi_hat": 0.8129230468922232,
+          "c_hat": 0.3480999171733856,
+          "mu_hat": 0.28297844529151917
+        },
+        {
+          "problem": "aip_antiinflam",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/aip_antiinflam/aip_antiinflam.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4063088512241055,
+          "n_total": 2124,
+          "n_pos_total": 863,
+          "n_neg_total": 1261,
+          "n_hide_pos": 216,
+          "n_labeled_pos": 647,
+          "n_unlabeled": 1477,
+          "pi_hat": 0.8295855337799428,
+          "c_hat": 0.31271979212760925,
+          "mu_hat": 0.2594278156757355
         },
         {
           "problem": "aip_antiinflam",
@@ -656,9 +1187,73 @@
           "n_hide_pos": 259,
           "n_labeled_pos": 604,
           "n_unlabeled": 1520,
-          "pi_hat": 0.8295895084779118,
-          "c_hat": 0.29106253385543823,
-          "mu_hat": 0.24146242439746857
+          "pi_hat": 0.8275854877194586,
+          "c_hat": 0.29221975803375244,
+          "mu_hat": 0.24183683097362518
+        },
+        {
+          "problem": "aip_antiinflam",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/aip_antiinflam/aip_antiinflam.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4063088512241055,
+          "n_total": 2124,
+          "n_pos_total": 863,
+          "n_neg_total": 1261,
+          "n_hide_pos": 302,
+          "n_labeled_pos": 561,
+          "n_unlabeled": 1563,
+          "pi_hat": 0.8556973264406428,
+          "c_hat": 0.25721168518066406,
+          "mu_hat": 0.22009535133838654
+        },
+        {
+          "problem": "aip_antiinflam",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/aip_antiinflam/aip_antiinflam.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4063088512241055,
+          "n_total": 2124,
+          "n_pos_total": 863,
+          "n_neg_total": 1261,
+          "n_hide_pos": 345,
+          "n_labeled_pos": 518,
+          "n_unlabeled": 1606,
+          "pi_hat": 0.8657022830242487,
+          "c_hat": 0.22912494838237762,
+          "mu_hat": 0.19835399091243744
+        },
+        {
+          "problem": "aip_antiinflam",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/aip_antiinflam/aip_antiinflam.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4063088512241055,
+          "n_total": 2124,
+          "n_pos_total": 863,
+          "n_neg_total": 1261,
+          "n_hide_pos": 388,
+          "n_labeled_pos": 475,
+          "n_unlabeled": 1649,
+          "pi_hat": 0.8589605633041603,
+          "c_hat": 0.20843800902366638,
+          "mu_hat": 0.17904002964496613
+        },
+        {
+          "problem": "aip_antiinflam",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/aip_antiinflam/aip_antiinflam.h5",
+          "res": 50,
+          "pi_true_supervised": 0.4063088512241055,
+          "n_total": 2124,
+          "n_pos_total": 863,
+          "n_neg_total": 1261,
+          "n_hide_pos": 432,
+          "n_labeled_pos": 431,
+          "n_unlabeled": 1693,
+          "pi_hat": 0.8925568332660269,
+          "c_hat": 0.18309178948402405,
+          "mu_hat": 0.16341982781887054
         }
       ]
     },
@@ -666,29 +1261,18 @@
       "problem": "amp_antibp",
       "input_h5": "data/peptidereactor/amp_antibp/amp_antibp.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "amp_antibp",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/amp_antibp/amp_antibp.h5",
-          "res": 50,
-          "pi_true_supervised": 0.5005807200929152,
-          "n_total": 861,
-          "n_pos_total": 431,
-          "n_neg_total": 430,
-          "n_hide_pos": 13,
-          "n_labeled_pos": 418,
-          "n_unlabeled": 443,
-          "pi_hat": 0.4841955705435002,
-          "c_hat": 0.6678261756896973,
-          "mu_hat": 0.3233584761619568
-        },
         {
           "problem": "amp_antibp",
           "hide_pos_frac": 0.05,
@@ -701,9 +1285,9 @@
           "n_hide_pos": 22,
           "n_labeled_pos": 409,
           "n_unlabeled": 452,
-          "pi_hat": 0.49867302471667413,
-          "c_hat": 0.6521148085594177,
-          "mu_hat": 0.32519206404685974
+          "pi_hat": 0.4984470801496996,
+          "c_hat": 0.6406582593917847,
+          "mu_hat": 0.3193342387676239
         },
         {
           "problem": "amp_antibp",
@@ -717,9 +1301,25 @@
           "n_hide_pos": 43,
           "n_labeled_pos": 388,
           "n_unlabeled": 473,
-          "pi_hat": 0.5052303372293162,
-          "c_hat": 0.6178654432296753,
-          "mu_hat": 0.3121643662452698
+          "pi_hat": 0.5170648719518658,
+          "c_hat": 0.6253714561462402,
+          "mu_hat": 0.32335761189460754
+        },
+        {
+          "problem": "amp_antibp",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/amp_antibp/amp_antibp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5005807200929152,
+          "n_total": 861,
+          "n_pos_total": 431,
+          "n_neg_total": 430,
+          "n_hide_pos": 65,
+          "n_labeled_pos": 366,
+          "n_unlabeled": 495,
+          "pi_hat": 0.5463337294356093,
+          "c_hat": 0.5735214948654175,
+          "mu_hat": 0.3133341372013092
         },
         {
           "problem": "amp_antibp",
@@ -733,9 +1333,25 @@
           "n_hide_pos": 86,
           "n_labeled_pos": 345,
           "n_unlabeled": 516,
-          "pi_hat": 0.5870370911801381,
-          "c_hat": 0.5239337086677551,
-          "mu_hat": 0.3075685203075409
+          "pi_hat": 0.5693196201777776,
+          "c_hat": 0.525431752204895,
+          "mu_hat": 0.299138605594635
+        },
+        {
+          "problem": "amp_antibp",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/amp_antibp/amp_antibp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5005807200929152,
+          "n_total": 861,
+          "n_pos_total": 431,
+          "n_neg_total": 430,
+          "n_hide_pos": 108,
+          "n_labeled_pos": 323,
+          "n_unlabeled": 538,
+          "pi_hat": 0.6256547754907332,
+          "c_hat": 0.46992871165275574,
+          "mu_hat": 0.2940131425857544
         },
         {
           "problem": "amp_antibp",
@@ -749,9 +1365,73 @@
           "n_hide_pos": 129,
           "n_labeled_pos": 302,
           "n_unlabeled": 559,
-          "pi_hat": 0.6210972174776482,
-          "c_hat": 0.444143682718277,
-          "mu_hat": 0.2758564054965973
+          "pi_hat": 0.6086657900855565,
+          "c_hat": 0.4425906836986542,
+          "mu_hat": 0.269389808177948
+        },
+        {
+          "problem": "amp_antibp",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/amp_antibp/amp_antibp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5005807200929152,
+          "n_total": 861,
+          "n_pos_total": 431,
+          "n_neg_total": 430,
+          "n_hide_pos": 151,
+          "n_labeled_pos": 280,
+          "n_unlabeled": 581,
+          "pi_hat": 0.6644102194577131,
+          "c_hat": 0.3876175582408905,
+          "mu_hat": 0.2575370669364929
+        },
+        {
+          "problem": "amp_antibp",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/amp_antibp/amp_antibp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5005807200929152,
+          "n_total": 861,
+          "n_pos_total": 431,
+          "n_neg_total": 430,
+          "n_hide_pos": 172,
+          "n_labeled_pos": 259,
+          "n_unlabeled": 602,
+          "pi_hat": 0.6954286788055514,
+          "c_hat": 0.3355958163738251,
+          "mu_hat": 0.2333829551935196
+        },
+        {
+          "problem": "amp_antibp",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/amp_antibp/amp_antibp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5005807200929152,
+          "n_total": 861,
+          "n_pos_total": 431,
+          "n_neg_total": 430,
+          "n_hide_pos": 194,
+          "n_labeled_pos": 237,
+          "n_unlabeled": 624,
+          "pi_hat": 0.7330602312284882,
+          "c_hat": 0.28901082277297974,
+          "mu_hat": 0.21186234056949615
+        },
+        {
+          "problem": "amp_antibp",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/amp_antibp/amp_antibp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5005807200929152,
+          "n_total": 861,
+          "n_pos_total": 431,
+          "n_neg_total": 430,
+          "n_hide_pos": 216,
+          "n_labeled_pos": 215,
+          "n_unlabeled": 646,
+          "pi_hat": 0.7355173450212493,
+          "c_hat": 0.25750669836997986,
+          "mu_hat": 0.18940064311027527
         }
       ]
     },
@@ -759,29 +1439,18 @@
       "problem": "amp_csamp",
       "input_h5": "data/peptidereactor/amp_csamp/amp_csamp.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "amp_csamp",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/amp_csamp/amp_csamp.h5",
-          "res": 50,
-          "pi_true_supervised": 0.5,
-          "n_total": 256,
-          "n_pos_total": 128,
-          "n_neg_total": 128,
-          "n_hide_pos": 4,
-          "n_labeled_pos": 124,
-          "n_unlabeled": 132,
-          "pi_hat": 0.27613266290621596,
-          "c_hat": 0.5430346727371216,
-          "mu_hat": 0.14994961023330688
-        },
         {
           "problem": "amp_csamp",
           "hide_pos_frac": 0.05,
@@ -794,9 +1463,9 @@
           "n_hide_pos": 6,
           "n_labeled_pos": 122,
           "n_unlabeled": 134,
-          "pi_hat": 0.2828391528091886,
-          "c_hat": 0.5348547697067261,
-          "mu_hat": 0.15127786993980408
+          "pi_hat": 0.2763720339290092,
+          "c_hat": 0.5363134145736694,
+          "mu_hat": 0.14822202920913696
         },
         {
           "problem": "amp_csamp",
@@ -810,9 +1479,25 @@
           "n_hide_pos": 13,
           "n_labeled_pos": 115,
           "n_unlabeled": 141,
-          "pi_hat": 0.30667304010372304,
-          "c_hat": 0.5091874599456787,
-          "mu_hat": 0.156154066324234
+          "pi_hat": 0.3031306666075263,
+          "c_hat": 0.5106440186500549,
+          "mu_hat": 0.15479186177253723
+        },
+        {
+          "problem": "amp_csamp",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/amp_csamp/amp_csamp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 256,
+          "n_pos_total": 128,
+          "n_neg_total": 128,
+          "n_hide_pos": 19,
+          "n_labeled_pos": 109,
+          "n_unlabeled": 147,
+          "pi_hat": 0.3184542083611125,
+          "c_hat": 0.5022634267807007,
+          "mu_hat": 0.15994790196418762
         },
         {
           "problem": "amp_csamp",
@@ -826,9 +1511,25 @@
           "n_hide_pos": 26,
           "n_labeled_pos": 102,
           "n_unlabeled": 154,
-          "pi_hat": 0.36567530284358163,
-          "c_hat": 0.4715947210788727,
-          "mu_hat": 0.17245054244995117
+          "pi_hat": 0.3686674539700791,
+          "c_hat": 0.4711015224456787,
+          "mu_hat": 0.17367979884147644
+        },
+        {
+          "problem": "amp_csamp",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/amp_csamp/amp_csamp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 256,
+          "n_pos_total": 128,
+          "n_neg_total": 128,
+          "n_hide_pos": 32,
+          "n_labeled_pos": 96,
+          "n_unlabeled": 160,
+          "pi_hat": 0.4054576730208544,
+          "c_hat": 0.4307763874530792,
+          "mu_hat": 0.17466159164905548
         },
         {
           "problem": "amp_csamp",
@@ -842,9 +1543,73 @@
           "n_hide_pos": 38,
           "n_labeled_pos": 90,
           "n_unlabeled": 166,
-          "pi_hat": 0.4286432119539719,
-          "c_hat": 0.4064812958240509,
-          "mu_hat": 0.17423544824123383
+          "pi_hat": 0.434917140475405,
+          "c_hat": 0.4093131124973297,
+          "mu_hat": 0.1780172884464264
+        },
+        {
+          "problem": "amp_csamp",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/amp_csamp/amp_csamp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 256,
+          "n_pos_total": 128,
+          "n_neg_total": 128,
+          "n_hide_pos": 45,
+          "n_labeled_pos": 83,
+          "n_unlabeled": 173,
+          "pi_hat": 0.4963822536982033,
+          "c_hat": 0.38059937953948975,
+          "mu_hat": 0.18892277777194977
+        },
+        {
+          "problem": "amp_csamp",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/amp_csamp/amp_csamp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 256,
+          "n_pos_total": 128,
+          "n_neg_total": 128,
+          "n_hide_pos": 51,
+          "n_labeled_pos": 77,
+          "n_unlabeled": 179,
+          "pi_hat": 0.45049724998170154,
+          "c_hat": 0.3631957769393921,
+          "mu_hat": 0.16361869871616364
+        },
+        {
+          "problem": "amp_csamp",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/amp_csamp/amp_csamp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 256,
+          "n_pos_total": 128,
+          "n_neg_total": 128,
+          "n_hide_pos": 58,
+          "n_labeled_pos": 70,
+          "n_unlabeled": 186,
+          "pi_hat": 0.47781390751213715,
+          "c_hat": 0.3375824987888336,
+          "mu_hat": 0.1613016128540039
+        },
+        {
+          "problem": "amp_csamp",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/amp_csamp/amp_csamp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 256,
+          "n_pos_total": 128,
+          "n_neg_total": 128,
+          "n_hide_pos": 64,
+          "n_labeled_pos": 64,
+          "n_unlabeled": 192,
+          "pi_hat": 0.5046597838556942,
+          "c_hat": 0.3199900984764099,
+          "mu_hat": 0.16148613393306732
         }
       ]
     },
@@ -852,29 +1617,18 @@
       "problem": "amp_fernandes",
       "input_h5": "data/peptidereactor/amp_fernandes/amp_fernandes.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "amp_fernandes",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/amp_fernandes/amp_fernandes.h5",
-          "res": 50,
-          "pi_true_supervised": 0.49783549783549785,
-          "n_total": 231,
-          "n_pos_total": 115,
-          "n_neg_total": 116,
-          "n_hide_pos": 3,
-          "n_labeled_pos": 112,
-          "n_unlabeled": 119,
-          "pi_hat": 0.7995816372913213,
-          "c_hat": 0.4373154044151306,
-          "mu_hat": 0.34966936707496643
-        },
         {
           "problem": "amp_fernandes",
           "hide_pos_frac": 0.05,
@@ -887,9 +1641,9 @@
           "n_hide_pos": 6,
           "n_labeled_pos": 109,
           "n_unlabeled": 122,
-          "pi_hat": 0.8050233646939131,
-          "c_hat": 0.41859641671180725,
-          "mu_hat": 0.3369798958301544
+          "pi_hat": 0.798798458176066,
+          "c_hat": 0.4083036482334137,
+          "mu_hat": 0.32615232467651367
         },
         {
           "problem": "amp_fernandes",
@@ -903,9 +1657,25 @@
           "n_hide_pos": 12,
           "n_labeled_pos": 103,
           "n_unlabeled": 128,
-          "pi_hat": 0.7684561510422416,
-          "c_hat": 0.3803733289241791,
-          "mu_hat": 0.2923002243041992
+          "pi_hat": 0.770046925137977,
+          "c_hat": 0.38940104842185974,
+          "mu_hat": 0.29985707998275757
+        },
+        {
+          "problem": "amp_fernandes",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/amp_fernandes/amp_fernandes.h5",
+          "res": 50,
+          "pi_true_supervised": 0.49783549783549785,
+          "n_total": 231,
+          "n_pos_total": 115,
+          "n_neg_total": 116,
+          "n_hide_pos": 17,
+          "n_labeled_pos": 98,
+          "n_unlabeled": 133,
+          "pi_hat": 0.7815685268295903,
+          "c_hat": 0.3773716986179352,
+          "mu_hat": 0.29494184255599976
         },
         {
           "problem": "amp_fernandes",
@@ -919,9 +1689,25 @@
           "n_hide_pos": 23,
           "n_labeled_pos": 92,
           "n_unlabeled": 139,
-          "pi_hat": 0.7872332168251779,
-          "c_hat": 0.3578501045703888,
-          "mu_hat": 0.28171148896217346
+          "pi_hat": 0.7790095670962578,
+          "c_hat": 0.35515400767326355,
+          "mu_hat": 0.27666836977005005
+        },
+        {
+          "problem": "amp_fernandes",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/amp_fernandes/amp_fernandes.h5",
+          "res": 50,
+          "pi_true_supervised": 0.49783549783549785,
+          "n_total": 231,
+          "n_pos_total": 115,
+          "n_neg_total": 116,
+          "n_hide_pos": 29,
+          "n_labeled_pos": 86,
+          "n_unlabeled": 145,
+          "pi_hat": 0.7914626850747428,
+          "c_hat": 0.33023539185523987,
+          "mu_hat": 0.261368989944458
         },
         {
           "problem": "amp_fernandes",
@@ -935,9 +1721,73 @@
           "n_hide_pos": 34,
           "n_labeled_pos": 81,
           "n_unlabeled": 150,
-          "pi_hat": 0.8142882917657667,
-          "c_hat": 0.3080601990222931,
-          "mu_hat": 0.25084981322288513
+          "pi_hat": 0.813854849007792,
+          "c_hat": 0.3179154098033905,
+          "mu_hat": 0.2587369978427887
+        },
+        {
+          "problem": "amp_fernandes",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/amp_fernandes/amp_fernandes.h5",
+          "res": 50,
+          "pi_true_supervised": 0.49783549783549785,
+          "n_total": 231,
+          "n_pos_total": 115,
+          "n_neg_total": 116,
+          "n_hide_pos": 40,
+          "n_labeled_pos": 75,
+          "n_unlabeled": 156,
+          "pi_hat": 0.7706599699770562,
+          "c_hat": 0.28643953800201416,
+          "mu_hat": 0.22074748575687408
+        },
+        {
+          "problem": "amp_fernandes",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/amp_fernandes/amp_fernandes.h5",
+          "res": 50,
+          "pi_true_supervised": 0.49783549783549785,
+          "n_total": 231,
+          "n_pos_total": 115,
+          "n_neg_total": 116,
+          "n_hide_pos": 46,
+          "n_labeled_pos": 69,
+          "n_unlabeled": 162,
+          "pi_hat": 0.7222757768468907,
+          "c_hat": 0.279448002576828,
+          "mu_hat": 0.20183852314949036
+        },
+        {
+          "problem": "amp_fernandes",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/amp_fernandes/amp_fernandes.h5",
+          "res": 50,
+          "pi_true_supervised": 0.49783549783549785,
+          "n_total": 231,
+          "n_pos_total": 115,
+          "n_neg_total": 116,
+          "n_hide_pos": 52,
+          "n_labeled_pos": 63,
+          "n_unlabeled": 168,
+          "pi_hat": 0.7683566642939748,
+          "c_hat": 0.2600453197956085,
+          "mu_hat": 0.1998075544834137
+        },
+        {
+          "problem": "amp_fernandes",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/amp_fernandes/amp_fernandes.h5",
+          "res": 50,
+          "pi_true_supervised": 0.49783549783549785,
+          "n_total": 231,
+          "n_pos_total": 115,
+          "n_neg_total": 116,
+          "n_hide_pos": 58,
+          "n_labeled_pos": 57,
+          "n_unlabeled": 174,
+          "pi_hat": 0.6858148682655123,
+          "c_hat": 0.2522885501384735,
+          "mu_hat": 0.17302323877811432
         }
       ]
     },
@@ -945,29 +1795,18 @@
       "problem": "amp_gonzales",
       "input_h5": "data/peptidereactor/amp_gonzales/amp_gonzales.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "amp_gonzales",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/amp_gonzales/amp_gonzales.h5",
-          "res": 50,
-          "pi_true_supervised": 0.20930232558139536,
-          "n_total": 129,
-          "n_pos_total": 27,
-          "n_neg_total": 102,
-          "n_hide_pos": 1,
-          "n_labeled_pos": 26,
-          "n_unlabeled": 103,
-          "pi_hat": 0.5970930204032379,
-          "c_hat": 0.4798566401004791,
-          "mu_hat": 0.28651905059814453
-        },
         {
           "problem": "amp_gonzales",
           "hide_pos_frac": 0.05,
@@ -980,9 +1819,9 @@
           "n_hide_pos": 1,
           "n_labeled_pos": 26,
           "n_unlabeled": 103,
-          "pi_hat": 0.6225247235040183,
-          "c_hat": 0.4863346219062805,
-          "mu_hat": 0.30275532603263855
+          "pi_hat": 0.6132144975404348,
+          "c_hat": 0.4772486090660095,
+          "mu_hat": 0.2926557660102844
         },
         {
           "problem": "amp_gonzales",
@@ -996,9 +1835,25 @@
           "n_hide_pos": 3,
           "n_labeled_pos": 24,
           "n_unlabeled": 105,
-          "pi_hat": 0.6319875744025668,
-          "c_hat": 0.4717486798763275,
-          "mu_hat": 0.2981393039226532
+          "pi_hat": 0.6195859950701408,
+          "c_hat": 0.46185851097106934,
+          "mu_hat": 0.28616106510162354
+        },
+        {
+          "problem": "amp_gonzales",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/amp_gonzales/amp_gonzales.h5",
+          "res": 50,
+          "pi_true_supervised": 0.20930232558139536,
+          "n_total": 129,
+          "n_pos_total": 27,
+          "n_neg_total": 102,
+          "n_hide_pos": 4,
+          "n_labeled_pos": 23,
+          "n_unlabeled": 106,
+          "pi_hat": 0.6399432992497136,
+          "c_hat": 0.4554281234741211,
+          "mu_hat": 0.291448175907135
         },
         {
           "problem": "amp_gonzales",
@@ -1012,9 +1867,25 @@
           "n_hide_pos": 5,
           "n_labeled_pos": 22,
           "n_unlabeled": 107,
-          "pi_hat": 0.6755987812868832,
-          "c_hat": 0.44786879420280457,
-          "mu_hat": 0.3025796115398407
+          "pi_hat": 0.6622431687006868,
+          "c_hat": 0.44117698073387146,
+          "mu_hat": 0.29216644167900085
+        },
+        {
+          "problem": "amp_gonzales",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/amp_gonzales/amp_gonzales.h5",
+          "res": 50,
+          "pi_true_supervised": 0.20930232558139536,
+          "n_total": 129,
+          "n_pos_total": 27,
+          "n_neg_total": 102,
+          "n_hide_pos": 7,
+          "n_labeled_pos": 20,
+          "n_unlabeled": 109,
+          "pi_hat": 0.707783741945789,
+          "c_hat": 0.42092734575271606,
+          "mu_hat": 0.29792553186416626
         },
         {
           "problem": "amp_gonzales",
@@ -1028,9 +1899,73 @@
           "n_hide_pos": 8,
           "n_labeled_pos": 19,
           "n_unlabeled": 110,
-          "pi_hat": 0.7070633897806772,
-          "c_hat": 0.4245240092277527,
-          "mu_hat": 0.3001653850078583
+          "pi_hat": 0.7165127228386957,
+          "c_hat": 0.4235377609729767,
+          "mu_hat": 0.3034701943397522
+        },
+        {
+          "problem": "amp_gonzales",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/amp_gonzales/amp_gonzales.h5",
+          "res": 50,
+          "pi_true_supervised": 0.20930232558139536,
+          "n_total": 129,
+          "n_pos_total": 27,
+          "n_neg_total": 102,
+          "n_hide_pos": 9,
+          "n_labeled_pos": 18,
+          "n_unlabeled": 111,
+          "pi_hat": 0.7182922907288339,
+          "c_hat": 0.39226463437080383,
+          "mu_hat": 0.28176066279411316
+        },
+        {
+          "problem": "amp_gonzales",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/amp_gonzales/amp_gonzales.h5",
+          "res": 50,
+          "pi_true_supervised": 0.20930232558139536,
+          "n_total": 129,
+          "n_pos_total": 27,
+          "n_neg_total": 102,
+          "n_hide_pos": 11,
+          "n_labeled_pos": 16,
+          "n_unlabeled": 113,
+          "pi_hat": 0.8079324453832559,
+          "c_hat": 0.3653607666492462,
+          "mu_hat": 0.2951868176460266
+        },
+        {
+          "problem": "amp_gonzales",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/amp_gonzales/amp_gonzales.h5",
+          "res": 50,
+          "pi_true_supervised": 0.20930232558139536,
+          "n_total": 129,
+          "n_pos_total": 27,
+          "n_neg_total": 102,
+          "n_hide_pos": 12,
+          "n_labeled_pos": 15,
+          "n_unlabeled": 114,
+          "pi_hat": 0.7872877737044218,
+          "c_hat": 0.36353591084480286,
+          "mu_hat": 0.286207377910614
+        },
+        {
+          "problem": "amp_gonzales",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/amp_gonzales/amp_gonzales.h5",
+          "res": 50,
+          "pi_true_supervised": 0.20930232558139536,
+          "n_total": 129,
+          "n_pos_total": 27,
+          "n_neg_total": 102,
+          "n_hide_pos": 14,
+          "n_labeled_pos": 13,
+          "n_unlabeled": 116,
+          "pi_hat": 0.7782693920312289,
+          "c_hat": 0.3780010938644409,
+          "mu_hat": 0.29418668150901794
         }
       ]
     },
@@ -1038,29 +1973,18 @@
       "problem": "amp_iamp2l",
       "input_h5": "data/peptidereactor/amp_iamp2l/amp_iamp2l.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "amp_iamp2l",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/amp_iamp2l/amp_iamp2l.h5",
-          "res": 50,
-          "pi_true_supervised": 0.2676613885505481,
-          "n_total": 3284,
-          "n_pos_total": 879,
-          "n_neg_total": 2405,
-          "n_hide_pos": 26,
-          "n_labeled_pos": 853,
-          "n_unlabeled": 2431,
-          "pi_hat": 0.22607971289371587,
-          "c_hat": 0.5183725953102112,
-          "mu_hat": 0.11719352751970291
-        },
         {
           "problem": "amp_iamp2l",
           "hide_pos_frac": 0.05,
@@ -1073,9 +1997,9 @@
           "n_hide_pos": 44,
           "n_labeled_pos": 835,
           "n_unlabeled": 2449,
-          "pi_hat": 0.2326257970816224,
-          "c_hat": 0.5175987482070923,
-          "mu_hat": 0.12040682137012482
+          "pi_hat": 0.23054960428463458,
+          "c_hat": 0.5100088715553284,
+          "mu_hat": 0.11758234351873398
         },
         {
           "problem": "amp_iamp2l",
@@ -1089,9 +2013,25 @@
           "n_hide_pos": 88,
           "n_labeled_pos": 791,
           "n_unlabeled": 2493,
-          "pi_hat": 0.24948316296031334,
-          "c_hat": 0.46673792600631714,
-          "mu_hat": 0.11644325405359268
+          "pi_hat": 0.25054553879491154,
+          "c_hat": 0.4657135307788849,
+          "mu_hat": 0.11668244749307632
+        },
+        {
+          "problem": "amp_iamp2l",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/amp_iamp2l/amp_iamp2l.h5",
+          "res": 50,
+          "pi_true_supervised": 0.2676613885505481,
+          "n_total": 3284,
+          "n_pos_total": 879,
+          "n_neg_total": 2405,
+          "n_hide_pos": 132,
+          "n_labeled_pos": 747,
+          "n_unlabeled": 2537,
+          "pi_hat": 0.2699669930944488,
+          "c_hat": 0.42150628566741943,
+          "mu_hat": 0.113792784512043
         },
         {
           "problem": "amp_iamp2l",
@@ -1105,9 +2045,25 @@
           "n_hide_pos": 176,
           "n_labeled_pos": 703,
           "n_unlabeled": 2581,
-          "pi_hat": 0.27057701609969037,
-          "c_hat": 0.404229074716568,
-          "mu_hat": 0.10937509685754776
+          "pi_hat": 0.2761084089446926,
+          "c_hat": 0.40333840250968933,
+          "mu_hat": 0.11136512458324432
+        },
+        {
+          "problem": "amp_iamp2l",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/amp_iamp2l/amp_iamp2l.h5",
+          "res": 50,
+          "pi_true_supervised": 0.2676613885505481,
+          "n_total": 3284,
+          "n_pos_total": 879,
+          "n_neg_total": 2405,
+          "n_hide_pos": 220,
+          "n_labeled_pos": 659,
+          "n_unlabeled": 2625,
+          "pi_hat": 0.30471497660447666,
+          "c_hat": 0.3736512362957001,
+          "mu_hat": 0.11385712772607803
         },
         {
           "problem": "amp_iamp2l",
@@ -1121,9 +2077,73 @@
           "n_hide_pos": 264,
           "n_labeled_pos": 615,
           "n_unlabeled": 2669,
-          "pi_hat": 0.32917518718439265,
-          "c_hat": 0.36090564727783203,
-          "mu_hat": 0.11880118399858475
+          "pi_hat": 0.3213357596072398,
+          "c_hat": 0.3614034652709961,
+          "mu_hat": 0.11613185703754425
+        },
+        {
+          "problem": "amp_iamp2l",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/amp_iamp2l/amp_iamp2l.h5",
+          "res": 50,
+          "pi_true_supervised": 0.2676613885505481,
+          "n_total": 3284,
+          "n_pos_total": 879,
+          "n_neg_total": 2405,
+          "n_hide_pos": 308,
+          "n_labeled_pos": 571,
+          "n_unlabeled": 2713,
+          "pi_hat": 0.33062297784128236,
+          "c_hat": 0.33853819966316223,
+          "mu_hat": 0.11192850768566132
+        },
+        {
+          "problem": "amp_iamp2l",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/amp_iamp2l/amp_iamp2l.h5",
+          "res": 50,
+          "pi_true_supervised": 0.2676613885505481,
+          "n_total": 3284,
+          "n_pos_total": 879,
+          "n_neg_total": 2405,
+          "n_hide_pos": 352,
+          "n_labeled_pos": 527,
+          "n_unlabeled": 2757,
+          "pi_hat": 0.3523791002215996,
+          "c_hat": 0.3240336775779724,
+          "mu_hat": 0.11418269574642181
+        },
+        {
+          "problem": "amp_iamp2l",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/amp_iamp2l/amp_iamp2l.h5",
+          "res": 50,
+          "pi_true_supervised": 0.2676613885505481,
+          "n_total": 3284,
+          "n_pos_total": 879,
+          "n_neg_total": 2405,
+          "n_hide_pos": 396,
+          "n_labeled_pos": 483,
+          "n_unlabeled": 2801,
+          "pi_hat": 0.3570145485480665,
+          "c_hat": 0.3085964620113373,
+          "mu_hat": 0.11017342656850815
+        },
+        {
+          "problem": "amp_iamp2l",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/amp_iamp2l/amp_iamp2l.h5",
+          "res": 50,
+          "pi_true_supervised": 0.2676613885505481,
+          "n_total": 3284,
+          "n_pos_total": 879,
+          "n_neg_total": 2405,
+          "n_hide_pos": 440,
+          "n_labeled_pos": 439,
+          "n_unlabeled": 2845,
+          "pi_hat": 0.3704352123299146,
+          "c_hat": 0.2958344519138336,
+          "mu_hat": 0.10958749800920486
         }
       ]
     },
@@ -1131,29 +2151,18 @@
       "problem": "amp_modlamp",
       "input_h5": "data/peptidereactor/amp_modlamp/amp_modlamp.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "amp_modlamp",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/amp_modlamp/amp_modlamp.h5",
-          "res": 50,
-          "pi_true_supervised": 0.47499030632027917,
-          "n_total": 2579,
-          "n_pos_total": 1225,
-          "n_neg_total": 1354,
-          "n_hide_pos": 37,
-          "n_labeled_pos": 1188,
-          "n_unlabeled": 1391,
-          "pi_hat": 0.2658799771984511,
-          "c_hat": 0.7940472364425659,
-          "mu_hat": 0.21112126111984253
-        },
         {
           "problem": "amp_modlamp",
           "hide_pos_frac": 0.05,
@@ -1166,9 +2175,9 @@
           "n_hide_pos": 61,
           "n_labeled_pos": 1164,
           "n_unlabeled": 1415,
-          "pi_hat": 0.26675430459948224,
-          "c_hat": 0.768154501914978,
-          "mu_hat": 0.20490851998329163
+          "pi_hat": 0.27224016015365143,
+          "c_hat": 0.7780768871307373,
+          "mu_hat": 0.21182377636432648
         },
         {
           "problem": "amp_modlamp",
@@ -1182,9 +2191,25 @@
           "n_hide_pos": 122,
           "n_labeled_pos": 1103,
           "n_unlabeled": 1476,
-          "pi_hat": 0.31893422500537366,
-          "c_hat": 0.7243068218231201,
-          "mu_hat": 0.23100623488426208
+          "pi_hat": 0.31780188842000606,
+          "c_hat": 0.7352087497711182,
+          "mu_hat": 0.23365072906017303
+        },
+        {
+          "problem": "amp_modlamp",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/amp_modlamp/amp_modlamp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.47499030632027917,
+          "n_total": 2579,
+          "n_pos_total": 1225,
+          "n_neg_total": 1354,
+          "n_hide_pos": 184,
+          "n_labeled_pos": 1041,
+          "n_unlabeled": 1538,
+          "pi_hat": 0.3281141904434194,
+          "c_hat": 0.6918433904647827,
+          "mu_hat": 0.22700363397598267
         },
         {
           "problem": "amp_modlamp",
@@ -1198,9 +2223,25 @@
           "n_hide_pos": 245,
           "n_labeled_pos": 980,
           "n_unlabeled": 1599,
-          "pi_hat": 0.3659038213837339,
-          "c_hat": 0.6583117246627808,
-          "mu_hat": 0.24087877571582794
+          "pi_hat": 0.3615115595924223,
+          "c_hat": 0.6437245011329651,
+          "mu_hat": 0.23271384835243225
+        },
+        {
+          "problem": "amp_modlamp",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/amp_modlamp/amp_modlamp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.47499030632027917,
+          "n_total": 2579,
+          "n_pos_total": 1225,
+          "n_neg_total": 1354,
+          "n_hide_pos": 306,
+          "n_labeled_pos": 919,
+          "n_unlabeled": 1660,
+          "pi_hat": 0.40125616903552497,
+          "c_hat": 0.5882651805877686,
+          "mu_hat": 0.23604503273963928
         },
         {
           "problem": "amp_modlamp",
@@ -1214,9 +2255,73 @@
           "n_hide_pos": 368,
           "n_labeled_pos": 857,
           "n_unlabeled": 1722,
-          "pi_hat": 0.43468212656184646,
-          "c_hat": 0.5299734473228455,
-          "mu_hat": 0.23036998510360718
+          "pi_hat": 0.43839622827282776,
+          "c_hat": 0.5508866310119629,
+          "mu_hat": 0.24150662124156952
+        },
+        {
+          "problem": "amp_modlamp",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/amp_modlamp/amp_modlamp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.47499030632027917,
+          "n_total": 2579,
+          "n_pos_total": 1225,
+          "n_neg_total": 1354,
+          "n_hide_pos": 429,
+          "n_labeled_pos": 796,
+          "n_unlabeled": 1783,
+          "pi_hat": 0.4461687909415859,
+          "c_hat": 0.48525622487068176,
+          "mu_hat": 0.21650618314743042
+        },
+        {
+          "problem": "amp_modlamp",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/amp_modlamp/amp_modlamp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.47499030632027917,
+          "n_total": 2579,
+          "n_pos_total": 1225,
+          "n_neg_total": 1354,
+          "n_hide_pos": 490,
+          "n_labeled_pos": 735,
+          "n_unlabeled": 1844,
+          "pi_hat": 0.4757691763412309,
+          "c_hat": 0.45025867223739624,
+          "mu_hat": 0.21421919763088226
+        },
+        {
+          "problem": "amp_modlamp",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/amp_modlamp/amp_modlamp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.47499030632027917,
+          "n_total": 2579,
+          "n_pos_total": 1225,
+          "n_neg_total": 1354,
+          "n_hide_pos": 551,
+          "n_labeled_pos": 674,
+          "n_unlabeled": 1905,
+          "pi_hat": 0.5269227199395777,
+          "c_hat": 0.42062968015670776,
+          "mu_hat": 0.22163933515548706
+        },
+        {
+          "problem": "amp_modlamp",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/amp_modlamp/amp_modlamp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.47499030632027917,
+          "n_total": 2579,
+          "n_pos_total": 1225,
+          "n_neg_total": 1354,
+          "n_hide_pos": 612,
+          "n_labeled_pos": 613,
+          "n_unlabeled": 1966,
+          "pi_hat": 0.5835328165107213,
+          "c_hat": 0.36162951588630676,
+          "mu_hat": 0.21102268993854523
         }
       ]
     },
@@ -1224,29 +2329,18 @@
       "problem": "atb_antitbp",
       "input_h5": "data/peptidereactor/atb_antitbp/atb_antitbp.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "atb_antitbp",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/atb_antitbp/atb_antitbp.h5",
-          "res": 50,
-          "pi_true_supervised": 0.5,
-          "n_total": 492,
-          "n_pos_total": 246,
-          "n_neg_total": 246,
-          "n_hide_pos": 7,
-          "n_labeled_pos": 239,
-          "n_unlabeled": 253,
-          "pi_hat": 0.8609442994127309,
-          "c_hat": 0.5315982699394226,
-          "mu_hat": 0.457676500082016
-        },
         {
           "problem": "atb_antitbp",
           "hide_pos_frac": 0.05,
@@ -1259,9 +2353,9 @@
           "n_hide_pos": 12,
           "n_labeled_pos": 234,
           "n_unlabeled": 258,
-          "pi_hat": 0.869358814342574,
-          "c_hat": 0.5207231044769287,
-          "mu_hat": 0.45269522070884705
+          "pi_hat": 0.8719171421794047,
+          "c_hat": 0.5256683826446533,
+          "mu_hat": 0.45833927392959595
         },
         {
           "problem": "atb_antitbp",
@@ -1275,9 +2369,25 @@
           "n_hide_pos": 25,
           "n_labeled_pos": 221,
           "n_unlabeled": 271,
-          "pi_hat": 0.8731985803957513,
-          "c_hat": 0.5107442736625671,
-          "mu_hat": 0.4459811747074127
+          "pi_hat": 0.8744089524070452,
+          "c_hat": 0.5151705741882324,
+          "mu_hat": 0.4504697620868683
+        },
+        {
+          "problem": "atb_antitbp",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/atb_antitbp/atb_antitbp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 492,
+          "n_pos_total": 246,
+          "n_neg_total": 246,
+          "n_hide_pos": 37,
+          "n_labeled_pos": 209,
+          "n_unlabeled": 283,
+          "pi_hat": 0.8805258598701878,
+          "c_hat": 0.501265823841095,
+          "mu_hat": 0.44137752056121826
         },
         {
           "problem": "atb_antitbp",
@@ -1291,9 +2401,25 @@
           "n_hide_pos": 49,
           "n_labeled_pos": 197,
           "n_unlabeled": 295,
-          "pi_hat": 0.8906755898691878,
-          "c_hat": 0.4888765811920166,
-          "mu_hat": 0.4354304373264313
+          "pi_hat": 0.8947327991895885,
+          "c_hat": 0.49001026153564453,
+          "mu_hat": 0.43842825293540955
+        },
+        {
+          "problem": "atb_antitbp",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/atb_antitbp/atb_antitbp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 492,
+          "n_pos_total": 246,
+          "n_neg_total": 246,
+          "n_hide_pos": 62,
+          "n_labeled_pos": 184,
+          "n_unlabeled": 308,
+          "pi_hat": 0.9333783215182184,
+          "c_hat": 0.4735618233680725,
+          "mu_hat": 0.44201233983039856
         },
         {
           "problem": "atb_antitbp",
@@ -1307,9 +2433,73 @@
           "n_hide_pos": 74,
           "n_labeled_pos": 172,
           "n_unlabeled": 320,
-          "pi_hat": 0.9247345742528508,
-          "c_hat": 0.45921608805656433,
-          "mu_hat": 0.42465299367904663
+          "pi_hat": 0.9235354877459097,
+          "c_hat": 0.4594774544239044,
+          "mu_hat": 0.4243437349796295
+        },
+        {
+          "problem": "atb_antitbp",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/atb_antitbp/atb_antitbp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 492,
+          "n_pos_total": 246,
+          "n_neg_total": 246,
+          "n_hide_pos": 86,
+          "n_labeled_pos": 160,
+          "n_unlabeled": 332,
+          "pi_hat": 0.9464544013575423,
+          "c_hat": 0.4403976500034332,
+          "mu_hat": 0.4168162941932678
+        },
+        {
+          "problem": "atb_antitbp",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/atb_antitbp/atb_antitbp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 492,
+          "n_pos_total": 246,
+          "n_neg_total": 246,
+          "n_hide_pos": 98,
+          "n_labeled_pos": 148,
+          "n_unlabeled": 344,
+          "pi_hat": 0.9365518301923009,
+          "c_hat": 0.43876296281814575,
+          "mu_hat": 0.4109242558479309
+        },
+        {
+          "problem": "atb_antitbp",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/atb_antitbp/atb_antitbp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 492,
+          "n_pos_total": 246,
+          "n_neg_total": 246,
+          "n_hide_pos": 111,
+          "n_labeled_pos": 135,
+          "n_unlabeled": 357,
+          "pi_hat": 0.9601358294591541,
+          "c_hat": 0.42931488156318665,
+          "mu_hat": 0.41220059990882874
+        },
+        {
+          "problem": "atb_antitbp",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/atb_antitbp/atb_antitbp.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 492,
+          "n_pos_total": 246,
+          "n_neg_total": 246,
+          "n_hide_pos": 123,
+          "n_labeled_pos": 123,
+          "n_unlabeled": 369,
+          "pi_hat": 0.9118237752799129,
+          "c_hat": 0.42791619896888733,
+          "mu_hat": 0.3901841640472412
         }
       ]
     },
@@ -1317,29 +2507,18 @@
       "problem": "atb_iantitb",
       "input_h5": "data/peptidereactor/atb_iantitb/atb_iantitb.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "atb_iantitb",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/atb_iantitb/atb_iantitb.h5",
-          "res": 50,
-          "pi_true_supervised": 0.5,
-          "n_total": 492,
-          "n_pos_total": 246,
-          "n_neg_total": 246,
-          "n_hide_pos": 7,
-          "n_labeled_pos": 239,
-          "n_unlabeled": 253,
-          "pi_hat": 0.8938033916483364,
-          "c_hat": 0.5295135378837585,
-          "mu_hat": 0.47328099608421326
-        },
         {
           "problem": "atb_iantitb",
           "hide_pos_frac": 0.05,
@@ -1352,9 +2531,9 @@
           "n_hide_pos": 12,
           "n_labeled_pos": 234,
           "n_unlabeled": 258,
-          "pi_hat": 0.8895828696994205,
-          "c_hat": 0.527094841003418,
-          "mu_hat": 0.4688945412635803
+          "pi_hat": 0.8919321374688984,
+          "c_hat": 0.5300663113594055,
+          "mu_hat": 0.4727831780910492
         },
         {
           "problem": "atb_iantitb",
@@ -1368,9 +2547,25 @@
           "n_hide_pos": 25,
           "n_labeled_pos": 221,
           "n_unlabeled": 271,
-          "pi_hat": 0.8972613041405542,
-          "c_hat": 0.513995349407196,
-          "mu_hat": 0.4611881375312805
+          "pi_hat": 0.896391200737552,
+          "c_hat": 0.5157236456871033,
+          "mu_hat": 0.4622901380062103
+        },
+        {
+          "problem": "atb_iantitb",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/atb_iantitb/atb_iantitb.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 492,
+          "n_pos_total": 246,
+          "n_neg_total": 246,
+          "n_hide_pos": 37,
+          "n_labeled_pos": 209,
+          "n_unlabeled": 283,
+          "pi_hat": 0.9105059416349394,
+          "c_hat": 0.4856642484664917,
+          "mu_hat": 0.4422001838684082
         },
         {
           "problem": "atb_iantitb",
@@ -1384,9 +2579,25 @@
           "n_hide_pos": 49,
           "n_labeled_pos": 197,
           "n_unlabeled": 295,
-          "pi_hat": 0.9183129069195459,
-          "c_hat": 0.4822000563144684,
-          "mu_hat": 0.4428105354309082
+          "pi_hat": 0.9199742957679486,
+          "c_hat": 0.4887239933013916,
+          "mu_hat": 0.4496135115623474
+        },
+        {
+          "problem": "atb_iantitb",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/atb_iantitb/atb_iantitb.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 492,
+          "n_pos_total": 246,
+          "n_neg_total": 246,
+          "n_hide_pos": 62,
+          "n_labeled_pos": 184,
+          "n_unlabeled": 308,
+          "pi_hat": 0.9359372372865872,
+          "c_hat": 0.47042328119277954,
+          "mu_hat": 0.44028666615486145
         },
         {
           "problem": "atb_iantitb",
@@ -1400,9 +2611,73 @@
           "n_hide_pos": 74,
           "n_labeled_pos": 172,
           "n_unlabeled": 320,
-          "pi_hat": 0.9540036612986368,
-          "c_hat": 0.458874374628067,
-          "mu_hat": 0.4377678334712982
+          "pi_hat": 0.9553898268813646,
+          "c_hat": 0.4545561373233795,
+          "mu_hat": 0.43427830934524536
+        },
+        {
+          "problem": "atb_iantitb",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/atb_iantitb/atb_iantitb.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 492,
+          "n_pos_total": 246,
+          "n_neg_total": 246,
+          "n_hide_pos": 86,
+          "n_labeled_pos": 160,
+          "n_unlabeled": 332,
+          "pi_hat": 0.9377535142033062,
+          "c_hat": 0.44858211278915405,
+          "mu_hat": 0.42065945267677307
+        },
+        {
+          "problem": "atb_iantitb",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/atb_iantitb/atb_iantitb.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 492,
+          "n_pos_total": 246,
+          "n_neg_total": 246,
+          "n_hide_pos": 98,
+          "n_labeled_pos": 148,
+          "n_unlabeled": 344,
+          "pi_hat": 0.9548276778029064,
+          "c_hat": 0.43868452310562134,
+          "mu_hat": 0.41886812448501587
+        },
+        {
+          "problem": "atb_iantitb",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/atb_iantitb/atb_iantitb.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 492,
+          "n_pos_total": 246,
+          "n_neg_total": 246,
+          "n_hide_pos": 111,
+          "n_labeled_pos": 135,
+          "n_unlabeled": 357,
+          "pi_hat": 0.9549049580563986,
+          "c_hat": 0.4263661205768585,
+          "mu_hat": 0.4071391224861145
+        },
+        {
+          "problem": "atb_iantitb",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/atb_iantitb/atb_iantitb.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 492,
+          "n_pos_total": 246,
+          "n_neg_total": 246,
+          "n_hide_pos": 123,
+          "n_labeled_pos": 123,
+          "n_unlabeled": 369,
+          "pi_hat": 0.9661429513637049,
+          "c_hat": 0.41697752475738525,
+          "mu_hat": 0.4028598964214325
         }
       ]
     },
@@ -1410,29 +2685,18 @@
       "problem": "avp_amppred",
       "input_h5": "data/peptidereactor/avp_amppred/avp_amppred.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "avp_amppred",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/avp_amppred/avp_amppred.h5",
-          "res": 50,
-          "pi_true_supervised": 0.5,
-          "n_total": 1478,
-          "n_pos_total": 739,
-          "n_neg_total": 739,
-          "n_hide_pos": 22,
-          "n_labeled_pos": 717,
-          "n_unlabeled": 761,
-          "pi_hat": 0.5383255861850883,
-          "c_hat": 0.6876163482666016,
-          "mu_hat": 0.3701614737510681
-        },
         {
           "problem": "avp_amppred",
           "hide_pos_frac": 0.05,
@@ -1445,9 +2709,9 @@
           "n_hide_pos": 37,
           "n_labeled_pos": 702,
           "n_unlabeled": 776,
-          "pi_hat": 0.5487517784096055,
-          "c_hat": 0.6680098176002502,
-          "mu_hat": 0.3665715754032135
+          "pi_hat": 0.5525314837449798,
+          "c_hat": 0.6690526008605957,
+          "mu_hat": 0.36967262625694275
         },
         {
           "problem": "avp_amppred",
@@ -1461,9 +2725,25 @@
           "n_hide_pos": 74,
           "n_labeled_pos": 665,
           "n_unlabeled": 813,
-          "pi_hat": 0.5593590133176469,
-          "c_hat": 0.6414002180099487,
-          "mu_hat": 0.35877299308776855
+          "pi_hat": 0.5624425732265682,
+          "c_hat": 0.6440969109535217,
+          "mu_hat": 0.36226752400398254
+        },
+        {
+          "problem": "avp_amppred",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/avp_amppred/avp_amppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 1478,
+          "n_pos_total": 739,
+          "n_neg_total": 739,
+          "n_hide_pos": 111,
+          "n_labeled_pos": 628,
+          "n_unlabeled": 850,
+          "pi_hat": 0.6078999324466406,
+          "c_hat": 0.5975167751312256,
+          "mu_hat": 0.3632304072380066
         },
         {
           "problem": "avp_amppred",
@@ -1477,9 +2757,25 @@
           "n_hide_pos": 148,
           "n_labeled_pos": 591,
           "n_unlabeled": 887,
-          "pi_hat": 0.638337360232723,
-          "c_hat": 0.5596493482589722,
-          "mu_hat": 0.3572450876235962
+          "pi_hat": 0.6352092968549948,
+          "c_hat": 0.5579497218132019,
+          "mu_hat": 0.35441485047340393
+        },
+        {
+          "problem": "avp_amppred",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/avp_amppred/avp_amppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 1478,
+          "n_pos_total": 739,
+          "n_neg_total": 739,
+          "n_hide_pos": 185,
+          "n_labeled_pos": 554,
+          "n_unlabeled": 924,
+          "pi_hat": 0.6864946379934513,
+          "c_hat": 0.523902177810669,
+          "mu_hat": 0.35965603590011597
         },
         {
           "problem": "avp_amppred",
@@ -1493,9 +2789,73 @@
           "n_hide_pos": 222,
           "n_labeled_pos": 517,
           "n_unlabeled": 961,
-          "pi_hat": 0.6765397534863017,
-          "c_hat": 0.4904113709926605,
-          "mu_hat": 0.3317827880382538
+          "pi_hat": 0.6614595650067846,
+          "c_hat": 0.4952743649482727,
+          "mu_hat": 0.3276039659976959
+        },
+        {
+          "problem": "avp_amppred",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/avp_amppred/avp_amppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 1478,
+          "n_pos_total": 739,
+          "n_neg_total": 739,
+          "n_hide_pos": 259,
+          "n_labeled_pos": 480,
+          "n_unlabeled": 998,
+          "pi_hat": 0.7064987202533264,
+          "c_hat": 0.45335277915000916,
+          "mu_hat": 0.3202931582927704
+        },
+        {
+          "problem": "avp_amppred",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/avp_amppred/avp_amppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 1478,
+          "n_pos_total": 739,
+          "n_neg_total": 739,
+          "n_hide_pos": 296,
+          "n_labeled_pos": 443,
+          "n_unlabeled": 1035,
+          "pi_hat": 0.7610424037076517,
+          "c_hat": 0.4035169780254364,
+          "mu_hat": 0.3070935308933258
+        },
+        {
+          "problem": "avp_amppred",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/avp_amppred/avp_amppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 1478,
+          "n_pos_total": 739,
+          "n_neg_total": 739,
+          "n_hide_pos": 333,
+          "n_labeled_pos": 406,
+          "n_unlabeled": 1072,
+          "pi_hat": 0.6971074485006997,
+          "c_hat": 0.3841036260128021,
+          "mu_hat": 0.2677614986896515
+        },
+        {
+          "problem": "avp_amppred",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/avp_amppred/avp_amppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5,
+          "n_total": 1478,
+          "n_pos_total": 739,
+          "n_neg_total": 739,
+          "n_hide_pos": 370,
+          "n_labeled_pos": 369,
+          "n_unlabeled": 1109,
+          "pi_hat": 0.8479617171675843,
+          "c_hat": 0.31175220012664795,
+          "mu_hat": 0.2643539309501648
         }
       ]
     },
@@ -1503,29 +2863,18 @@
       "problem": "avp_avppred",
       "input_h5": "data/peptidereactor/avp_avppred/avp_avppred.h5",
       "hide_pos_fracs": [
-        0.03,
         0.05,
         0.1,
+        0.15,
         0.2,
-        0.3
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
       ],
       "runs_by_hide": [
-        {
-          "problem": "avp_avppred",
-          "hide_pos_frac": 0.03,
-          "input_h5": "data/peptidereactor/avp_avppred/avp_avppred.h5",
-          "res": 50,
-          "pi_true_supervised": 0.5721107927411653,
-          "n_total": 1047,
-          "n_pos_total": 599,
-          "n_neg_total": 448,
-          "n_hide_pos": 18,
-          "n_labeled_pos": 581,
-          "n_unlabeled": 466,
-          "pi_hat": 0.6971106459557912,
-          "c_hat": 0.6996117234230042,
-          "mu_hat": 0.4877067804336548
-        },
         {
           "problem": "avp_avppred",
           "hide_pos_frac": 0.05,
@@ -1538,9 +2887,9 @@
           "n_hide_pos": 30,
           "n_labeled_pos": 569,
           "n_unlabeled": 478,
-          "pi_hat": 0.6965624294065973,
-          "c_hat": 0.6971060037612915,
-          "mu_hat": 0.48557785153388977
+          "pi_hat": 0.6934064029798044,
+          "c_hat": 0.6941156387329102,
+          "mu_hat": 0.48130422830581665
         },
         {
           "problem": "avp_avppred",
@@ -1554,9 +2903,25 @@
           "n_hide_pos": 60,
           "n_labeled_pos": 539,
           "n_unlabeled": 508,
-          "pi_hat": 0.7139927137398814,
-          "c_hat": 0.6560857892036438,
-          "mu_hat": 0.4684404730796814
+          "pi_hat": 0.7186509576010045,
+          "c_hat": 0.6483367681503296,
+          "mu_hat": 0.4659278392791748
+        },
+        {
+          "problem": "avp_avppred",
+          "hide_pos_frac": 0.15,
+          "input_h5": "data/peptidereactor/avp_avppred/avp_avppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5721107927411653,
+          "n_total": 1047,
+          "n_pos_total": 599,
+          "n_neg_total": 448,
+          "n_hide_pos": 90,
+          "n_labeled_pos": 509,
+          "n_unlabeled": 538,
+          "pi_hat": 0.7298909026754593,
+          "c_hat": 0.6250172853469849,
+          "mu_hat": 0.4561944305896759
         },
         {
           "problem": "avp_avppred",
@@ -1570,9 +2935,25 @@
           "n_hide_pos": 120,
           "n_labeled_pos": 479,
           "n_unlabeled": 568,
-          "pi_hat": 0.7679698178503261,
-          "c_hat": 0.5891789793968201,
-          "mu_hat": 0.45247167348861694
+          "pi_hat": 0.7694225865252156,
+          "c_hat": 0.5850213170051575,
+          "mu_hat": 0.45012861490249634
+        },
+        {
+          "problem": "avp_avppred",
+          "hide_pos_frac": 0.25,
+          "input_h5": "data/peptidereactor/avp_avppred/avp_avppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5721107927411653,
+          "n_total": 1047,
+          "n_pos_total": 599,
+          "n_neg_total": 448,
+          "n_hide_pos": 150,
+          "n_labeled_pos": 449,
+          "n_unlabeled": 598,
+          "pi_hat": 0.773103113500705,
+          "c_hat": 0.5488660931587219,
+          "mu_hat": 0.42433008551597595
         },
         {
           "problem": "avp_avppred",
@@ -1586,9 +2967,73 @@
           "n_hide_pos": 180,
           "n_labeled_pos": 419,
           "n_unlabeled": 628,
-          "pi_hat": 0.8119758159452106,
-          "c_hat": 0.4996141493320465,
-          "mu_hat": 0.40567460656166077
+          "pi_hat": 0.8113021467450272,
+          "c_hat": 0.502929151058197,
+          "mu_hat": 0.4080274999141693
+        },
+        {
+          "problem": "avp_avppred",
+          "hide_pos_frac": 0.35,
+          "input_h5": "data/peptidereactor/avp_avppred/avp_avppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5721107927411653,
+          "n_total": 1047,
+          "n_pos_total": 599,
+          "n_neg_total": 448,
+          "n_hide_pos": 210,
+          "n_labeled_pos": 389,
+          "n_unlabeled": 658,
+          "pi_hat": 0.8223762411279425,
+          "c_hat": 0.4749210476875305,
+          "mu_hat": 0.3905637860298157
+        },
+        {
+          "problem": "avp_avppred",
+          "hide_pos_frac": 0.4,
+          "input_h5": "data/peptidereactor/avp_avppred/avp_avppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5721107927411653,
+          "n_total": 1047,
+          "n_pos_total": 599,
+          "n_neg_total": 448,
+          "n_hide_pos": 240,
+          "n_labeled_pos": 359,
+          "n_unlabeled": 688,
+          "pi_hat": 0.8294152483955124,
+          "c_hat": 0.4309110939502716,
+          "mu_hat": 0.3574042320251465
+        },
+        {
+          "problem": "avp_avppred",
+          "hide_pos_frac": 0.45,
+          "input_h5": "data/peptidereactor/avp_avppred/avp_avppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5721107927411653,
+          "n_total": 1047,
+          "n_pos_total": 599,
+          "n_neg_total": 448,
+          "n_hide_pos": 270,
+          "n_labeled_pos": 329,
+          "n_unlabeled": 718,
+          "pi_hat": 0.8478651909636886,
+          "c_hat": 0.4022884666919708,
+          "mu_hat": 0.34108638763427734
+        },
+        {
+          "problem": "avp_avppred",
+          "hide_pos_frac": 0.5,
+          "input_h5": "data/peptidereactor/avp_avppred/avp_avppred.h5",
+          "res": 50,
+          "pi_true_supervised": 0.5721107927411653,
+          "n_total": 1047,
+          "n_pos_total": 599,
+          "n_neg_total": 448,
+          "n_hide_pos": 300,
+          "n_labeled_pos": 299,
+          "n_unlabeled": 748,
+          "pi_hat": 0.9517830034929238,
+          "c_hat": 0.33935970067977905,
+          "mu_hat": 0.3229967951774597
         }
       ]
     }

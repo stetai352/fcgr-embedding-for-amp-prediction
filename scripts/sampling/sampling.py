@@ -140,7 +140,7 @@ class Sampler:
 
             best = {}
             if optimize and hasattr(self, "param_space"):
-                best = self.optimize_new(X_flat, idx_P, idx_U, extra_sample_kwargs=extra_kwargs)
+                best = self.optimize_bayesian(X_flat, idx_P, idx_U, extra_sample_kwargs=extra_kwargs)
                 self.last_best_params = dict(best)
                 self.sample(X_flat, idx_P, idx_U, **best, **extra_kwargs)
             else:
@@ -212,7 +212,7 @@ class Sampler:
         printv(f"[{self.name}] best={best_params} score={best_score:.6f}", "info")
         return best_params
     
-    def optimize_new(
+    def optimize_bayesian(
         self,
         X_flat: np.ndarray,
         idx_P: np.ndarray,
@@ -234,8 +234,6 @@ class Sampler:
         # parameters for early stopping and max trials
         dec_precision = 4  # decimal precision to which floating params get optimized
         n_trials_max = 50+50 * len(space) 
-        window = n_trials_max // 5
-        threshold = 1e-6
         
         # defining how the sampling and scoring is done for a given trial 
         def objective(trial: optuna.Trial) -> float:
@@ -255,7 +253,27 @@ class Sampler:
                 return float("inf")
 
             return score  # minimization
+        
+        # Variance Stopper which early stops the optimization if the variance of the last 'window' trials is below 'max_std'
+        class VarianceStopper:
+            def __init__(self, window=30, max_std=1e-3):
+                self.window = window
+                self.max_std = max_std
 
+            def __call__(self, study, trial):
+                recent = [
+                    t.value for t in study.trials[-self.window:]
+                    if t.value is not None
+                ]
+
+                if len(recent) < self.window:
+                    return
+
+                if np.std(recent) < self.max_std:
+                    printv(f"Low variance detected :{recent}— stopping optimization")
+                    study.stop()
+
+        # the method used, here TPE is a bayesian optimization method
         sampler = optuna.samplers.TPESampler(
             seed=self.seed,
             multivariate=True,
@@ -268,32 +286,15 @@ class Sampler:
         )
 
         study.enqueue_trial({k: v[3] for k, v in space.items()})
-
-        # iterating with early stopping when there is no improvement over 'window' trials
-        best_so_far = float("inf")   # bisher bester Score
-        no_improvement_count = 0     # Counter für Trials ohne Fortschritt
-
-        for i in range(n_trials_max):
-            # starting a new trial
-            study.optimize(objective, n_trials=1, show_progress_bar=False)
-            
-            
-            completed_scores = [t.value for t in study.trials if t.state == TrialState.COMPLETE]
-            #print(f"Trial #{len(completed_scores)} completed, current best={study.best_value:.6f}")
-
-            # evaluation wheter the trial has a siginificantly better score than best_so_fast
-            current_best = np.min(completed_scores)
-            if current_best < best_so_far - threshold:
-                best_so_far = current_best
-                no_improvement_count = 0  # 0 trials without improvement
-            else:
-                no_improvement_count += 1  # another trial without improvement
-
-            # early stopping if the last 'window' trials did not improve the best score significantly 
-            if no_improvement_count >= window:
-                printv(f"[Early Stop] Kein signifikanter Fortschritt über die letzten {window} Trials. Stop nach Trial #{len(completed_scores)}")
-                break
-
+        
+        study.optimize(
+            objective,
+            n_trials=n_trials_max,
+            callbacks=[
+                #ConvergenceStopper(patience=30, min_delta=1e-4),  # if needed a stopper for convergence of the best (and worst) value can be added, although not beeing meaningfull on its own 
+                VarianceStopper(window=30, max_std=5e-4)
+        ]
+)
         best_params = study.best_params
         best_score = study.best_value
         # rounding params to desired precision to which they were optimized to elminate floating point artifacts
@@ -306,6 +307,7 @@ class Sampler:
             f"[{self.name}] best={best_params_rounded} score={best_score:6f}",
             "info",
         )
+
 
         return best_params
         
