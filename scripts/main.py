@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from helpers.config_loader import load_config, get_config
-from helpers.helpers import log_time, printv
+from helpers.helpers import log_time, printv, progress_bar
 
 from preprocessing.build_fcgr_h5_kaos import peptidereactor_to_h5
 
@@ -114,17 +114,18 @@ def sample_data():
     if hide_levels is None:
         hide_levels = [sampling_cfg.get("hide_pos_frac", 0.0)]
     hide_levels = [float(h) for h in hide_levels]
-
+    i=0
     for h5_in in h5_files:
         rel_path = h5_in.relative_to(in_root)
         out_dir = out_root / rel_path.parent
         out_dir.mkdir(parents=True, exist_ok=True)
         stem = rel_path.stem
-
+        
+        
+        
         for hide in hide_levels:
             sampling_cfg_local = dict(sampling_cfg)
             sampling_cfg_local["hide_pos_frac"] = hide
-
             # ---- non-optimized runs ----
             for name, sampler in build_samplers(sampling_method, sampling_cfg_local):
                 printv(
@@ -136,13 +137,16 @@ def sample_data():
 
             # ---- optimized runs (optional) ----
             if optimization_method and optimization_method.lower() != "none":
-                for name, sampler in build_samplers(optimization_method, sampling_cfg_local):
+                samplers=build_samplers(optimization_method, sampling_cfg_local)
+                for name, sampler in samplers:
+                    progress_bar(i, len(h5_files)*len(hide_levels)*len(samplers)-1)
                     printv(
                         f"Starte Sampling (OPTIMIZED) '{name}' hide={hide:.2f} auf Datei: {h5_in}",
                         "debug",
                     )
                     h5_out = out_dir / f"{stem}_{name}_hide{int(round(hide * 100)):02d}.h5"
                     sampler.run_on_file(h5_in, h5_out, optimize=True)
+                    i+=1
 
 
 # ---------------------------------------------------------------------------
