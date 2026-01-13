@@ -152,8 +152,10 @@ def sample_data():
 # ---------------------------------------------------------------------------
 # Preprocessing: FCGR
 # ---------------------------------------------------------------------------
-def convert_to_fcgr():
-    resolution = config.get("preprocessing", {}).get("fcgr_resolution", 32)
+def convert_to_fcgr(resolution=32):
+    if resolution == None:
+        resolution = config.get("preprocessing", {}).get("fcgr_resolution", 32)
+    
     printv(f"Konvertiere Daten zu FCGR mit Auflösung: {resolution}x{resolution}", "info")
     peptidereactor_to_h5()
 

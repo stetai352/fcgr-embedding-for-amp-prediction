@@ -289,6 +289,7 @@ class Sampler:
         
         study.optimize(
             objective,
+            n_jobs=-1,  # run 4 trials in parallel
             n_trials=n_trials_max,
             callbacks=[
                 #ConvergenceStopper(patience=30, min_delta=1e-4),  # if needed a stopper for convergence of the best (and worst) value can be added, although not beeing meaningfull on its own 
