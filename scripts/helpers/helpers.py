@@ -1,6 +1,7 @@
 import time
 import logging
 from functools import wraps
+from tqdm import tqdm
 
 from .config_loader import get_config
 
@@ -14,6 +15,23 @@ levels = {
 
 logger = logging.getLogger(__name__)  # Modul-Logger
 _logging_initialized = False          # Flag, ob basicConfig schon gesetzt wurde
+
+# internal tqdm progress instance (keeps bar at bottom)
+_tqdm_progress = None
+
+
+class TqdmLoggingHandler(logging.Handler):
+    """Logging handler that routes messages through tqdm.write so logs
+    appear above a tqdm progress bar instead of clobbering it.
+    """
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            from tqdm import tqdm
+            msg = self.format(record)
+            tqdm.write(msg)
+        except Exception:
+            # fallback to standard stream if tqdm not available
+            print(self.format(record))
 
 
 def _ensure_logging_configured():
@@ -32,21 +50,32 @@ def _ensure_logging_configured():
         # Config noch nicht geladen → Default Debug
         conf_val = logging.DEBUG
 
-    logging.basicConfig(
-        level=conf_val,
-        format="%(asctime)s [%(levelname)s] %(filename)s:%(lineno)d %(funcName)s: %(message)s",
-        handlers=[
-            logging.FileHandler("app.log"),
-            logging.StreamHandler(),
-        ],
-    )
+    # Configure file handler and a tqdm-aware stream handler so
+    # logs are written above any tqdm progress bar.
+    fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(filename)s:%(lineno)d %(funcName)s: %(message)s")
+
+    fh = logging.FileHandler("app.log")
+    fh.setLevel(conf_val)
+    fh.setFormatter(fmt)
+
+    try:
+        # Use tqdm-aware handler
+        th = TqdmLoggingHandler()
+        th.setLevel(conf_val)
+        th.setFormatter(fmt)
+    except Exception:
+        th = logging.StreamHandler()
+        th.setLevel(conf_val)
+        th.setFormatter(fmt)
+
+    # Attach handlers to module logger
+    logger.setLevel(conf_val)
+    logger.addHandler(fh)
+    logger.addHandler(th)
     _logging_initialized = True
 
 
-# ------------------------------------------------------------
-# Dekorator: Laufzeit messen
-# ------------------------------------------------------------
-
+# decorator to log the time taken by any given function
 def log_time(stage_name: str):
     """Dekorator, um die Laufzeit einer Funktion zu messen und zu loggen."""
     def decorator(func):
@@ -93,16 +122,31 @@ def printv(message: str, level: str = "debug", **kwargs):
         logger.log(log_level, message, stacklevel=2, **kwargs)
 
 
-# ------------------------------------------------------------
-# Fortschrittsanzeige
-# ------------------------------------------------------------
 
+# show a persistent bottom progress bar using tqdm.
+# logs are routed above the bar using TqdmLoggingHandler.
 def progress_bar(current: int, total: int, bar_length: int = 20):
-    fraction = current / total if total > 0 else 0.0
+    
 
-    arrow = int(fraction * bar_length - 1) * '-' + '>' if total > 0 else '>'
-    padding = int(bar_length - len(arrow)) * ' '
+    global _tqdm_progress
 
-    ending = '\n' if current == total else '\r'
+    # create tqdm instance if needed or if total changed
+    if _tqdm_progress is None or getattr(_tqdm_progress, 'total', None) != total:
+        if _tqdm_progress is not None:
+            try:
+                _tqdm_progress.close()
+            except Exception:
+                pass
+        # use a filled bar format, let tqdm render the fill
+        bar_fmt = "{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}]"
+        _tqdm_progress = tqdm(total=total, leave=True, ncols=80, position=0, bar_format=bar_fmt, ascii=False)
 
-    printv(f'Progress: [{arrow}{padding}] {int(fraction*100)}%', end=ending)
+    # update bar (tqdm expects increments; set n directly and refresh)
+    try:
+        _tqdm_progress.n = int(current)
+        _tqdm_progress.refresh()
+        if current >= total:
+            _tqdm_progress.close()
+            _tqdm_progress = None
+    except Exception:
+        pass

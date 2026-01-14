@@ -98,7 +98,8 @@ def train_s_classifier(
             steps += 1
 
         if ep == 1 or ep == epochs:
-            printv(f"  [train] epoch {ep:02d}/{epochs}  loss={total/max(steps,1):.4f}", "info")
+            #printv(f"  [train] epoch {ep:02d}/{epochs}  loss={total/max(steps,1):.4f}", "debug")
+            pass
 
     return model
 
@@ -152,7 +153,7 @@ def estimate_pi_elkan_noto_crossfit(
     proba_oof = np.empty((nP + nU,), dtype=np.float32)
 
     for fold, (tr, te) in enumerate(kfold_indices(nP + nU, k_folds, rng), start=1):
-        printv(f"[fold {fold}/{k_folds}] train={len(tr)} test={len(te)}", "info")
+        #printv(f"[fold {fold}/{k_folds}] train={len(tr)} test={len(te)}", "debug")
 
         model = train_s_classifier(
             X_train=X_all[tr],
@@ -175,10 +176,10 @@ def estimate_pi_elkan_noto_crossfit(
     pi_hat = mu_hat / max(c_hat, eps)
     pi_hat = float(np.clip(pi_hat, 1e-6, 1.0 - 1e-6))
 
-    printv("Elkan–Noto (cross-fit) estimates", "info")
-    printv(f"  c_hat  = {c_hat:.6f}", "info")
-    printv(f"  mu_hat = {mu_hat:.6f}", "info")
-    printv(f"  pi_hat = {pi_hat:.6f}", "info")
+    printv("Elkan–Noto (cross-fit) estimates", "debug")
+    printv(f"  c_hat  = {c_hat:.6f}", "debug")
+    printv(f"  mu_hat = {mu_hat:.6f}", "debug")
+    printv(f"  pi_hat = {pi_hat:.6f}", "debug")
 
     return pi_hat, c_hat, mu_hat
 

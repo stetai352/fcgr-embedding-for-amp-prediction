@@ -1,6 +1,6 @@
 import numpy as np
 import pandas as pd
-import pyreadr
+
 from imblearn.over_sampling import SMOTE
 import os
 from collections import Counter
@@ -12,6 +12,7 @@ def load_fcgr_from_rds(filepath):
     Lädt eine einzelne .rds-Datei, die eine FCGR-Matrix enthält.
     """
     try:
+        import pyreadr
         result = pyreadr.read_r(filepath)
         matrix = result[None] 
         return np.array(matrix)

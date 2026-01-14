@@ -2,7 +2,6 @@ torch
 numpy 
 imbalanced-learn
 pandas
-pyreadr
 scikit-learn
 matplotlib
 seaborn
@@ -11,4 +10,5 @@ pyyaml
 h5py
 pulearn
 xgboost
+optuna
 umap-learn
