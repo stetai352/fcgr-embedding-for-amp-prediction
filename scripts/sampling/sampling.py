@@ -51,6 +51,7 @@ def run_sampler_over_hide_levels(
     out_dir: Path,
     hide_levels: List[float],
     optimize: bool = True,
+    encoding: str = "fcgr"
 ) -> None:
     """
     For each hide_pos_frac in hide_levels:
@@ -64,7 +65,7 @@ def run_sampler_over_hide_levels(
         sampler = sampler_ctor()
         sampler.hide_pos_frac = float(h)
 
-        out_path = out_dir / f"{sampler.name}_hide{int(100*h):02d}.h5"
+        out_path = out_dir / f"{sampler.name}_hide{int(100*h):02d}_{encoding}.h5"
 
         printv(
             f"[run] sampler={sampler.name} hide_pos_frac={h:.2f} -> {out_path}",
@@ -94,19 +95,22 @@ class Sampler:
 
     last_best_params: Dict[str, Any] = field(default_factory=dict)
 
-    def run_on_file(self, h5_in: Path, h5_out: Path, optimize: bool = False) -> Dict[str, Any]:
+    def run_on_file(self, h5_in: Path, h5_out: Path, optimize: bool = False, encoding: str = "X") -> Dict[str, Any]:
         random.seed(self.seed)
         np.random.seed(self.seed)
 
         with h5py.File(h5_in, "r") as hf:
-            X_h5 = hf["X"]
+            if encoding == "ohe":
+                X_h5 = hf["X_ohe"]
+            else:
+                X_h5 = hf["X"]
             y = hf["y"][:]
             seqs_raw = hf["seqs"][:]
             seqs = [s.decode() if isinstance(s, (bytes, bytearray)) else str(s) for s in seqs_raw]
 
             N, r1, r2 = X_h5.shape
-            if r1 != r2:
-                raise ValueError("X must be square (res,res).")
+            # if r1 != r2:
+            #     raise ValueError("X must be square (res,res).")
 
             pos = np.where(y == 1)[0]
             neg = np.where(y == 0)[0]

@@ -27,7 +27,7 @@ runtime:
   h5_name: "fcgr_kaos.h5"
 
 preprocessing:
-  preprocess: true
+  preprocess: false
   embedding: "ohe" #"ohe", "fcgr"
   fcgr_resolution: 32
   out_h5: "ohe_enc.h5"
@@ -52,13 +52,13 @@ training:
   learning_rate: 0.001
 
 sampling:
-  sample: false
+  sample: true
   resample: false
   encoding: "fcgr" #fcgr, ohe
   hide_pos_frac: 0.3
   hide_pos_fracs: [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50]
-  method: "none"
-  opt_method: "all"
+  method: "centroid"
+  opt_method: "none"
 
   # Subfolders under the active dataset output root (resolved in code)
   analysis_out_subdir: "analysis"
