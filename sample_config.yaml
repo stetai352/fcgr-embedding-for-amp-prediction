@@ -27,9 +27,11 @@ runtime:
   h5_name: "fcgr_kaos.h5"
 
 preprocessing:
-  preprocess: false
+  preprocess: true
+  #"ohe", "fcgr"
+  embedding: "ohe"
   fcgr_resolution: 32
-  out_h5: "fcgr_kaos.h5"
+  out_h5: "ohe_enc.h5"
 
 viz:
   input_file_unl: *data_fil_unl

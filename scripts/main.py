@@ -5,6 +5,7 @@ from helpers.config_loader import load_config, get_config
 from helpers.helpers import log_time, printv
 
 from preprocessing.build_fcgr_h5_kaos import peptidereactor_to_h5
+from preprocessing.generate_ohe import convert_h5_to_ohe, peptidereactor_to_ohe_all
 
 # Sampler registry (from sampling.py)
 from sampling.sampling import SAMPLERS
@@ -161,7 +162,10 @@ def convert_to_fcgr():
 def main():
     if config.get("preprocessing", {}).get("preprocess", False):
         printv("Starte Preprocessing Prozess...", "info")
-        convert_to_fcgr()
+        if config.get("preprocessing", {}).get("embedding", "fcgr") == "ohe":
+            peptidereactor_to_ohe_all()
+        else:
+            convert_to_fcgr()
 
     if config.get("sampling", {}).get("sample", False):
         printv("Starte Sampling Prozess...", "info")
