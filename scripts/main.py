@@ -5,7 +5,7 @@ from helpers.config_loader import load_config, get_config
 from helpers.helpers import log_time, printv
 
 from preprocessing.build_fcgr_h5_kaos import peptidereactor_to_h5
-from preprocessing.generate_ohe import convert_h5_to_ohe, peptidereactor_to_ohe_all
+from preprocessing.generate_ohe import peptidereactor_to_ohe_all
 
 # Sampler registry (from sampling.py)
 from sampling.sampling import SAMPLERS

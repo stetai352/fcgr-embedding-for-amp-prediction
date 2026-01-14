@@ -9,77 +9,61 @@ from helpers.helpers import printv
 AMINO_ACIDS = "ACDEFGHIKLMNPQRSTVWY"
 AA_TO_IDX = {aa: i for i, aa in enumerate(AMINO_ACIDS)}
 
-def convert_h5_to_ohe(input_path: str, output_path: str):
+def append_ohe_to_h5(h5_path: str):
     """
-    Liest eine H5 mit Sequenzen, bestimmt die max. Länge automatisch
-    und speichert One-Hot-Encoded Matrizen.
+    Öffnet eine existierende H5-Datei im Update-Modus ('r+'),
+    berechnet das One-Hot Encoding basierend auf den vorhandenen 'seqs'
+    und speichert es als neues Dataset 'X_ohe' in dieselbe Datei.
     
-    Output Shape: (N, 21, MaxLength)
+    Optional: Benennt das alte 'X' zu 'X_fcgr' um, damit Ordnung herrscht.
     """
     
-    if not os.path.exists(input_path):
-        raise FileNotFoundError(f"File not found: {input_path}")
+    if not os.path.exists(h5_path):
+        print(f"FEHLER: Datei nicht gefunden: {h5_path}")
+        return
 
-    print(f"--- Starte OHE Konvertierung ---")
-    print(f"Input:  {input_path}")
-    
-    with h5py.File(input_path, 'r') as f_in:
-        seqs_raw = f_in['seqs'][:]
-        y = f_in['y'][:]
+    print(f"Current: {h5_path}")
+    with h5py.File(h5_path, 'r+') as f:
         
-        # Falls seqs als Bytes gespeichert sind (H5 Standard), decodieren
+        
+        
+        
+        if "X_ohe" in f:
+            print("  'X_ohe' existiert bereits. Überspringe Berechnung.")
+            return
+
+        if "seqs" not in f:
+            print("  FEHLER: Keine 'seqs' in der H5 gefunden.")
+            return
+            
+        seqs_raw = f["seqs"][:]
+        # Bytes zu String decodieren
         seqs = [s.decode('utf-8') if isinstance(s, (bytes, bytearray)) else str(s) for s in seqs_raw]
+        N = len(seqs)
         
-    N = len(seqs)
-    
-    #maxlen
-    max_len = 0
-    for s in seqs:
-        if len(s) > max_len:
-            max_len = len(s)
-            
-    print(f"Max length: {max_len} AA")
-    print(f"#Samples: {N}")
-    
-    #20 AA + Special channel
-    n_channels = 21
-    
-    # Float32 ist wichtig für PyTorch später
-    encoding = np.zeros((N, n_channels, max_len), dtype=np.float32)
-    
-    
-    print("Encoding seqs...")
-    for i, seq in enumerate(tqdm(seqs)):
-        seq = seq.upper()
-        for pos, aa in enumerate(seq):
-            if pos >= max_len: 
-                break 
-            
-            if aa in AA_TO_IDX:
-                idx = AA_TO_IDX[aa]
-                encoding[i, idx, pos] = 1.0
-            else:
-                
-                encoding[i, 20, pos] = 1.0
-
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
-    print(f"Output: {output_path}")
-    
-    with h5py.File(output_path, 'w') as f_out:
-        # Encodings speichern
-        f_out.create_dataset("encoding", data=encoding, compression="gzip")
-        # Labels 1:1 kopieren
-        f_out.create_dataset("y", data=y)
-        # Original-Sequenzen auch behalten (gut fürs Debugging)
-        dt = h5py.string_dtype(encoding='utf-8')
-        f_out.create_dataset("seqs", data=np.array(seqs, dtype=object), dtype=dt)
+        max_len = max([len(s) for s in seqs])
+        print(f"  Berechne OHE (N={N}, MaxLen={max_len})...")
         
-        # Metadaten speichern
-        f_out.attrs["max_len"] = max_len
-        f_out.attrs["channels"] = n_channels
-        f_out.attrs["encoding_type"] = "one_hot_channels_first"
+        
+        X_ohe = np.zeros((N, 21, max_len), dtype=np.float32)
+        
+        for i, seq in enumerate(tqdm(seqs, leave=False)):
+            seq = seq.upper()
+            for pos, aa in enumerate(seq):
+                if aa in AA_TO_IDX:
+                    idx = AA_TO_IDX[aa]
+                    X_ohe[i, idx, pos] = 1.0
+                else:
+                    # Unbekannte AA auf Kanal 20
+                    X_ohe[i, 20, pos] = 1.0
+        
+        print("  Speichere 'X_ohe'...")
+        f.create_dataset("X_ohe", data=X_ohe, compression="gzip")
+        
+        f.attrs["max_len_ohe"] = max_len
+        f.attrs["channels_ohe"] = 21
 
-    print("Fertig!")
+    print("  Done.")
     
 def peptidereactor_to_ohe_all():
     """
@@ -88,7 +72,6 @@ def peptidereactor_to_ohe_all():
     """
     cfg = get_config()
 
-    # 1. Pfad holen
     peptidereactor_path = cfg["paths"]["peptidereactor"].get("data", None)
     if peptidereactor_path is None:
         raise ValueError("Peptidereactor Pfad ist nicht in der Konfigurationsdatei angegeben.")
@@ -99,8 +82,6 @@ def peptidereactor_to_ohe_all():
     if not peptidereactor_path.exists():
         raise FileNotFoundError(f"Ordner nicht gefunden: {peptidereactor_path}")
 
-    # 2. Durch alle Unterordner iterieren (jedes Problem: ACP, AMP, etc.)
-    # Wir filtern, sodass wir nur echte Ordner haben
     subdirs = [d for d in peptidereactor_path.iterdir() if d.is_dir()]
 
     if not subdirs:
@@ -119,28 +100,19 @@ def peptidereactor_to_ohe_all():
         # (Passen Sie den Namen an, falls er anders heißt, z.B. "balanced_dataset.h5")
         input_h5 = problem_dir / f"{problem_name}.h5" 
         
-        # Output: Die Zieldatei für das One-Hot Encoding
-        output_h5 = problem_dir / f"{problem_name}_ohe.h5"
 
         # Check ob Input da ist
         if not input_h5.exists():
             printv(f"Überspringe {problem_name}: Input-Datei fehlt ({input_h5.name})", "warning")
             continue
-        
-        # Check ob Output schon da ist (optional, spart Zeit)
-        if output_h5.exists():
-            printv(f"Überspringe {problem_name}: Output existiert bereits.", "debug")
-            # Falls du Überschreiben erzwingen willst, kommentiere die nächsten 2 Zeilen aus
-            continue 
 
         try:
             # Hier rufen wir DEINE Methode auf
-            convert_h5_to_ohe(str(input_h5), str(output_h5))
-            printv(f"Erfolg: {output_h5.name} erstellt.", "info")
+            append_ohe_to_h5(str(input_h5))
             
         except Exception as e:
             printv(f"Fehler bei {problem_name}: {e}", "error")
 
-    printv("Batch-Verarbeitung abgeschlossen.")
+    printv("All Done.")
 
 
