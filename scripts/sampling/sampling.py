@@ -65,7 +65,7 @@ def run_sampler_over_hide_levels(
         sampler = sampler_ctor()
         sampler.hide_pos_frac = float(h)
 
-        out_path = out_dir / f"{sampler.name}_hide{int(100*h):02d}_{encoding}.h5"
+        out_path = out_dir / f"{sampler.name}_{encoding}_hide{int(100*h):02d}.h5"
 
         printv(
             f"[run] sampler={sampler.name} hide_pos_frac={h:.2f} -> {out_path}",
@@ -150,7 +150,7 @@ class Sampler:
             else:
                 self.sample(X_flat, idx_P, idx_U, **extra_kwargs)
 
-            self._write_subset(h5_out, X_h5, seqs, idx_P)
+            self._write_subset(h5_out, X_h5, seqs, idx_P, embedding=encoding)
             return best
 
     # ---- scoring metric used by optimize (lower is better)
@@ -319,7 +319,7 @@ class Sampler:
     def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> None:
         raise NotImplementedError
 
-    def _write_subset(self, h5_out: Path, X_h5, seqs: List[str], idx_P_labeled: np.ndarray) -> None:
+    def _write_subset(self, h5_out: Path, X_h5, seqs: List[str], idx_P_labeled: np.ndarray, embedding: str = "fcgr") -> None:
         if self.idx_pos_keep.size == 0:
             self.idx_pos_keep = idx_P_labeled.copy()
         if self.idx_neg_keep.size == 0:
@@ -343,6 +343,7 @@ class Sampler:
             hf.attrs["sampler"] = self.name
             hf.attrs["hide_pos_frac"] = float(self.hide_pos_frac)
             tn_rate, fn_rate, tn_recall = self.tn_fn_tnrecall()
+            hf.attrs["embedding"] = embedding
             hf.attrs["tn_rate"] = float(tn_rate)
             hf.attrs["fn_rate"] = float(fn_rate)
             hf.attrs["tn_recall"] = float(tn_recall)

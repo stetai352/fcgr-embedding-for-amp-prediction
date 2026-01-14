@@ -10,7 +10,10 @@ import numpy as np
 import h5py
 import pandas as pd
 import matplotlib.pyplot as plt
-
+import sys
+_project_root = Path(__file__).resolve().parents[2]
+if str(_project_root) not in sys.path:
+    sys.path.insert(0, str(_project_root))
 from scripts.helpers.config_loader import load_config, get_config
 from scripts.helpers.helpers import printv, log_time
 
@@ -96,19 +99,26 @@ def _infer_base_from_stem(
 
     Returns <base>
     """
+    
+    embedding = "unknown"
+    if "_ohe" in stem:
+        embedding = "ohe"
+        stem = stem.replace("_ohe", "")
+    if "_fcgr" in stem:
+        embedding = "fcgr"
+        stem = stem.replace("_fcgr", "")
     stem_no_hide = re.sub(r"_hide\d{2}$", "", stem)
-
     if sampler:
         suf = "_" + sampler
         if stem_no_hide.endswith(suf):
-            return stem_no_hide[: -len(suf)]
+            return stem_no_hide[: -len(suf)], embedding
 
     for s in sorted(known, key=len, reverse=True):
         suf = "_" + s
         if stem_no_hide.endswith(suf):
-            return stem_no_hide[: -len(suf)]
+            return stem_no_hide[: -len(suf)], embedding
 
-    return stem_no_hide or None
+    return stem_no_hide, embedding
 
 
 # -------------------------------
@@ -268,7 +278,7 @@ def compare_sampling_and_plot():
             except Exception:
                 pass
 
-        base = _infer_base_from_stem(stem, sampler, strategies)
+        base, embedding = _infer_base_from_stem(stem, sampler, strategies)
         if base is None:
             printv(f"[SKIP] Could not infer base name: {h5_sample}", "debug")
             continue

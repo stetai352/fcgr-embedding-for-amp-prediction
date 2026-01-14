@@ -34,11 +34,18 @@ import matplotlib.pyplot as plt
 def _parse_strategy_and_params(stem: str, strategies):
     for strat in strategies:
         token = "_" + strat
+        embedding = "unknown"
+        if "_ohe" in stem:
+            embedding = "ohe"
+            stem = stem.replace("_ohe", "")
+        if "_fcgr" in stem:
+            embedding = "fcgr"
+            stem = stem.replace("_fcgr", "")
         if token in stem:
             prefix, rest = stem.split(token, 1)
             base_stem = prefix.rstrip("_")
             param_suffix = rest.lstrip("_")
-            return base_stem, strat, param_suffix
+            return base_stem, strat, param_suffix, embedding
     return None, None, None
 
 def _compute_counts(y_orig, y_samp, orig_idx):
@@ -132,7 +139,7 @@ if __name__ == "__main__":
         rel_dir = rel_path.parent
         stem = rel_path.stem
 
-        base_stem, strategy, param_suffix = _parse_strategy_and_params(stem, strategies)
+        base_stem, strategy, param_suffix, embedding = _parse_strategy_and_params(stem, strategies)
         if base_stem is None:
             strategy = "unknown"
             base_stem = stem
@@ -152,8 +159,8 @@ if __name__ == "__main__":
                 y_orig = hf_orig["y"][:]
                 y_samp = hf_samp["y"][:]
                 orig_idx = hf_samp["orig_idx"][:]
-                fn_rate = hf_samp["fn_rate"][:]
-                tn_recall = hf_samp["tn_recall"][:]
+                fn_rate = hf_samp.attrs.get("fn_rate", None)
+                tn_recall = hf_samp.attrs.get("tn_recall", None)
         except Exception as e:
             printv(f"[SKIP] Error reading H5 pair {orig_h5} / {h5_sample}: {e}", "warning")
             continue

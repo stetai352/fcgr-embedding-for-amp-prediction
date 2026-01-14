@@ -133,7 +133,7 @@ def sample_data():
                     f"Starte Sampling '{name}' hide={hide:.2f} auf Datei: {h5_in}",
                     "debug",
                 )
-                h5_out = out_dir / f"{stem}_{name}_hide{int(round(hide * 100)):02d}_{config["sampling"]["encoding"]}.h5"
+                h5_out = out_dir / f"{stem}_{config["sampling"]["encoding"]}_{name}_hide{int(round(hide * 100)):02d}.h5"
                 sampler.run_on_file(h5_in, h5_out, optimize=False,encoding = config["sampling"]["encoding"])
 
             # ---- optimized runs (optional) ----
