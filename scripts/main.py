@@ -133,7 +133,7 @@ def sample_data():
                     f"Starte Sampling '{name}' qn={qn:.2f} auf Datei: {h5_in}",
                     "debug",
                 )
-                h5_out = out_dir / f"{stem}_{config["sampling"]["encoding"]}{name}_qn{int(round(qn * 100)):02d}.h5"
+                h5_out = out_dir / f"{stem}_{config["sampling"]["encoding"]}_{name}_qn{int(round(qn * 100)):02d}.h5"
                 sampler.run_on_file(h5_in, h5_out, optimize=False)
 
             # ---- optimized runs (optional) ----
