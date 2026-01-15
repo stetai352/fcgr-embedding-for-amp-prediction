@@ -46,7 +46,7 @@ if str(_project_root) not in sys.path:
 from scripts.helpers.config_loader import load_config, get_config
 from scripts.helpers.helpers import printv, log_time
 
-
+encoding = "ohe"
 def _parse_strategy_and_params(stem: str, strategies):
     """
     Robustly detect strategy and parameter suffix in the filename stem.
@@ -62,13 +62,20 @@ def _parse_strategy_and_params(stem: str, strategies):
     """
     for strat in strategies:
         token = "_" + strat
+        embedding = "unknown"
+        if "_ohe" in stem:
+            embedding = "ohe"
+            stem = stem.replace("_ohe", "")
+        if "_fcgr" in stem:
+            embedding = "fcgr"
+            stem = stem.replace("_fcgr", "")
         if token in stem:
             prefix, rest = stem.split(token, 1)
             base_stem = prefix
             # Strip leading underscores from the remaining part to get parameter descriptor
             param_suffix = rest.lstrip("_")
-            return base_stem, strat, param_suffix
-    return None, None, None
+            return base_stem, strat, param_suffix, embedding
+    return None, None, None, None
 
 
 def _extract_q_rn(param_config: str):
@@ -196,7 +203,7 @@ def compare_sampling_and_plot():
         rel_dir = rel_path.parent
         stem = rel_path.stem
 
-        base_stem, strategy, param_suffix = _parse_strategy_and_params(stem, strategies)
+        base_stem, strategy, param_suffix, embedding = _parse_strategy_and_params(stem, strategies)
         if base_stem is None:
             printv(f"[SKIP] Could not parse strategy from filename: {h5_sample}", "debug")
             continue

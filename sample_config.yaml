@@ -28,8 +28,9 @@ runtime:
 
 preprocessing:
   preprocess: false
+  embedding: "ohe" #"ohe", "fcgr"
   fcgr_resolution: 32
-  out_h5: "fcgr_kaos.h5"
+  out_h5: "ohe_enc.h5"
 
 viz:
   input_file_unl: *data_fil_unl
@@ -53,7 +54,7 @@ training:
 sampling:
   sample: true
   resample: false
-
+  encoding: "fcgr" #fcgr, ohe
   unlabeled_qn: 0.0
   unlabeled_qns: [0.05, 0.10, 0.15, 0.20, 0.25, 0.30,0.35, 0.40, 0.45,0.50,0.55, 0.60, 0.65,0.70,0.75,0.8,0.85 ]
   method: "none"
