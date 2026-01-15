@@ -43,32 +43,32 @@ def pick_k(q: float, nU: int, rn_min: int) -> int:
     return min(max(int(math.ceil(q * nU)), rn_min, 1), nU)
 
 # -------------------------------------------------
-# Run sampler for multiple hide_pos_frac values
+# Run sampler for multiple unlabeled_qn values
 # -------------------------------------------------
-def run_sampler_over_hide_levels(
+def run_sampler_over_qn_levels(
     sampler_ctor,
     h5_in: Path,
     out_dir: Path,
-    hide_levels: List[float],
+    qn_levels: List[float],
     optimize: bool = True,
     encoding: str = "fcgr"
 ) -> None:
     """
-    For each hide_pos_frac in hide_levels:
+    For each unlabeled_qn in qn_levels:
       - runs sampler
       - optimizes q_rn (if optimize=True)
-      - writes ONE H5 file per hide level
+      - writes ONE H5 file per qn level
     """
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    for h in hide_levels:
+    for h in qn_levels:
         sampler = sampler_ctor()
-        sampler.hide_pos_frac = float(h)
+        sampler.unlabeled_qn = float(h)
 
-        out_path = out_dir / f"{sampler.name}_{encoding}_hide{int(100*h):02d}.h5"
+        out_path = out_dir / f"{sampler.name}_{encoding}_qn{int(100*h):02d}.h5"
 
         printv(
-            f"[run] sampler={sampler.name} hide_pos_frac={h:.2f} -> {out_path}",
+            f"[run] sampler={sampler.name} unlabeled_qn={h:.2f} -> {out_path}",
             "info",
         )
 
@@ -85,7 +85,7 @@ def run_sampler_over_hide_levels(
 class Sampler:
     name: str
     seed: int = 123
-    hide_pos_frac: float = 0.0
+    unlabeled_qn: float = 0.0
 
     # set during run
     true_pos: np.ndarray = field(default_factory=lambda: np.array([], dtype=np.int64))
@@ -119,15 +119,16 @@ class Sampler:
 
             self.true_pos, self.true_neg = pos.copy(), neg.copy()
 
-            # PU corruption: hide some positives into U
+            # PU corruption: hiding some positives into U so there is a qn quantile of negatives in U
             idx_P, idx_U = pos, neg
-            if self.hide_pos_frac > 0:
-                n_hide = int(round(self.hide_pos_frac * len(pos)))
-                n_hide = min(max(n_hide, 0), len(pos) - 1)
-                if n_hide:
-                    hide = np.random.choice(pos, size=n_hide, replace=False)
-                    idx_P = np.setdiff1d(pos, hide)
-                    idx_U = np.concatenate([neg, hide])
+            if self.unlabeled_qn > 0.0:
+                # Calculate how many positives to hide to achieve unlabeled_qn quantile in U
+                n_qn = int(round(self.unlabeled_qn * len(pos)))
+                n_qn = min(max(n_qn, 1), len(pos) - 1)
+                
+                qn = np.random.choice(pos, size=n_qn, replace=False)
+                idx_P = np.setdiff1d(pos, qn)
+                idx_U = np.concatenate([neg, qn])
 
             if len(idx_P) == 0:
                 raise RuntimeError("After hiding positives, no labeled positives remain.")
@@ -237,7 +238,7 @@ class Sampler:
         sk = extra_sample_kwargs or {}
         # parameters for early stopping and max trials
         dec_precision = 4  # decimal precision to which floating params get optimized
-        n_trials_max = 30+30 * len(space) 
+        n_trials_max = 20+20 * len(space) 
         
         # defining how the sampling and scoring is done for a given trial 
         def objective(trial: optuna.Trial) -> float:
@@ -341,7 +342,7 @@ class Sampler:
             hf.create_dataset("seqs", data=np.array(seqs_new, dtype=h5py.string_dtype()))
             hf.create_dataset("orig_idx", data=keep, dtype=np.int64)
             hf.attrs["sampler"] = self.name
-            hf.attrs["hide_pos_frac"] = float(self.hide_pos_frac)
+            hf.attrs["unlabeled_qn"] = float(self.unlabeled_qn) if hasattr(self, "unlabeled_qn") else 0.
             tn_rate, fn_rate, tn_recall = self.tn_fn_tnrecall()
             hf.attrs["embedding"] = embedding
             hf.attrs["tn_rate"] = float(tn_rate)
@@ -863,7 +864,7 @@ class SelfTrainingSampler(QRNSampler):
 
     def _seed_rn(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray) -> np.ndarray:
         if self.init_sampler == "decoy":
-            s = DecoySampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            s = DecoySampler(seed=self.seed, unlabeled_qn=self.unlabeled_qn)
             s.num_round = int(getattr(self, "seed_num_round", 150))
             s.sample(
                 X_flat, idx_P, idx_U,
@@ -873,22 +874,22 @@ class SelfTrainingSampler(QRNSampler):
             return s.idx_neg_keep
 
         if self.init_sampler == "centroid":
-            s = CentroidSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            s = CentroidSampler(seed=self.seed, unlabeled_qn=self.unlabeled_qn)
             s.sample(X_flat, idx_P, idx_U, q_rn=float(self.init_q_rn))
             return s.idx_neg_keep
 
         if self.init_sampler == "iforest":
-            s = IsolationForestSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            s = IsolationForestSampler(seed=self.seed, unlabeled_qn=self.unlabeled_qn)
             s.sample(X_flat, idx_P, idx_U, q_rn=float(self.init_q_rn))
             return s.idx_neg_keep
 
         if self.init_sampler == "ocsvm":
-            s = OCSVMSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            s = OCSVMSampler(seed=self.seed, unlabeled_qn=self.unlabeled_qn)
             s.sample(X_flat, idx_P, idx_U, q_rn=float(self.init_q_rn))
             return s.idx_neg_keep
 
         if self.init_sampler == "nnpu":
-            s = NNPUSampler(seed=self.seed, hide_pos_frac=self.hide_pos_frac)
+            s = NNPUSampler(seed=self.seed, unlabeled_qn=self.unlabeled_qn)
             s.sample(X_flat, idx_P, idx_U, q_rn=float(self.init_q_rn), model_path_hint=None, cache_key=None)
             return s.idx_neg_keep
 

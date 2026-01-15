@@ -37,10 +37,10 @@ def _read_sampler_attr(p: Path) -> str | None:
         return None
 
 
-def _read_hide_frac(p: Path) -> float | None:
+def _read_qn_frac(p: Path) -> float | None:
     try:
         with h5py.File(p, "r") as hf:
-            h = hf.attrs.get("hide_pos_frac", None)
+            h = hf.attrs.get("qn_pos_frac", None)
             return float(h) if h is not None else None
     except Exception:
         return None
@@ -94,7 +94,7 @@ def _infer_base_from_stem(
 ) -> str | None:
     """
     Expected sampled filename patterns:
-      <base>_<sampler>_hideXX
+      <base>_<sampler>_qnXX
       <base>_<sampler>
 
     Returns <base>
@@ -107,18 +107,19 @@ def _infer_base_from_stem(
     if "_fcgr" in stem:
         embedding = "fcgr"
         stem = stem.replace("_fcgr", "")
-    stem_no_hide = re.sub(r"_hide\d{2}$", "", stem)
+    stem_no_qn = re.sub(r"_qn\d{2}$", "", stem)
+
     if sampler:
         suf = "_" + sampler
-        if stem_no_hide.endswith(suf):
-            return stem_no_hide[: -len(suf)], embedding
+        if stem_no_qn.endswith(suf):
+            return stem_no_qn[: -len(suf)], embedding
 
     for s in sorted(known, key=len, reverse=True):
         suf = "_" + s
-        if stem_no_hide.endswith(suf):
-            return stem_no_hide[: -len(suf)], embedding
+        if stem_no_qn.endswith(suf):
+            return stem_no_qn[: -len(suf)], embedding
 
-    return stem_no_hide, embedding
+    return stem_no_qn, embedding
 
 
 # -------------------------------
@@ -249,9 +250,9 @@ def compare_sampling_and_plot():
         stem = rel_path.stem
 
         sampler = _read_sampler_attr(h5_sample)
-        hide_frac = _read_hide_frac(h5_sample)
-        if hide_frac is None:
-            printv(f"[SKIP] Missing hide_pos_frac attr: {h5_sample}", "warning")
+        qn_frac = _read_qn_frac(h5_sample)
+        if qn_frac is None:
+            printv(f"[SKIP] Missing qn_pos_frac attr: {h5_sample}", "warning")
             continue
 
         if sampler is None:
@@ -328,7 +329,7 @@ def compare_sampling_and_plot():
         tp_pos_frac_true_pos = tp_pos / true_pos if true_pos else 0.0
 
         rows.append([
-            str(rel_dir), base, sampler, float(hide_frac),
+            str(rel_dir), base, sampler, float(qn_frac),
             q_rn, rn_min,
             len(y_orig), true_pos, true_neg,
             len(y_samp), sampled_pos, sampled_neg,
@@ -357,7 +358,7 @@ def compare_sampling_and_plot():
     # -------------------------------
     csv_path = analysis_dir / "sampling_true_label_comparison.csv"
     header = [
-        "dataset_dir", "base_name", "strategy", "hide_pos_frac",
+        "dataset_dir", "base_name", "strategy", "qn_pos_frac",
         "q_rn", "rn_min",
         "N_orig", "true_pos", "true_neg",
         "N_sampled", "sampled_pos", "sampled_neg",
@@ -374,13 +375,13 @@ def compare_sampling_and_plot():
     printv(f"CSV report saved to: {csv_path}", "info")
 
     df = pd.read_csv(csv_path)
-    df["hide_label"] = df["hide_pos_frac"].apply(lambda h: f"hide{int(round(h * 100)):02d}")
+    df["qn_label"] = df["qn_pos_frac"].apply(lambda h: f"qn{int(round(h * 100)):02d}")
 
-    # Summary across ALL hides
+    # Summary across ALL qns
     summary_all = _summary_by_strategy(df)
-    summary_csv_all = analysis_dir / "sampling_strategy_summary_ALL_hides.csv"
+    summary_csv_all = analysis_dir / "sampling_strategy_summary_ALL_qns.csv"
     summary_all.to_csv(summary_csv_all, index=False)
-    printv(f"Summary (ALL hides) saved to: {summary_csv_all}", "info")
+    printv(f"Summary (ALL qns) saved to: {summary_csv_all}", "info")
 
     label_fs = 8
     plot_specs = [
@@ -394,32 +395,32 @@ def compare_sampling_and_plot():
     q_plot_spec = ("q_rn", "q_rn (chosen by optimize)", "Chosen q_rn per strategy", "sampling_q_rn")
 
     # -------------------------------------------------
-    # Create separate plots per hide level
+    # Create separate plots per qn level
     # -------------------------------------------------
-    hide_labels = sorted(df["hide_label"].unique())
-    for hide_label in hide_labels:
-        df_h = df[df["hide_label"] == hide_label].copy()
+    qn_labels = sorted(df["qn_label"].unique())
+    for qn_label in qn_labels:
+        df_h = df[df["qn_label"] == qn_label].copy()
         if df_h.empty:
             continue
 
-        hide_dir = analysis_dir / hide_label
-        hide_dir.mkdir(parents=True, exist_ok=True)
+        qn_dir = analysis_dir / qn_label
+        qn_dir.mkdir(parents=True, exist_ok=True)
 
         strategies_for_plot = sorted(df_h["strategy"].unique())
 
-        # Save summary per hide
+        # Save summary per qn
         summary_h = _summary_by_strategy(df_h)
-        summary_csv_h = hide_dir / f"sampling_strategy_summary_{hide_label}.csv"
+        summary_csv_h = qn_dir / f"sampling_strategy_summary_{qn_label}.csv"
         summary_h.to_csv(summary_csv_h, index=False)
-        printv(f"Summary ({hide_label}) saved to: {summary_csv_h}", "info")
+        printv(f"Summary ({qn_label}) saved to: {summary_csv_h}", "info")
 
-        # q_rn boxplot per hide (raw, across all problems)
+        # q_rn boxplot per qn (raw, across all problems)
         _box(
             frame=df_h,
             metric=q_plot_spec[0],
             ylabel=q_plot_spec[1],
-            title=f"{q_plot_spec[2]} ({hide_label})",
-            out_path=hide_dir / f"{q_plot_spec[3]}_boxplot_{hide_label}.png",
+            title=f"{q_plot_spec[2]} ({qn_label})",
+            out_path=qn_dir / f"{q_plot_spec[3]}_boxplot_{qn_label}.png",
             strategies_for_plot=strategies_for_plot,
             label_fs=label_fs,
             ylim=(0.0, 1.0),
@@ -437,8 +438,8 @@ def compare_sampling_and_plot():
                     df_plot,
                     metric,
                     ylabel,
-                    f"{title} ({hide_label}, avg over problems)",
-                    hide_dir / f"{prefix}_boxplot_{hide_label}_AVG_over_problems.png",
+                    f"{title} ({qn_label}, avg over problems)",
+                    qn_dir / f"{prefix}_boxplot_{qn_label}_AVG_over_problems.png",
                     strategies_for_plot=strategies_for_plot,
                     label_fs=label_fs,
                     ylim=(0.0, 1.05),
@@ -449,15 +450,15 @@ def compare_sampling_and_plot():
                 frame=df_plot,
                 metric="q_rn",
                 ylabel="q_rn (avg over problems)",
-                title=f"Chosen q_rn ({hide_label}, avg over problems)",
-                out_path=hide_dir / f"{q_plot_spec[3]}_boxplot_{hide_label}_AVG_over_problems.png",
+                title=f"Chosen q_rn ({qn_label}, avg over problems)",
+                out_path=qn_dir / f"{q_plot_spec[3]}_boxplot_{qn_label}_AVG_over_problems.png",
                 strategies_for_plot=strategies_for_plot,
                 label_fs=label_fs,
                 ylim=(0.0, 1.0),
             )
 
         elif plot_mode == "separate":
-            per_problem_dir = hide_dir / separate_dirname
+            per_problem_dir = qn_dir / separate_dirname
             per_problem_dir.mkdir(parents=True, exist_ok=True)
 
             for prob in sorted(df_h["base_name"].unique()):
@@ -473,8 +474,8 @@ def compare_sampling_and_plot():
                         df_prob,
                         metric,
                         ylabel,
-                        f"{title} ({hide_label}, problem: {prob})",
-                        per_problem_dir / f"{prefix}_boxplot_{hide_label}_problem_{safe}.png",
+                        f"{title} ({qn_label}, problem: {prob})",
+                        per_problem_dir / f"{prefix}_boxplot_{qn_label}_problem_{safe}.png",
                         strategies_for_plot=strategies_for_plot,
                         label_fs=label_fs,
                         ylim=(0.0, 1.05),
@@ -485,8 +486,8 @@ def compare_sampling_and_plot():
                     frame=df_prob,
                     metric="q_rn",
                     ylabel="q_rn (chosen by optimize)",
-                    title=f"Chosen q_rn ({hide_label}, problem: {prob})",
-                    out_path=per_problem_dir / f"{q_plot_spec[3]}_boxplot_{hide_label}_problem_{safe}.png",
+                    title=f"Chosen q_rn ({qn_label}, problem: {prob})",
+                    out_path=per_problem_dir / f"{q_plot_spec[3]}_boxplot_{qn_label}_problem_{safe}.png",
                     strategies_for_plot=strategies_for_plot,
                     label_fs=label_fs,
                     ylim=(0.0, 1.0),

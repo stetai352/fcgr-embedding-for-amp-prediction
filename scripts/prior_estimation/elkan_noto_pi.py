@@ -1,6 +1,26 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+"""
+Elkan–Noto (cross-fitted) prior estimation for PU learning with minimal robustness upgrades:
+
+Minimal changes added:
+1) pos_weight in BCEWithLogitsLoss for S-classifier (handles imbalance as hide increases)
+2) Temperature scaling (calibration) using a held-out calibration split from the training fold
+3) Repeat hiding R times per hide level and average results (more robust vs one hide draw)
+4) Separate-fold cross-fitting for P and U (folds built independently for P and U, then paired per fold)
+
+Output JSON:
+- Keeps "pi_hat", "c_hat", "mu_hat" as the MEAN over repeats (so your visualization script still works)
+- Adds "pi_hat_std", "c_hat_std", "mu_hat_std"
+- Adds "repeats" list with per-repeat values
+
+Place this script in the same folder as your prior estimation scripts and run as before.
+
+Example:
+  python3 scripts/prior_estimation/elkan_noto_crossfit.py --config sample_config.yaml
+"""
+
 # --- make scripts/ importable so "helpers" resolves to scripts/helpers ---
 import sys
 from pathlib import Path
@@ -43,7 +63,8 @@ class MLP(nn.Module):
 
 
 @torch.no_grad()
-def predict_proba(model: nn.Module, X_np: np.ndarray, device: str = "cpu", batch_size: int = 8192) -> np.ndarray:
+def predict_logits(model: nn.Module, X_np: np.ndarray, device: str = "cpu", batch_size: int = 8192) -> np.ndarray:
+    """Return raw logits (not sigmoid) for stability / temperature scaling."""
     model.eval()
     X_t = torch.from_numpy(X_np).float()
     out = np.empty((X_np.shape[0],), dtype=np.float32)
@@ -51,9 +72,59 @@ def predict_proba(model: nn.Module, X_np: np.ndarray, device: str = "cpu", batch
     for i in range(0, X_np.shape[0], batch_size):
         xb = X_t[i:i + batch_size].to(device)
         logits = model(xb)
-        out[i:i + batch_size] = torch.sigmoid(logits).cpu().numpy()
+        out[i:i + batch_size] = logits.detach().cpu().numpy()
 
     return out
+
+
+def _split_train_cal(
+    n: int,
+    rng: np.random.Generator,
+    calib_frac: float,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Return train_idx, calib_idx within [0..n-1]."""
+    idx = np.arange(n)
+    rng.shuffle(idx)
+    n_cal = int(round(calib_frac * n))
+    n_cal = max(1, min(n_cal, n - 1))  # keep at least 1 train + 1 cal when possible
+    cal_idx = idx[:n_cal]
+    tr_idx = idx[n_cal:]
+    return tr_idx, cal_idx
+
+
+def _fit_temperature_scaling(
+    logits_cal: torch.Tensor,
+    y_cal: torch.Tensor,
+    device: str,
+    max_iter: int = 100,
+) -> float:
+    """
+    Fit scalar temperature T > 0 to minimize NLL on calibration data.
+    Uses LBFGS on log(T) for stability.
+
+    Returns T as python float.
+    """
+    # logT parameter so T=exp(logT) > 0
+    logT = torch.zeros((), device=device, requires_grad=True)
+
+    criterion = nn.BCEWithLogitsLoss()
+
+    optimizer = optim.LBFGS([logT], lr=0.5, max_iter=max_iter, line_search_fn="strong_wolfe")
+
+    def closure():
+        optimizer.zero_grad()
+        T = torch.exp(logT)
+        scaled_logits = logits_cal / T
+        loss = criterion(scaled_logits, y_cal)
+        loss.backward()
+        return loss
+
+    optimizer.step(closure)
+
+    T = float(torch.exp(logT).detach().cpu().item())
+    # clamp to sane range to avoid extreme scaling
+    T = float(np.clip(T, 0.05, 20.0))
+    return T
 
 
 def train_s_classifier(
@@ -64,29 +135,64 @@ def train_s_classifier(
     batch_size: int = 512,
     lr: float = 1e-3,
     hidden_dim: int = 256,
-) -> nn.Module:
+    dropout: float = 0.3,
+    use_temperature_scaling: bool = True,
+    calib_frac: float = 0.10,
+    seed: int = 123,
+) -> Tuple[nn.Module, float]:
     """
-    Train an S-classifier to distinguish labeled positives (S=1) vs unlabeled (S=0).
+    Train an S-classifier to distinguish labeled positives (S=1) vs unlabeled (S=0),
+    with:
+      - pos_weight to address imbalance
+      - optional temperature scaling (calibration) on held-out calibration subset
+
+    Returns: (model, temperature_T)
+      where T=1.0 if temperature scaling is disabled.
     """
     n, d = X_train.shape
-    model = MLP(d, hidden_dim=hidden_dim).to(device)
+    model = MLP(d, hidden_dim=hidden_dim, dropout=dropout).to(device)
+
+    # ---- pos_weight for imbalance ----
+    s_train_np = np.asarray(s_train).astype(np.float32)
+    n_pos = float((s_train_np == 1).sum())
+    n_neg = float((s_train_np == 0).sum())
+    # avoid div by zero; should not happen in your setup
+    pos_weight_val = (n_neg / max(n_pos, 1.0))
+    pos_weight = torch.tensor([pos_weight_val], device=device)
+
+    loss_fn = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
     opt = optim.Adam(model.parameters(), lr=lr)
-    loss_fn = nn.BCEWithLogitsLoss()
 
-    X_t = torch.from_numpy(X_train).float().to(device)
-    s_t = torch.from_numpy(s_train).float().to(device)
+    # tensorize
+    X_t_all = torch.from_numpy(X_train).float().to(device)
+    s_t_all = torch.from_numpy(s_train_np).float().to(device)
 
+    # ---- calibration split (inside this fold's training data) ----
+    T = 1.0
+    if use_temperature_scaling and n >= 20:
+        rng = np.random.default_rng(seed)
+        tr_idx, cal_idx = _split_train_cal(n, rng, calib_frac=float(calib_frac))
+        X_t = X_t_all[tr_idx]
+        s_t = s_t_all[tr_idx]
+        X_cal = X_t_all[cal_idx]
+        s_cal = s_t_all[cal_idx]
+    else:
+        X_t = X_t_all
+        s_t = s_t_all
+        X_cal = None
+        s_cal = None
+
+    # ---- train ----
+    n_tr = X_t.shape[0]
     for ep in range(1, epochs + 1):
         model.train()
-        perm = torch.randperm(n, device=device)
-        X_t_ep = X_t[perm]
-        s_t_ep = s_t[perm]
+        perm = torch.randperm(n_tr, device=device)
+        X_ep = X_t[perm]
+        y_ep = s_t[perm]
 
-        total = 0.0
-        steps = 0
-        for i in range(0, n, batch_size):
-            xb = X_t_ep[i:i + batch_size]
-            yb = s_t_ep[i:i + batch_size]
+        for i in range(0, n_tr, batch_size):
+            xb = X_ep[i:i + batch_size]
+            yb = y_ep[i:i + batch_size]
 
             opt.zero_grad()
             logits = model(xb)
@@ -94,29 +200,48 @@ def train_s_classifier(
             loss.backward()
             opt.step()
 
-            total += float(loss.item())
-            steps += 1
+    # ---- temperature scaling fit ----
+    if use_temperature_scaling and (X_cal is not None) and (s_cal is not None) and X_cal.shape[0] >= 10:
+        model.eval()
+        with torch.no_grad():
+            logits_cal = model(X_cal)
+        # fit T on calibration set
+        T = _fit_temperature_scaling(
+            logits_cal=logits_cal.detach(),
+            y_cal=s_cal.detach(),
+            device=device,
+            max_iter=80,
+        )
 
-        if ep == 1 or ep == epochs:
-            #printv(f"  [train] epoch {ep:02d}/{epochs}  loss={total/max(steps,1):.4f}", "debug")
-            pass
-
-    return model
+    return model, float(T)
 
 
-# ------------------------- Elkan–Noto with cross-fitting ------------------------- #
+def predict_proba_with_temperature(
+    model: nn.Module,
+    X_np: np.ndarray,
+    device: str = "cpu",
+    batch_size: int = 8192,
+    temperature_T: float = 1.0,
+) -> np.ndarray:
+    """
+    Predict calibrated probabilities:
+      p = sigmoid(logits / T)
+    """
+    logits = predict_logits(model, X_np, device=device, batch_size=batch_size)
+    logits = logits / max(float(temperature_T), 1e-6)
+    return 1.0 / (1.0 + np.exp(-logits))
 
-def kfold_indices(n: int, k: int, rng: np.random.Generator):
+
+# ------------------------- Elkan–Noto with separate-fold cross-fitting ------------------------- #
+
+def _make_k_folds_indices(n: int, k: int, rng: np.random.Generator) -> List[np.ndarray]:
     idx = np.arange(n)
     rng.shuffle(idx)
     folds = np.array_split(idx, k)
-    for i in range(k):
-        test_idx = folds[i]
-        train_idx = np.concatenate([folds[j] for j in range(k) if j != i])
-        yield train_idx, test_idx
+    return [f.astype(np.int64) for f in folds]
 
 
-def estimate_pi_elkan_noto_crossfit(
+def estimate_pi_elkan_noto_crossfit_separate_folds(
     X_P: np.ndarray,
     X_U: np.ndarray,
     k_folds: int = 5,
@@ -125,58 +250,86 @@ def estimate_pi_elkan_noto_crossfit(
     batch_size: int = 512,
     lr: float = 1e-3,
     hidden_dim: int = 256,
+    dropout: float = 0.3,
     seed: int = 123,
+    use_temperature_scaling: bool = True,
+    calib_frac: float = 0.10,
 ) -> Tuple[float, float, float]:
     """
-    Cross-fitted Elkan–Noto:
-      - train S-classifier on (P vs U)
-      - get out-of-fold P(S=1|x)
-      - compute:
-          c_hat  = E_P[ P(S=1|X) ]
-          mu_hat = E_U[ P(S=1|X) ]
-          pi_hat = mu_hat / c_hat
+    Separate-fold cross-fitting Elkan–Noto:
+
+    - Build k folds for P and k folds for U independently.
+    - For fold i:
+        train on P\fold_i and U\fold_i
+        predict on P_fold_i and U_fold_i (OOF)
+    - Compute:
+        c_hat  = mean_{P} p(s=1|x)
+        mu_hat = mean_{U} p(s=1|x)
+        pi_hat = mu_hat / c_hat
+
     Returns: (pi_hat, c_hat, mu_hat)
     """
     if k_folds < 2:
         raise ValueError("k_folds must be >= 2 for cross-fitting.")
 
     rng = np.random.default_rng(seed)
-
-    nP, d = X_P.shape
+    nP = X_P.shape[0]
     nU = X_U.shape[0]
+    d = X_P.shape[1]
     printv(f"P={nP}, U={nU}, D={d}, folds={k_folds}", "info")
 
-    X_all = np.vstack([X_P, X_U]).astype(np.float32)
-    s_all = np.concatenate([np.ones(nP, dtype=np.float32), np.zeros(nU, dtype=np.float32)])
-    is_pos = np.concatenate([np.ones(nP, dtype=bool), np.zeros(nU, dtype=bool)])
+    folds_P = _make_k_folds_indices(nP, k_folds, rng)
+    folds_U = _make_k_folds_indices(nU, k_folds, rng)
 
-    proba_oof = np.empty((nP + nU,), dtype=np.float32)
+    proba_P_oof = np.empty((nP,), dtype=np.float32)
+    proba_U_oof = np.empty((nU,), dtype=np.float32)
 
-    for fold, (tr, te) in enumerate(kfold_indices(nP + nU, k_folds, rng), start=1):
-        #printv(f"[fold {fold}/{k_folds}] train={len(tr)} test={len(te)}", "debug")
+    sP = np.ones((nP,), dtype=np.float32)
+    sU = np.zeros((nU,), dtype=np.float32)
 
-        model = train_s_classifier(
-            X_train=X_all[tr],
-            s_train=s_all[tr],
+    for i in range(k_folds):
+        teP = folds_P[i]
+        teU = folds_U[i]
+        trP = np.concatenate([folds_P[j] for j in range(k_folds) if j != i]) if k_folds > 1 else np.array([], dtype=np.int64)
+        trU = np.concatenate([folds_U[j] for j in range(k_folds) if j != i]) if k_folds > 1 else np.array([], dtype=np.int64)
+
+        X_tr = np.vstack([X_P[trP], X_U[trU]]).astype(np.float32)
+        s_tr = np.concatenate([sP[trP], sU[trU]]).astype(np.float32)
+
+        model, T = train_s_classifier(
+            X_train=X_tr,
+            s_train=s_tr,
             device=device,
             epochs=epochs,
             batch_size=batch_size,
             lr=lr,
             hidden_dim=hidden_dim,
+            dropout=dropout,
+            use_temperature_scaling=use_temperature_scaling,
+            calib_frac=calib_frac,
+            seed=seed + 10_000 * i + 7,  # fold-specific seed
         )
-        proba_oof[te] = predict_proba(model, X_all[te], device=device, batch_size=max(batch_size, 2048))
 
-    prob_P = proba_oof[is_pos]
-    prob_U = proba_oof[~is_pos]
+        proba_P_oof[teP] = predict_proba_with_temperature(
+            model, X_P[teP], device=device,
+            batch_size=max(batch_size, 2048),
+            temperature_T=T,
+        ).astype(np.float32)
 
-    c_hat = float(prob_P.mean())
-    mu_hat = float(prob_U.mean())
+        proba_U_oof[teU] = predict_proba_with_temperature(
+            model, X_U[teU], device=device,
+            batch_size=max(batch_size, 2048),
+            temperature_T=T,
+        ).astype(np.float32)
+
+    c_hat = float(proba_P_oof.mean())
+    mu_hat = float(proba_U_oof.mean())
 
     eps = 1e-8
     pi_hat = mu_hat / max(c_hat, eps)
     pi_hat = float(np.clip(pi_hat, 1e-6, 1.0 - 1e-6))
 
-    printv("Elkan–Noto (cross-fit) estimates", "debug")
+    printv("Elkan–Noto (separate-fold cross-fit) estimates", "debug")
     printv(f"  c_hat  = {c_hat:.6f}", "debug")
     printv(f"  mu_hat = {mu_hat:.6f}", "debug")
     printv(f"  pi_hat = {pi_hat:.6f}", "debug")
@@ -202,6 +355,12 @@ class ENConfig:
     hidden_dim: int
     seed: int
     device: str
+
+    # NEW: robustness params
+    dropout: float
+    use_temperature_scaling: bool
+    calib_frac: float
+    repeats_per_hide: int
 
     # peptidereactor discovery + synthetic PU
     pept_h5_glob: str
@@ -249,6 +408,8 @@ def load_en_config(config_path: Path) -> ENConfig:
     en = pe.get("paramElkanNoto", {}) or {}
 
     out_subdir = pe.get("out_subdir", "prior_estimation")
+    # NOTE: your JSON is in outputs/peptidereactor/prior_estimation/
+    # so this already works if out_root is outputs/peptidereactor
     out_dir = out_root / out_subdir
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -297,6 +458,12 @@ def load_en_config(config_path: Path) -> ENConfig:
     # sanity clamp
     hide_pos_fracs = [float(np.clip(h, 0.0, 0.999)) for h in hide_pos_fracs]
 
+    # NEW robustness params (safe defaults if missing from config)
+    dropout = float(en.get("dropout", 0.3))
+    use_ts = bool(en.get("use_temperature_scaling", True))
+    calib_frac = float(en.get("calib_frac", 0.10))
+    repeats = int(en.get("repeats_per_hide", 10))
+
     return ENConfig(
         dataset=dataset,
         h5_in=h5_in,
@@ -310,6 +477,10 @@ def load_en_config(config_path: Path) -> ENConfig:
         hidden_dim=int(en.get("hidden_dim", 256)),
         seed=int(en.get("seed", 123)),
         device=device,
+        dropout=dropout,
+        use_temperature_scaling=use_ts,
+        calib_frac=calib_frac,
+        repeats_per_hide=repeats,
         pept_h5_glob=pept_h5_glob,
         hide_pos_fracs=hide_pos_fracs,
     )
@@ -370,63 +541,134 @@ def make_synthetic_pu_labels(
     return y_pu, stats
 
 
-def estimate_from_h5_file(
+def _stable_repeat_seed(base_seed: int, label: str, hide_pos_frac: float, rep: int) -> int:
+    """
+    Generate a stable, distinct seed per (problem, hide, rep).
+    """
+    # make a deterministic int from label
+    h = 0
+    for ch in label:
+        h = (h * 131 + ord(ch)) % 1_000_000_007
+    hide_key = int(round(hide_pos_frac * 1_000_000))
+    return int((base_seed + 1009 * rep + 9176 * hide_key + h) % 2_147_483_647)
+
+
+def estimate_from_h5_file_repeated(
     h5_path: Path,
     en_cfg: ENConfig,
     label: str,
     hide_pos_frac: float,
 ) -> Dict[str, Any]:
+    """
+    For a single (problem, hide_pos_frac):
+      - repeat synthetic hiding R times with different seeds
+      - estimate pi_hat per repeat
+      - return mean + std (and per-repeat list)
+    """
     with h5py.File(h5_path, "r") as hf:
         if "X" not in hf or "y" not in hf:
             raise RuntimeError(f"[{label}] Expected datasets 'X' and 'y' at root of {h5_path}")
         X = hf["X"][:]          # (N,res,res)
         y_sup = hf["y"][:]      # supervised pos/neg
 
-    rng = np.random.default_rng(en_cfg.seed)
-    y_pu, pu_stats = make_synthetic_pu_labels(y_sup, hide_pos_frac, rng)
-
-    idx_P = np.where(y_pu == 1)[0]
-    idx_U = np.where(y_pu == 0)[0]
-
     N, r1, r2 = X.shape
     if r1 != r2:
         raise RuntimeError(f"[{label}] X must be square (res,res). Got {X.shape}.")
 
     X_flat = X.reshape(N, r1 * r1).astype(np.float32)
-    X_P = X_flat[idx_P]
-    X_U = X_flat[idx_U]
 
-    pi_true = float(pu_stats["n_pos_total"] / float(max(pu_stats["n_total"], 1)))
+    # supervised true prior
+    y_sup_int = np.asarray(y_sup).astype(np.int64)
+    n_pos_total = int((y_sup_int == 1).sum())
+    pi_true = float(n_pos_total / float(max(N, 1)))
 
-    printv(
-        f"[{label}] synthetic PU: hide_pos_frac={hide_pos_frac:.4f} "
-        f"hide={pu_stats['n_hide_pos']} | labeledP={pu_stats['n_labeled_pos']} | U={pu_stats['n_unlabeled']}",
-        "info",
-    )
+    repeats = []
+    # We'll also track PU stats from the first repeat just for reference in the parent fields
+    first_pu_stats: Optional[Dict[str, int]] = None
 
-    pi_hat, c_hat, mu_hat = estimate_pi_elkan_noto_crossfit(
-        X_P=X_P,
-        X_U=X_U,
-        k_folds=en_cfg.k_folds,
-        device=en_cfg.device,
-        epochs=en_cfg.epochs,
-        batch_size=en_cfg.batch_size,
-        lr=en_cfg.lr,
-        hidden_dim=en_cfg.hidden_dim,
-        seed=en_cfg.seed,
-    )
+    R = max(int(en_cfg.repeats_per_hide), 1)
 
-    return {
+    for rep in range(R):
+        rep_seed = _stable_repeat_seed(en_cfg.seed, label, float(hide_pos_frac), rep)
+        rng = np.random.default_rng(rep_seed)
+
+        y_pu, pu_stats = make_synthetic_pu_labels(y_sup, hide_pos_frac, rng)
+        if first_pu_stats is None:
+            first_pu_stats = pu_stats
+
+        idx_P = np.where(y_pu == 1)[0]
+        idx_U = np.where(y_pu == 0)[0]
+
+        X_P = X_flat[idx_P]
+        X_U = X_flat[idx_U]
+
+        printv(
+            f"[{label}] hide={hide_pos_frac:.3f} rep={rep+1}/{R} "
+            f"hideP={pu_stats['n_hide_pos']} labeledP={pu_stats['n_labeled_pos']} U={pu_stats['n_unlabeled']}",
+            "info",
+        )
+
+        pi_hat, c_hat, mu_hat = estimate_pi_elkan_noto_crossfit_separate_folds(
+            X_P=X_P,
+            X_U=X_U,
+            k_folds=en_cfg.k_folds,
+            device=en_cfg.device,
+            epochs=en_cfg.epochs,
+            batch_size=en_cfg.batch_size,
+            lr=en_cfg.lr,
+            hidden_dim=en_cfg.hidden_dim,
+            dropout=en_cfg.dropout,
+            seed=rep_seed,  # IMPORTANT: vary seed per repeat
+            use_temperature_scaling=en_cfg.use_temperature_scaling,
+            calib_frac=en_cfg.calib_frac,
+        )
+
+        repeats.append({
+            "rep": rep,
+            "seed": int(rep_seed),
+            "pi_hat": float(pi_hat),
+            "c_hat": float(c_hat),
+            "mu_hat": float(mu_hat),
+        })
+
+    pi_vals = np.array([r["pi_hat"] for r in repeats], dtype=np.float64)
+    c_vals = np.array([r["c_hat"] for r in repeats], dtype=np.float64)
+    mu_vals = np.array([r["mu_hat"] for r in repeats], dtype=np.float64)
+
+    pi_mean = float(pi_vals.mean())
+    c_mean = float(c_vals.mean())
+    mu_mean = float(mu_vals.mean())
+
+    pi_std = float(pi_vals.std(ddof=1)) if len(pi_vals) >= 2 else 0.0
+    c_std = float(c_vals.std(ddof=1)) if len(c_vals) >= 2 else 0.0
+    mu_std = float(mu_vals.std(ddof=1)) if len(mu_vals) >= 2 else 0.0
+
+    # final payload (keep keys used by your visualization: pi_hat/c_hat/mu_hat)
+    out: Dict[str, Any] = {
         "problem": label,
         "hide_pos_frac": float(hide_pos_frac),
         "input_h5": str(h5_path),
         "res": int(r1),
         "pi_true_supervised": float(pi_true),
-        **pu_stats,
-        "pi_hat": float(pi_hat),
-        "c_hat": float(c_hat),
-        "mu_hat": float(mu_hat),
+
+        # reference PU stats (from rep 0)
+        **(first_pu_stats or {}),
+
+        # aggregated estimates
+        "pi_hat": float(pi_mean),
+        "c_hat": float(c_mean),
+        "mu_hat": float(mu_mean),
+        "pi_hat_std": float(pi_std),
+        "c_hat_std": float(c_std),
+        "mu_hat_std": float(mu_std),
+
+        # full per-repeat details
+        "repeats": repeats,
+        "n_repeats": int(R),
+        "use_temperature_scaling": bool(en_cfg.use_temperature_scaling),
+        "calib_frac": float(en_cfg.calib_frac),
     }
+    return out
 
 
 # ------------------------- CLI ------------------------- #
@@ -461,6 +703,11 @@ def main():
         f"seed={en_cfg.seed} device={en_cfg.device}",
         "info",
     )
+    printv(
+        f"Robustness: dropout={en_cfg.dropout} temp_scaling={en_cfg.use_temperature_scaling} "
+        f"calib_frac={en_cfg.calib_frac} repeats_per_hide={en_cfg.repeats_per_hide}",
+        "info",
+    )
 
     # seeds
     np.random.seed(en_cfg.seed)
@@ -469,7 +716,7 @@ def main():
         torch.cuda.manual_seed_all(en_cfg.seed)
 
     results: Dict[str, Any] = {
-        "method": "elkan_noto_crossfit",
+        "method": "elkan_noto_crossfit_separate_folds",
         "dataset": en_cfg.dataset,
         "params": {
             "k_folds": en_cfg.k_folds,
@@ -479,6 +726,10 @@ def main():
             "hidden_dim": en_cfg.hidden_dim,
             "seed": en_cfg.seed,
             "device": en_cfg.device,
+            "dropout": en_cfg.dropout,
+            "use_temperature_scaling": en_cfg.use_temperature_scaling,
+            "calib_frac": en_cfg.calib_frac,
+            "repeats_per_hide": en_cfg.repeats_per_hide,
         },
         "runs": [],
     }
@@ -505,7 +756,7 @@ def main():
         X_P = X_flat[idx_P]
         X_U = X_flat[idx_U]
 
-        pi_hat, c_hat, mu_hat = estimate_pi_elkan_noto_crossfit(
+        pi_hat, c_hat, mu_hat = estimate_pi_elkan_noto_crossfit_separate_folds(
             X_P=X_P,
             X_U=X_U,
             k_folds=en_cfg.k_folds,
@@ -514,7 +765,10 @@ def main():
             batch_size=en_cfg.batch_size,
             lr=en_cfg.lr,
             hidden_dim=en_cfg.hidden_dim,
+            dropout=en_cfg.dropout,
             seed=en_cfg.seed,
+            use_temperature_scaling=en_cfg.use_temperature_scaling,
+            calib_frac=en_cfg.calib_frac,
         )
 
         results["input_h5"] = str(en_cfg.h5_in)
@@ -559,7 +813,7 @@ def main():
 
             for h in en_cfg.hide_pos_fracs:
                 printv(f"[problem={label}] hide_pos_frac={h:.3f}", "info")
-                run = estimate_from_h5_file(p, en_cfg, label=label, hide_pos_frac=float(h))
+                run = estimate_from_h5_file_repeated(p, en_cfg, label=label, hide_pos_frac=float(h))
                 problem_entry["runs_by_hide"].append(run)
 
             results["runs"].append(problem_entry)
@@ -581,7 +835,7 @@ def main():
                 pis.append(float(rr["pi_hat"]))
 
     if pis:
-        printv(f"Done. pi_hat: min={min(pis):.6f} max={max(pis):.6f} (n={len(pis)})", "info")
+        printv(f"Done. pi_hat(mean): min={min(pis):.6f} max={max(pis):.6f} (n={len(pis)})", "info")
 
 
 if __name__ == "__main__":

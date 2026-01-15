@@ -44,7 +44,7 @@ def build_samplers(methods: str, sampling_cfg: dict):
         names = [m.strip() for m in methods.split(",") if m.strip()]
 
     seed = int(sampling_cfg.get("seed", 123))
-    hide = float(sampling_cfg.get("hide_pos_frac", 0.0))
+    qn = float(sampling_cfg.get("unlabeled_qn", 0.0)) # quantile of negatives in the unlabeled set
 
     # YAML → sampler params mapping
     per_method_params = {
@@ -70,7 +70,7 @@ def build_samplers(methods: str, sampling_cfg: dict):
 
         # defaults applied to all samplers
         params.setdefault("seed", seed)
-        params.setdefault("hide_pos_frac", hide)
+        params.setdefault("unlabeled_qn", qn)
 
         sampler = SAMPLERS[name](**params)
         samplers.append((name, sampler))
@@ -110,11 +110,11 @@ def sample_data():
         printv(f"Keine HDF5-Dateien unter {in_root} gefunden.", "warning")
         return
 
-    # ---- hide levels ----
-    hide_levels = sampling_cfg.get("hide_pos_fracs", None)
-    if hide_levels is None:
-        hide_levels = [sampling_cfg.get("hide_pos_frac", 0.0)]
-    hide_levels = [float(h) for h in hide_levels]
+    # ---- qn levels ----
+    qn_levels = sampling_cfg.get("unlabeled_qns", None)
+    if qn_levels is None:
+        qn_levels = [sampling_cfg.get("unlabeled_qns", 0.0)]
+    qn_levels = [float(h) for h in qn_levels]
     i=0
     for h5_in in h5_files:
         rel_path = h5_in.relative_to(in_root)
@@ -124,28 +124,28 @@ def sample_data():
         
         
         
-        for hide in hide_levels:
+        for qn in qn_levels:
             sampling_cfg_local = dict(sampling_cfg)
-            sampling_cfg_local["hide_pos_frac"] = hide
+            sampling_cfg_local["unlabeled_qn"] = qn
             # ---- non-optimized runs ----
             for name, sampler in build_samplers(sampling_method, sampling_cfg_local):
                 printv(
-                    f"Starte Sampling '{name}' hide={hide:.2f} auf Datei: {h5_in}",
+                    f"Starte Sampling '{name}' qn={qn:.2f} auf Datei: {h5_in}",
                     "debug",
                 )
-                h5_out = out_dir / f"{stem}_{config["sampling"]["encoding"]}_{name}_hide{int(round(hide * 100)):02d}.h5"
-                sampler.run_on_file(h5_in, h5_out, optimize=False,encoding = config["sampling"]["encoding"])
+                h5_out = out_dir / f"{stem}_{config["sampling"]["encoding"]}{name}_qn{int(round(qn * 100)):02d}.h5"
+                sampler.run_on_file(h5_in, h5_out, optimize=False)
 
             # ---- optimized runs (optional) ----
             if optimization_method and optimization_method.lower() != "none":
                 samplers=build_samplers(optimization_method, sampling_cfg_local)
                 for name, sampler in samplers:
-                    progress_bar(i, len(h5_files)*len(hide_levels)*len(samplers)-1)
+                    progress_bar(i, len(h5_files)*len(qn_levels)*len(samplers)-1)
                     printv(
-                        f"Starte Sampling (OPTIMIZED) '{name}' hide={hide:.2f} auf Datei: {h5_in}",
+                        f"Starte Sampling (OPTIMIZED) '{name}' qn={qn:.2f} auf Datei: {h5_in}",
                         "debug",
                     )
-                    h5_out = out_dir / f"{stem}_{name}_hide{int(round(hide * 100)):02d}.h5"
+                    h5_out = out_dir / f"{stem}_{name}_qn{int(round(qn * 100)):02d}.h5"
                     sampler.run_on_file(h5_in, h5_out, optimize=True)
                     i+=1
 
