@@ -126,7 +126,7 @@ class Sampler:
                 idx_P = np.setdiff1d(pos, qn)
                 idx_U = np.concatenate([neg, qn])
 
-            if len(idx_P) < 2:
+            if len(idx_P) <= 10:
                 raise RuntimeError("After hiding positives, no labeled positives remain.")
 
             X_flat = X_h5[:].reshape(N, -1).astype(np.float32)
