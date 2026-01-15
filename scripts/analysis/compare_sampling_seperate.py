@@ -18,12 +18,12 @@ import matplotlib
 
 #!/usr/bin/env python3
 
-# New helper block: read all sampled H5 files, extract hide factor, tn_recall and fn_rate,
+# New helper block: read all sampled H5 files, extract qn factor, tn_recall and fn_rate,
 # and produce two sets of boxplots:
-#  1) For each hide value: boxplot per strategy where each box shows distribution across problems
-#     (each problem value is the mean over runs / files for that problem/strategy at that hide).
-#  2) For each problem: boxplot per strategy where each box shows distribution across hide values
-#     (values are the metric observed for that problem/strategy at different hides).
+#  1) For each qn value: boxplot per strategy where each box shows distribution across problems
+#     (each problem value is the mean over runs / files for that problem/strategy at that qn).
+#  2) For each problem: boxplot per strategy where each box shows distribution across qn values
+#     (values are the metric observed for that problem/strategy at different qns).
 #
 # This block runs when executed as a script and exits afterwards to avoid running the original
 # bottom "__main__" code that was present in the file.
@@ -52,8 +52,8 @@ def _compute_counts(y_orig, y_samp, orig_idx):
     fp_pos = int(np.sum((y_true == 0) & pos_mask))
     return {"tn_rn": tn_rn, "fn_rn": fn_rn, "tp_pos": tp_pos, "fp_pos": fp_pos}
 
-def _parse_hide_from_stem(stem: str):
-    m = re.search(r"hide(?P<v>\d+(?:\.\d+)?)", stem)
+def _parse_qn_from_stem(stem: str):
+    m = re.search(r"qn(?P<v>\d+(?:\.\d+)?)", stem)
     if not m:
         return None
     raw = m.group("v")
@@ -137,9 +137,9 @@ if __name__ == "__main__":
             strategy = "unknown"
             base_stem = stem
 
-        hide = _parse_hide_from_stem(stem)
-        if hide is None:
-            printv(f"[SKIP] Could not parse hide value from: {h5_sample}", "debug")
+        qn = _parse_qn_from_stem(stem)
+        if qn is None:
+            printv(f"[SKIP] Could not parse qn value from: {h5_sample}", "debug")
             continue
 
         orig_h5 = in_root / rel_dir / f"{base_stem}.h5"
@@ -173,7 +173,7 @@ if __name__ == "__main__":
             "dataset_dir": str(rel_dir),
             "base_name": base_stem,
             "strategy": strategy,
-            "hide": hide,
+            "qn": qn,
             "tn_recall": tn_recall_val,
             "fn_rate": fn_rate_val,
         })
@@ -183,16 +183,16 @@ if __name__ == "__main__":
         sys.exit(0)
 
     df = pd.DataFrame(rows)
-    # normalized hide label for folder names (e.g. hide0.050)
-    df["hide_label"] = df["hide"].apply(lambda v: f"hide{v:.3f}".rstrip("0").rstrip("."))
+    # normalized qn label for folder names (e.g. qn0.050)
+    df["qn_label"] = df["qn"].apply(lambda v: f"qn{v:.3f}".rstrip("0").rstrip("."))
 
-    # 1) For each hide value: per-strategy boxplots across problems (use per-problem averages)
-    hide_values = sorted(df["hide_label"].unique())
-    for hide_label in hide_values:
-        df_h = df[df["hide_label"] == hide_label].copy()
+    # 1) For each qn value: per-strategy boxplots across problems (use per-problem averages)
+    qn_values = sorted(df["qn_label"].unique())
+    for qn_label in qn_values:
+        df_h = df[df["qn_label"] == qn_label].copy()
         if df_h.empty:
             continue
-        out_sub = perf_dir / hide_label
+        out_sub = perf_dir / qn_label
         out_sub.mkdir(parents=True, exist_ok=True)
 
         # average per problem & strategy (use tn_recall and fn_rate)
@@ -209,18 +209,18 @@ if __name__ == "__main__":
 
         _boxplot_strategies(
             tn_by_strategy,
-            out_sub / f"tn_recall_box_by_strategy_avg_over_problems_{hide_label}.png",
+            out_sub / f"tn_recall_box_by_strategy_avg_over_problems_{qn_label}.png",
             ylabel="tn_recall",
-            title=f"tn_recall — {hide_label}",
+            title=f"tn_recall — {qn_label}",
         )
         _boxplot_strategies(
             fn_by_strategy,
-            out_sub / f"fn_rate_box_by_strategy_avg_over_problems_{hide_label}.png",
+            out_sub / f"fn_rate_box_by_strategy_avg_over_problems_{qn_label}.png",
             ylabel="fn_rate",
-            title=f"fn_rate — {hide_label}",
+            title=f"fn_rate — {qn_label}",
         )
 
-    # 2) For each problem: per-strategy boxplots across hide values (distribution over hides)
+    # 2) For each problem: per-strategy boxplots across qn values (distribution over qns)
     problems = sorted(df["base_name"].unique())
     per_problem_dir = perf_dir / "by_problem"
     per_problem_dir.mkdir(parents=True, exist_ok=True)
@@ -234,26 +234,26 @@ if __name__ == "__main__":
 
         strategies_for_plot = sorted(df_p["strategy"].unique())
 
-        # For each strategy, collect values across different hide labels (may be multiple files per hide)
+        # For each strategy, collect values across different qn labels (may be multiple files per qn)
         tn_by_strategy = {}
         fn_by_strategy = {}
         for s in strategies_for_plot:
-            vals_tn = df_p[df_p["strategy"] == s].groupby("hide_label")["tn_recall"].mean().tolist()
-            vals_fn = df_p[df_p["strategy"] == s].groupby("hide_label")["fn_rate"].mean().tolist()
+            vals_tn = df_p[df_p["strategy"] == s].groupby("qn_label")["tn_recall"].mean().tolist()
+            vals_fn = df_p[df_p["strategy"] == s].groupby("qn_label")["fn_rate"].mean().tolist()
             tn_by_strategy[s] = vals_tn
             fn_by_strategy[s] = vals_fn
 
         _boxplot_strategies(
             tn_by_strategy,
-            out_sub / f"tn_recall_box_by_strategy_across_hides_{problem}.png",
+            out_sub / f"tn_recall_box_by_strategy_across_qns_{problem}.png",
             ylabel="tn_recall",
-            title=f"{problem} — tn_recall (across hides)",
+            title=f"{problem} — tn_recall (across qns)",
         )
         _boxplot_strategies(
             fn_by_strategy,
-            out_sub / f"fn_rate_box_by_strategy_across_hides_{problem}.png",
+            out_sub / f"fn_rate_box_by_strategy_across_qns_{problem}.png",
             ylabel="fn_rate",
-            title=f"{problem} — fn_rate (across hides)",
+            title=f"{problem} — fn_rate (across qns)",
         )
 
     printv(f"Boxplots saved to: {perf_dir}", "info")
