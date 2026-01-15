@@ -159,6 +159,11 @@ prior_estimation:
     seed: 123
     device: null
 
+    repeats_per_hide: 10          # try 5 first if runtime is big; 10 is better
+    use_temperature_scaling: true # calibrates S(x) probs -> improves mu_hat/c_hat stability
+    calib_frac: 0.10              # 10% of each fold's training data for calibration
+    dropout: 0.30
+
 
 analysis:
   plot_mode: "average"
