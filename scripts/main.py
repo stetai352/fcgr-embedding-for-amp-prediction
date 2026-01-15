@@ -43,7 +43,7 @@ def build_samplers(methods: str, sampling_cfg: dict):
         names = [m.strip() for m in methods.split(",") if m.strip()]
 
     seed = int(sampling_cfg.get("seed", 123))
-    qn = float(sampling_cfg.get("unlabeled_qns", 0.0)) # quantile of negatives in the unlabeled set
+    qn = float(sampling_cfg.get("unlabeled_qn", 0.0)) # quantile of negatives in the unlabeled set
 
     # YAML → sampler params mapping
     per_method_params = {

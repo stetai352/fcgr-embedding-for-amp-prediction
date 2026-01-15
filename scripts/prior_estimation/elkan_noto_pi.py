@@ -205,7 +205,7 @@ class ENConfig:
 
     # peptidereactor discovery + synthetic PU
     pept_h5_glob: str
-    qn_pos_fracs: List[float]
+    qns: List[float]
 
 
 def _resolve_config_path(user_path: Optional[str]) -> Path:
@@ -282,21 +282,20 @@ def load_en_config(config_path: Path) -> ENConfig:
     pept_h5_glob = str(en.get("pept_h5_glob", "*.h5"))
 
     # qn fraction(s)
-    qn_pos_frac_default = float(en.get("qn_pos_frac", 0.03))
-    hpf = en.get("qn_pos_fracs", None)
+    qn_default = float(en.get("unlabeled_qn", 0.03))
+    hpf = en.get("unlabeled_qns", None)
     if hpf is None:
-        qn_pos_fracs = [qn_pos_frac_default]
+        qns = [qn_default]
     else:
         if isinstance(hpf, (list, tuple)):
-            qn_pos_fracs = [float(x) for x in hpf]
+            qns = [float(x) for x in hpf]
         else:
-            qn_pos_fracs = [float(hpf)]
-        if not qn_pos_fracs:
-            qn_pos_fracs = [qn_pos_frac_default]
+            qns = [float(hpf)]
+        if not qns:
+            qns = [qn_default]
 
     # sanity clamp
-    qn_pos_fracs = [float(np.clip(h, 0.0, 0.999)) for h in qn_pos_fracs]
-
+    qns = [float(np.clip(h, 0.0, 0.999)) for h in qns]
     return ENConfig(
         dataset=dataset,
         h5_in=h5_in,
@@ -311,7 +310,7 @@ def load_en_config(config_path: Path) -> ENConfig:
         seed=int(en.get("seed", 123)),
         device=device,
         pept_h5_glob=pept_h5_glob,
-        qn_pos_fracs=qn_pos_fracs,
+        qns=qns,
     )
 
 
@@ -333,7 +332,7 @@ def discover_peptidereactor_h5_files(root: Path, pattern: str) -> List[Path]:
 
 def make_synthetic_pu_labels(
     y_supervised: np.ndarray,
-    qn_pos_frac: float,
+    qn: float,
     rng: np.random.Generator,
 ) -> Tuple[np.ndarray, Dict[str, int]]:
     """
@@ -349,7 +348,7 @@ def make_synthetic_pu_labels(
     if len(pos) == 0 or len(neg) == 0:
         raise RuntimeError(f"Need both positives and negatives to build PU. Got P={len(pos)} N={len(neg)}")
 
-    n_qn = int(round(float(qn_pos_frac) * len(pos)))
+    n_qn = int(round(float(qn) * len(pos)))
     # ensure at least 1 labeled positive remains
     n_qn = min(max(n_qn, 0), len(pos) - 1)
 
@@ -374,7 +373,7 @@ def estimate_from_h5_file(
     h5_path: Path,
     en_cfg: ENConfig,
     label: str,
-    qn_pos_frac: float,
+    qn: float,
 ) -> Dict[str, Any]:
     with h5py.File(h5_path, "r") as hf:
         if "X" not in hf or "y" not in hf:
@@ -383,7 +382,7 @@ def estimate_from_h5_file(
         y_sup = hf["y"][:]      # supervised pos/neg
 
     rng = np.random.default_rng(en_cfg.seed)
-    y_pu, pu_stats = make_synthetic_pu_labels(y_sup, qn_pos_frac, rng)
+    y_pu, pu_stats = make_synthetic_pu_labels(y_sup, qn, rng)
 
     idx_P = np.where(y_pu == 1)[0]
     idx_U = np.where(y_pu == 0)[0]
@@ -399,7 +398,7 @@ def estimate_from_h5_file(
     pi_true = float(pu_stats["n_pos_total"] / float(max(pu_stats["n_total"], 1)))
 
     printv(
-        f"[{label}] synthetic PU: qn_pos_frac={qn_pos_frac:.4f} "
+        f"[{label}] synthetic PU: qn={qn:.4f} "
         f"qn={pu_stats['n_qn_pos']} | labeledP={pu_stats['n_labeled_pos']} | U={pu_stats['n_unlabeled']}",
         "info",
     )
@@ -418,7 +417,7 @@ def estimate_from_h5_file(
 
     return {
         "problem": label,
-        "qn_pos_frac": float(qn_pos_frac),
+        "qn": float(qn),
         "input_h5": str(h5_path),
         "res": int(r1),
         "pi_true_supervised": float(pi_true),
@@ -535,7 +534,7 @@ def main():
         root = en_cfg.pept_root
         printv(f"Peptidereactor root: {root}", "info")
         printv(f"Discover H5 with glob: {en_cfg.pept_h5_glob}", "info")
-        printv(f"qn fractions: {en_cfg.qn_pos_fracs}", "info")
+        printv(f"qn fractions: {en_cfg.qns}", "info")
 
         files = discover_peptidereactor_h5_files(root, en_cfg.pept_h5_glob)
         if args.only:
@@ -553,13 +552,13 @@ def main():
             problem_entry: Dict[str, Any] = {
                 "problem": label,
                 "input_h5": str(p),
-                "qn_pos_fracs": list(en_cfg.qn_pos_fracs),
+                "qns": list(en_cfg.qns),
                 "runs_by_qn": [],
             }
 
-            for h in en_cfg.qn_pos_fracs:
-                printv(f"[problem={label}] qn_pos_frac={h:.3f}", "info")
-                run = estimate_from_h5_file(p, en_cfg, label=label, qn_pos_frac=float(h))
+            for h in en_cfg.qns:
+                printv(f"[problem={label}] qn={h:.3f}", "info")
+                run = estimate_from_h5_file(p, en_cfg, label=label, qn=float(h))
                 problem_entry["runs_by_qn"].append(run)
 
             results["runs"].append(problem_entry)

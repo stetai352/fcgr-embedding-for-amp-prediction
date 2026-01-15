@@ -234,7 +234,7 @@ class Sampler:
         sk = extra_sample_kwargs or {}
         # parameters for early stopping and max trials
         dec_precision = 4  # decimal precision to which floating params get optimized
-        n_trials_max = 30+30 * len(space) 
+        n_trials_max = 20+20 * len(space) 
         
         # defining how the sampling and scoring is done for a given trial 
         def objective(trial: optuna.Trial) -> float:
