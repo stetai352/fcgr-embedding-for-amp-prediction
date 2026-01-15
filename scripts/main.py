@@ -5,6 +5,7 @@ from helpers.config_loader import load_config, get_config
 from helpers.helpers import log_time, printv, progress_bar
 
 from preprocessing.build_fcgr_h5_kaos import peptidereactor_to_h5
+from preprocessing.generate_ohe import peptidereactor_to_ohe_all
 
 # Sampler registry (from sampling.py)
 from sampling.sampling import SAMPLERS
@@ -132,7 +133,7 @@ def sample_data():
                     f"Starte Sampling '{name}' qn={qn:.2f} auf Datei: {h5_in}",
                     "debug",
                 )
-                h5_out = out_dir / f"{stem}_{name}_qn{int(round(qn * 100)):02d}.h5"
+                h5_out = out_dir / f"{stem}_{config["sampling"]["encoding"]}{name}_qn{int(round(qn * 100)):02d}.h5"
                 sampler.run_on_file(h5_in, h5_out, optimize=False)
 
             # ---- optimized runs (optional) ----
@@ -167,7 +168,10 @@ def convert_to_fcgr(resolution=32):
 def main():
     if config.get("preprocessing", {}).get("preprocess", False):
         printv("Starte Preprocessing Prozess...", "info")
-        convert_to_fcgr()
+        if config.get("preprocessing", {}).get("embedding", "fcgr") == "ohe":
+            peptidereactor_to_ohe_all()
+        else:
+            convert_to_fcgr()
 
     if config.get("sampling", {}).get("sample", False):
         printv("Starte Sampling Prozess...", "info")

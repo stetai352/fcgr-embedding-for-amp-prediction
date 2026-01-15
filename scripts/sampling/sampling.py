@@ -51,6 +51,7 @@ def run_sampler_over_qn_levels(
     out_dir: Path,
     qn_levels: List[float],
     optimize: bool = True,
+    encoding: str = "fcgr"
 ) -> None:
     """
     For each unlabeled_qn in qn_levels:
@@ -64,7 +65,7 @@ def run_sampler_over_qn_levels(
         sampler = sampler_ctor()
         sampler.unlabeled_qn = float(h)
 
-        out_path = out_dir / f"{sampler.name}_qn{int(100*h):02d}.h5"
+        out_path = out_dir / f"{sampler.name}_{encoding}_qn{int(100*h):02d}.h5"
 
         printv(
             f"[run] sampler={sampler.name} unlabeled_qn={h:.2f} -> {out_path}",
@@ -94,19 +95,22 @@ class Sampler:
 
     last_best_params: Dict[str, Any] = field(default_factory=dict)
 
-    def run_on_file(self, h5_in: Path, h5_out: Path, optimize: bool = False) -> Dict[str, Any]:
+    def run_on_file(self, h5_in: Path, h5_out: Path, optimize: bool = False, encoding: str = "X") -> Dict[str, Any]:
         random.seed(self.seed)
         np.random.seed(self.seed)
 
         with h5py.File(h5_in, "r") as hf:
-            X_h5 = hf["X"]
+            if encoding == "ohe":
+                X_h5 = hf["X_ohe"]
+            else:
+                X_h5 = hf["X"]
             y = hf["y"][:]
             seqs_raw = hf["seqs"][:]
             seqs = [s.decode() if isinstance(s, (bytes, bytearray)) else str(s) for s in seqs_raw]
 
             N, r1, r2 = X_h5.shape
-            if r1 != r2:
-                raise ValueError("X must be square (res,res).")
+            # if r1 != r2:
+            #     raise ValueError("X must be square (res,res).")
 
             pos = np.where(y == 1)[0]
             neg = np.where(y == 0)[0]
@@ -147,7 +151,7 @@ class Sampler:
             else:
                 self.sample(X_flat, idx_P, idx_U, **extra_kwargs)
 
-            self._write_subset(h5_out, X_h5, seqs, idx_P)
+            self._write_subset(h5_out, X_h5, seqs, idx_P, embedding=encoding)
             return best
 
     # ---- scoring metric used by optimize (lower is better)
@@ -316,7 +320,7 @@ class Sampler:
     def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> None:
         raise NotImplementedError
 
-    def _write_subset(self, h5_out: Path, X_h5, seqs: List[str], idx_P_labeled: np.ndarray) -> None:
+    def _write_subset(self, h5_out: Path, X_h5, seqs: List[str], idx_P_labeled: np.ndarray, embedding: str = "fcgr") -> None:
         if self.idx_pos_keep.size == 0:
             self.idx_pos_keep = idx_P_labeled.copy()
         if self.idx_neg_keep.size == 0:
@@ -340,6 +344,7 @@ class Sampler:
             hf.attrs["sampler"] = self.name
             hf.attrs["unlabeled_qn"] = float(self.unlabeled_qn) if hasattr(self, "unlabeled_qn") else 0.
             tn_rate, fn_rate, tn_recall = self.tn_fn_tnrecall()
+            hf.attrs["embedding"] = embedding
             hf.attrs["tn_rate"] = float(tn_rate)
             hf.attrs["fn_rate"] = float(fn_rate)
             hf.attrs["tn_recall"] = float(tn_recall)
