@@ -10,6 +10,7 @@ import torch.nn as nn
 from sklearn.preprocessing import StandardScaler
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 
+from helpers.helpers import printv
 from training.nnpu_fcgr import MLP, predict_proba
 
 
@@ -39,7 +40,16 @@ def parse_args():
 
 
 def main():
-    args = parse_args()
+    problems = [
+        ("data/amp/fcgr_kaos.h5", "outputs/amp/model/nnPU/nnpu_fcgr.pt", "outputs/amp/analysis/nnpu/lda"),
+        ("data/peptidereactor/acp_anticp.h5", "outputs/peptidereactor/model/nnPU/nnpu_fcgr.pt", "outputs/peptidereactor/analysis/nnpu/lda")
+    ]
+
+    for h5_in, model, out_dir in problems:
+        args = # parse args with corresponding overrides here.
+        lda(args)
+
+def lda(args):
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
     if torch.cuda.is_available():
@@ -50,21 +60,23 @@ def main():
         device = args.device
     else:
         device = "cuda" if torch.cuda.is_available() else "cpu"
-    print(f"Using device: {device}")
+    printv(f"Using device: {device}")
 
+    # load h5
     h5_path = Path(args.h5_in)
     if not h5_path.exists():
         raise FileNotFoundError(f"H5 file not found: {h5_path}")
 
-    print(f"Opening HDF5: {h5_path}")
+    printv(f"Opening HDF5: {h5_path}")
     with h5py.File(h5_path, "r") as hf:
         X = hf["X"][:]   # (N, res, res)
         y = hf["y"][:]   # (N,)
 
+    # ensure suitable format 
     N, res, res2 = X.shape
     assert res == res2, "X is not square"
-    print(f"N = {N}, res = {res}")
-    print(f"Label counts: P={int((y == 1).sum())}, U={int((y == 0).sum())}")
+    printv(f"N = {N}, res = {res}")
+    printv(f"Label counts: P={int((y == 1).sum())}, U={int((y == 0).sum())}")
 
     idx_P = np.where(y == 1)[0]
     idx_U = np.where(y == 0)[0]
@@ -72,7 +84,7 @@ def main():
         raise RuntimeError("Need both positives (1) and unlabeled (0) in y.")
 
     # flatten FCGR matrices
-    print("Flattening FCGR matrices...")
+    printv("Flattening FCGR matrices...")
     X_flat = X.reshape(N, res * res).astype(np.float32)
 
     # ---------------------- Load nnPU model ---------------------- #
@@ -80,20 +92,20 @@ def main():
     if not model_path.exists():
         raise FileNotFoundError(f"Model file not found: {model_path}")
 
-    print(f"Loading nnPU model from: {model_path}")
+    printv(f"Loading nnPU model from: {model_path}")
     ckpt = torch.load(model_path, map_location=device)
 
     input_dim = ckpt.get("input_dim", X_flat.shape[1])
     pi = ckpt.get("pi", None)
     if pi is not None:
-        print(f"Loaded class prior pi = {pi:.4f} from checkpoint")
+        printv(f"Loaded class prior pi = {pi:.4f} from checkpoint")
 
     model = MLP(input_dim=input_dim)
     model.load_state_dict(ckpt["model_state_dict"])
     model.to(device)
 
     # ---------------------- Score all samples -------------------- #
-    print("Scoring all samples with nnPU model...")
+    printv("Scoring all samples with nnPU model...")
     s_all = predict_proba(model, X_flat, device=device)
 
     # ---------------------- Determine RN set --------------------- #
@@ -107,7 +119,7 @@ def main():
     idx_RN = idx_U[rn_local]
 
     thr = sU[order_U[k - 1]]  # approx threshold
-    print(f"Selected RN: {len(idx_RN)} (q={args.q_rn}, rn_min={args.rn_min}, "
+    printv(f"Selected RN: {len(idx_RN)} (q={args.q_rn}, rn_min={args.rn_min}, "
           f"prob_thr≈{thr:.5f})")
 
     # ---------------------- Prepare data for LDA ----------------- #
@@ -123,24 +135,24 @@ def main():
         np.zeros(len(idx_RN), dtype=np.int32)     # label 0 = RN
     ])
 
-    print(f"LDA dataset: P={len(idx_P)}, RN={len(idx_RN)}, total={len(idx_lda)}")
+    printv(f"LDA dataset: P={len(idx_P)}, RN={len(idx_RN)}, total={len(idx_lda)}")
 
     # Optional: standardize features (recommended for interpreting coefficients)
     if args.standardize:
-        print("Standardizing features before LDA...")
+        printv("Standardizing features before LDA...")
         scaler = StandardScaler(with_mean=True, with_std=True)
         X_lda_scaled = scaler.fit_transform(X_lda)
     else:
         X_lda_scaled = X_lda
 
     # ---------------------- Fit LDA ------------------------------ #
-    print("Fitting Linear Discriminant Analysis (P vs RN)...")
+    printv("Fitting Linear Discriminant Analysis (P vs RN)...")
     lda = LinearDiscriminantAnalysis(n_components=1, solver="svd")
     X_lda_proj = lda.fit_transform(X_lda_scaled, y_lda)  # shape (N, 1)
 
     # For binary LDA, lda.coef_ has shape (1, D)
     coef = lda.coef_[0]  # (D,)
-    print("LDA fitted. Coefficient vector shape:", coef.shape)
+    printv("LDA fitted. Coefficient vector shape:", coef.shape)
 
     # ---------------------- Prepare output dir ------------------- #
     out_dir = Path(args.out_dir)
@@ -150,10 +162,25 @@ def main():
     np.save(out_dir / "lda_coef.npy", coef)
     np.save(out_dir / "lda_projection.npy", X_lda_proj)
     np.save(out_dir / "lda_indices.npy", idx_lda)
-    print(f"Saved LDA coef and projections to: {out_dir}")
+    printv(f"Saved LDA coef and projections to: {out_dir}")
 
+    pixel_importance_maps(out_dir, coef, res)
+
+    printv("Saved LDA pixel importance heatmaps.")
+
+    importance_mask(out_dir, coef, res)
+
+    printv("Saved 95% importance mask.")
+
+    histogram_lda(out_dir, X_lda_proj, y_lda)
+
+    printv("Saved LDA projection histogram.")
+    printv("Done.")
+
+def pixel_importance_maps(out_dir, coef, res):
     # ---------------------- Pixel importance maps ---------------- #
     # Reshape coefficients back to 32x32
+
     coef_map = coef.reshape(res, res)
     abs_coef_map = np.abs(coef_map)
 
@@ -175,10 +202,10 @@ def main():
     plt.savefig(out_dir / "lda_coef_abs.png", dpi=300)
     plt.close()
 
-    print("Saved LDA pixel importance heatmaps.")
-
+def importance_mask(out_dir, coef, res):
     # ---------------------- 95% importance mask ------------------ #
     # Use absolute coefficients as importance measure
+
     flat_abs = np.abs(coef).ravel()
     sorted_idx = np.argsort(flat_abs)[::-1]  # descending importance
 
@@ -200,10 +227,10 @@ def main():
     plt.savefig(out_dir / "lda_mask95.png", dpi=300)
     plt.close()
 
-    print("Saved 95% importance mask.")
-
+def histogram_lda(out_dir, X_lda_proj, y_lda):
     # ---------------------- 1D projection plot ------------------- #
     # Histogram of LDA projection for P vs RN
+
     proj_P = X_lda_proj[y_lda == 1]
     proj_RN = X_lda_proj[y_lda == 0]
 
@@ -217,10 +244,6 @@ def main():
     plt.tight_layout()
     plt.savefig(out_dir / "lda_projection_hist.png", dpi=300)
     plt.close()
-
-    print("Saved LDA projection histogram.")
-    print("Done.")
-
 
 if __name__ == "__main__":
     main()
