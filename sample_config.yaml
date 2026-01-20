@@ -28,7 +28,7 @@ runtime:
 
 preprocessing:
   preprocess: false
-  embedding: "kmer_2" #"ohe", "fcgr", "kmer_{kmer_window_size}"
+  embedding: "fcgr" #"ohe", "fcgr", "kmer_{kmer_window_size}"
   fcgr_resolution: 32
   kmer_window_size: 2
   out_h5: "ohe_enc.h5"
@@ -55,7 +55,7 @@ training:
 sampling:
   sample: true
   resample: false
-  encoding: "kmer_2" #fcgr, ohe, kmer_{kmer_window_size}
+  encoding: "ohe" #fcgr, ohe, kmer_{kmer_window_size}
   unlabeled_qn: 0.0
   unlabeled_qns: [0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90]
   method: "all"
