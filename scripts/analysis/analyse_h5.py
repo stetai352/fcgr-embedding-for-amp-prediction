@@ -27,7 +27,7 @@ def _parse_info_from_stem(stem: str):
     Beispiel: acp_anticp_spy_ohe_ratio0.9_optimized
     """
     # 1. Encoding
-    encoding = "fcgr" # Default
+    encoding = "unknown" # Default
     if "_ohe" in stem:
         encoding = "ohe"
     elif "_fcgr" in stem:
