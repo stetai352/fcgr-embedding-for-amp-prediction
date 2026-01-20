@@ -76,6 +76,7 @@ def run_sampler_over_qn_levels(
             h5_in=h5_in,
             h5_out=out_path,
             optimize=optimize,
+            encoding = encoding
         )
 
 # -------------------------------
