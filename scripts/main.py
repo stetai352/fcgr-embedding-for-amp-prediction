@@ -142,11 +142,11 @@ def sample_data():
                 for name, sampler in samplers:
                     progress_bar(i, len(h5_files)*len(qn_levels)*len(samplers)-1)
                     printv(
-                        f"Starte Sampling (OPTIMIZED) '{name}' qn={qn:.2f} auf Datei: {h5_in}",
+                        f"Starte Sampling (OPTIMIZED) '{name}' qn={qn:.2f} mit Encoding {samp_encoding} auf Datei: {h5_in}",
                         "debug",
                     )
-                    h5_out = out_dir / f"{stem}_{name}_qn{int(round(qn * 100)):02d}.h5"
-                    sampler.run_on_file(h5_in, h5_out, optimize=True)
+                    h5_out = out_dir / f"{stem}_{config['sampling']['encoding']}_{name}_qn{int(round(qn * 100)):02d}.h5"
+                    sampler.run_on_file(h5_in, h5_out, optimize=True, encoding = samp_encoding)
                     i+=1
 
 
