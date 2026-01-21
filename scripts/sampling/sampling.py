@@ -76,6 +76,7 @@ def run_sampler_over_qn_levels(
             h5_in=h5_in,
             h5_out=out_path,
             optimize=optimize,
+            encoding = encoding
         )
 
 # -------------------------------
@@ -95,7 +96,7 @@ class Sampler:
 
     last_best_params: Dict[str, Any] = field(default_factory=dict)
 
-    def run_on_file(self, h5_in: Path, h5_out: Path, optimize: bool = False, encoding: str = "X") -> Dict[str, Any]:
+    def run_on_file(self, h5_in: Path, h5_out: Path, optimize: bool = False, encoding: str = "fcgr") -> Dict[str, Any]:
         random.seed(self.seed)
         np.random.seed(self.seed)
 
@@ -151,7 +152,7 @@ class Sampler:
             else:
                 self.sample(X_flat, idx_P, idx_U, **extra_kwargs)
 
-            self._write_subset(h5_out, X_h5, seqs, idx_P, embedding=encoding)
+            self._write_subset(h5_out, X_h5, seqs, idx_P, encoding=encoding)
             return best
 
     # ---- scoring metric used by optimize (lower is better)
@@ -320,7 +321,7 @@ class Sampler:
     def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> None:
         raise NotImplementedError
 
-    def _write_subset(self, h5_out: Path, X_h5, seqs: List[str], idx_P_labeled: np.ndarray, embedding: str = "fcgr") -> None:
+    def _write_subset(self, h5_out: Path, X_h5, seqs: List[str], idx_P_labeled: np.ndarray, encoding: str = "fcgr") -> None:
         if self.idx_pos_keep.size == 0:
             self.idx_pos_keep = idx_P_labeled.copy()
         if self.idx_neg_keep.size == 0:
@@ -344,7 +345,7 @@ class Sampler:
             hf.attrs["sampler"] = self.name
             hf.attrs["unlabeled_qn"] = float(self.unlabeled_qn) if hasattr(self, "unlabeled_qn") else 0.
             tn_rate, fn_rate, tn_recall = self.tn_fn_tnrecall()
-            hf.attrs["embedding"] = embedding
+            hf.attrs["encoding"] = encoding
             hf.attrs["tn_rate"] = float(tn_rate)
             hf.attrs["fn_rate"] = float(fn_rate)
             hf.attrs["tn_recall"] = float(tn_recall)

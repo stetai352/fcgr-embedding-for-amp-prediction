@@ -98,7 +98,7 @@ def sample_data():
     dataset = (config.get("dataset") or "peptidereactor").strip()
     paths_cfg = config.get("paths", {}) or {}
     ds_paths = paths_cfg.get(dataset, {}) or {}
-
+    samp_encoding = config['sampling'].get('encoding', "fcgr")
     in_root = Path(ds_paths.get("data", paths_cfg.get("data_dir", "./data")))
     out_root = Path(ds_paths.get("out", paths_cfg.get("out_dir", "./outputs")))
 
@@ -130,11 +130,11 @@ def sample_data():
             # ---- non-optimized runs ----
             for name, sampler in build_samplers(sampling_method, sampling_cfg_local):
                 printv(
-                    f"Starte Sampling '{name}' qn={qn:.2f} auf Datei: {h5_in}",
+                    f"Starte Sampling '{name}' qn={qn:.2f} mit Encoding '{samp_encoding}' auf Datei: {h5_in}",
                     "debug",
                 )
-                h5_out = out_dir / f"{stem}_{config["sampling"]["encoding"]}_{name}_qn{int(round(qn * 100)):02d}.h5"
-                sampler.run_on_file(h5_in, h5_out, optimize=False)
+                h5_out = out_dir / f"{stem}_{config['sampling']['encoding']}_{name}_qn{int(round(qn * 100)):02d}.h5"
+                sampler.run_on_file(h5_in, h5_out, optimize=False, encoding = samp_encoding)
 
             # ---- optimized runs (optional) ----
             if optimization_method and optimization_method.lower() != "none":
@@ -142,11 +142,11 @@ def sample_data():
                 for name, sampler in samplers:
                     progress_bar(i, len(h5_files)*len(qn_levels)*len(samplers)-1)
                     printv(
-                        f"Starte Sampling (OPTIMIZED) '{name}' qn={qn:.2f} auf Datei: {h5_in}",
+                        f"Starte Sampling (OPTIMIZED) '{name}' qn={qn:.2f} mit Encoding {samp_encoding} auf Datei: {h5_in}",
                         "debug",
                     )
-                    h5_out = out_dir / f"{stem}_{name}_qn{int(round(qn * 100)):02d}.h5"
-                    sampler.run_on_file(h5_in, h5_out, optimize=True)
+                    h5_out = out_dir / f"{stem}_{config['sampling']['encoding']}_{name}_qn{int(round(qn * 100)):02d}.h5"
+                    sampler.run_on_file(h5_in, h5_out, optimize=True, encoding = samp_encoding)
                     i+=1
 
 

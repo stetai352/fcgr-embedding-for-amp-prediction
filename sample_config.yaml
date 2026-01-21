@@ -27,7 +27,7 @@ runtime:
   h5_name: "fcgr_kaos.h5"
 
 preprocessing:
-  preprocess: true
+  preprocess: false
   embedding: "ohe" #"ohe", "fcgr"
   fcgr_resolution: 32
   out_h5: "ohe_enc.h5"
@@ -56,9 +56,9 @@ sampling:
   resample: false
   encoding: "ohe" #fcgr, ohe
   unlabeled_qn: 0.0
-  unlabeled_qns: [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80,0,85,0.90,0,95]
-  method: "none"
-  opt_method: "all"
+  unlabeled_qns: [0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90]
+  method: "all"
+  opt_method: "none"
 
   # Subfolders under the active dataset output root (resolved in code)
   analysis_out_subdir: "analysis"
