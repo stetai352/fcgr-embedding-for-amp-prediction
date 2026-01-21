@@ -10,8 +10,8 @@ import torch.nn as nn
 from sklearn.preprocessing import StandardScaler
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 
-from helpers.helpers import printv
-from training.nnpu_fcgr import MLP, predict_proba
+from ..helpers.helpers import printv
+from ..training.nnpu_fcgr import MLP, predict_proba
 
 
 # ------------------------- CLI & main ------------------------- #
@@ -20,15 +20,15 @@ def parse_args(argv=None):
     p = argparse.ArgumentParser(
         description="LDA analysis of nnPU results: discriminative pixel importance in FCGR."
     )
-    p.add_argument("--h5_in", default="outputs/fcgr/fcgr_kaos.h5", #todo
+    p.add_argument("--h5_in", default="outputs/fcgr/fcgr_kaos.h5",
                    help="Original HDF5 with X (N,res,res), y (N,), seqs (P=1, U=0)")
-    p.add_argument("--model", default="outputs/model/nnpu_fcgr.pt", #todo
+    p.add_argument("--model", default="outputs/model/nnpu_fcgr.pt", 
                    help="Trained nnPU model checkpoint (.pt)")
     p.add_argument("--q_rn", type=float, default=0.05,
                    help="Quantile on unlabeled scores to select RN (lower tail)")
     p.add_argument("--rn_min", type=int, default=50,
                    help="Minimum number of RN to pick")
-    p.add_argument("--out_dir", default="outputs/analysis/nnpu/lda", #todo
+    p.add_argument("--out_dir", default="outputs/analysis/nnpu/lda", 
                    help="Directory for saved LDA plots/arrays")
     p.add_argument("--device", default=None,
                    help="Device: 'cuda', 'cpu', or None (auto)")
@@ -40,17 +40,52 @@ def parse_args(argv=None):
 
 
 def main():
-    problems = [
-        ("data/amp/fcgr_kaos.h5", "outputs/amp/model/nnPU/nnpu_fcgr.pt", "outputs/amp/analysis/nnpu/lda"),
-        ("data/peptidereactor/acp_anticp.h5", "outputs/peptidereactor/model/nnPU/nnpu_fcgr.pt", "outputs/peptidereactor/analysis/nnpu/lda")
-    ]
-
-    for h5_in, model, out_dir in problems:
+    
+    # Find all qn50.h5 and qn50.pt files in outputs/peptidereactor subfolders
+    output_base = Path("outputs/peptidereactor")
+    analysis_base = output_base / "analysis"
+    
+    # Find all qn50.h5 files
+    h5_files = list(output_base.glob("*/\*qn50.h5"))
+    
+    for h5_in in h5_files:
+        # Extract base name without extension
+        h5_name = h5_in.stem  # e.g., "acp_anticp_fcgr_nnpu_qn50"
+        #h5_name_no_qn = "_".join(h5_name.split("_")[:-1])  # remove qn50 suffix for optional use later
+        
+        # Look for corresponding .nnpu.pt file with same base name
+        model_path = h5_in.parent / f"{h5_name}.nnpu.pt"
+        
+        if not model_path.exists():
+            printv(f"Warning: Model file not found for {h5_in.name}, skipping.")
+            continue
+        
+        # Determine output directory based on subfolder and feature type
+        subfolder = h5_in.parent.name  # e.g., "acp_anticp"
+        
+        # Determine embedding from filename
+        if "fcgr" in h5_name:
+            feature_type = "fcgr"
+        elif "ohe" in h5_name:
+            feature_type = "ohe"
+        else:
+            feature_type = "unknown"
+        
+        # Determine algorithm/sampling type
+        if "nnpu" in h5_name:
+            algo = "nnpu"
+        else:
+            algo = "other"
+        
+        out_dir = analysis_base / subfolder / f"lda_{feature_type}_{algo}_{h5_name.split('_')[-1]}"
+        
         args = parse_args([
-            "--h5_in", h5_in,
-            "--model", model,
-            "--out_dir", out_dir,
+            "--h5_in", str(h5_in),
+            "--model", str(model_path),
+            "--out_dir", str(out_dir),
         ])
+        
+        printv(f"Processing: {h5_in.name}")
         lda(args)
 
 def lda(args):
@@ -99,13 +134,25 @@ def lda(args):
     printv(f"Loading nnPU model from: {model_path}")
     ckpt = torch.load(model_path, map_location=device)
 
+    # Debug: print available keys
+    printv(f"Checkpoint keys: {list(ckpt.keys())}")
+
     input_dim = ckpt.get("input_dim", X_flat.shape[1])
     pi = ckpt.get("pi", None)
     if pi is not None:
         printv(f"Loaded class prior pi = {pi:.4f} from checkpoint")
 
+    # Fix: determine the correct key for model state
+    if "model_state_dict" in ckpt:
+        state_dict = ckpt["model_state_dict"]
+    elif "state_dict" in ckpt:
+        state_dict = ckpt["state_dict"]
+    else:
+        # Assume the entire checkpoint IS the state dict
+        state_dict = ckpt
+
     model = MLP(input_dim=input_dim)
-    model.load_state_dict(ckpt["model_state_dict"])
+    model.load_state_dict(state_dict)
     model.to(device)
 
     # ---------------------- Score all samples -------------------- #

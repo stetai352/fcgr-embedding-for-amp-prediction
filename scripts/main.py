@@ -134,7 +134,7 @@ def sample_data():
                     "debug",
                 )
                 h5_out = out_dir / f"{stem}_{config['sampling']['encoding']}_{name}_qn{int(round(qn * 100)):02d}.h5"
-                sampler.run_on_file(h5_in, h5_out, optimize=False, encoding = samp_encoding)
+                sampler.run_on_file(h5_in, h5_out, optimize=False, encoding = samp_encoding) #TODO replace "encoding" with "embedding"
 
             # ---- optimized runs (optional) ----
             if optimization_method and optimization_method.lower() != "none":
