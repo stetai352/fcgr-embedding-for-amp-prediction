@@ -16,7 +16,7 @@ from training.nnpu_fcgr import MLP, predict_proba
 
 # ------------------------- CLI & main ------------------------- #
 
-def parse_args():
+def parse_args(argv=None):
     p = argparse.ArgumentParser(
         description="LDA analysis of nnPU results: discriminative pixel importance in FCGR."
     )
@@ -36,7 +36,7 @@ def parse_args():
                    help="Random seed for subsampling etc.")
     p.add_argument("--standardize", action="store_true",
                    help="Standardize features before LDA (recommended).")
-    return p.parse_args()
+    return p.parse_args(argv)
 
 
 def main():
@@ -46,7 +46,11 @@ def main():
     ]
 
     for h5_in, model, out_dir in problems:
-        args = # parse args with corresponding overrides here.
+        args = parse_args([
+            "--h5_in", h5_in,
+            "--model", model,
+            "--out_dir", out_dir,
+        ])
         lda(args)
 
 def lda(args):
