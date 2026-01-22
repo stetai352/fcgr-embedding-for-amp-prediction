@@ -144,13 +144,11 @@ sampling:
 
 prior_estimation:
   h5_name: "fcgr_kaos.h5"
-
-  # NEW: shared output subfolder (same for all datasets)
   out_subdir: "prior_estimation"
 
   paramElkanNoto:
     unlabeled_qn: 0
-    unlabeled_qns: [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50]     
+    unlabeled_qns: [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50]
     pept_h5_glob: "*.h5"
     k_folds: 5
     epochs: 8
@@ -160,9 +158,9 @@ prior_estimation:
     seed: 123
     device: null
 
-    repeats_per_hide: 10          # try 5 first if runtime is big; 10 is better
-    use_temperature_scaling: true # calibrates S(x) probs -> improves mu_hat/c_hat stability
-    calib_frac: 0.10              # 10% of each fold's training data for calibration
+    repeats_per_qn: 2
+    use_temperature_scaling: true
+    calib_frac: 0.10
     dropout: 0.30
 
 
