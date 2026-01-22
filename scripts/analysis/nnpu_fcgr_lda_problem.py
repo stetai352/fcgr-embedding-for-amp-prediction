@@ -46,7 +46,7 @@ def main():
     analysis_base = output_base / "analysis"
     
     # Find all qn50.h5 files
-    h5_files = list(output_base.glob("*/\*qn50.h5"))
+    h5_files = list(output_base.glob("*/*qn50.h5"))
     
     for h5_in in h5_files:
         # Extract base name without extension
@@ -134,24 +134,20 @@ def lda(args):
     printv(f"Loading nnPU model from: {model_path}")
     ckpt = torch.load(model_path, map_location=device)
 
-    # Debug: print available keys
-    printv(f"Checkpoint keys: {list(ckpt.keys())}")
-
     input_dim = ckpt.get("input_dim", X_flat.shape[1])
     pi = ckpt.get("pi", None)
     if pi is not None:
         printv(f"Loaded class prior pi = {pi:.4f} from checkpoint")
 
-    # Fix: determine the correct key for model state
-    if "model_state_dict" in ckpt:
-        state_dict = ckpt["model_state_dict"]
-    elif "state_dict" in ckpt:
-        state_dict = ckpt["state_dict"]
-    else:
-        # Assume the entire checkpoint IS the state dict
-        state_dict = ckpt
+    state_dict = ckpt["state_dict"]
 
-    model = MLP(input_dim=input_dim)
+    hidden_dim = state_dict["net.0.weight"].shape[0]
+    input_dim = state_dict["net.0.weight"].shape[1]
+
+    model = MLP(input_dim=input_dim,
+        hidden_dim = hidden_dim,
+        )
+
     model.load_state_dict(state_dict)
     model.to(device)
 
@@ -203,7 +199,7 @@ def lda(args):
 
     # For binary LDA, lda.coef_ has shape (1, D)
     coef = lda.coef_[0]  # (D,)
-    printv("LDA fitted. Coefficient vector shape:", coef.shape)
+    printv(f"LDA fitted. Coefficient vector shape: {coef.shape}")
 
     # ---------------------- Prepare output dir ------------------- #
     out_dir = Path(args.out_dir)
