@@ -23,5 +23,8 @@ def metric_ordering():
     # when sorted by the coefficients
     pass
 
+def metric_mutual_information():
+    pass
+
 def main():
     pass
