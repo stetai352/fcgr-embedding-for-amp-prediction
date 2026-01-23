@@ -4,18 +4,20 @@ from __future__ import annotations
 """
 Elkan–Noto (cross-fitted) prior estimation for PU learning with minimal robustness upgrades:
 
-Minimal changes added:
-1) pos_weight in BCEWithLogitsLoss for S-classifier (handles imbalance as hide increases)
+Refactor: stop using "hide levels" and instead use qn/qns (fraction of POSITIVES moved into unlabeled),
+matching the simpler reference script.
+
+Robustness features kept:
+1) pos_weight in BCEWithLogitsLoss for S-classifier (handles imbalance as qn increases)
 2) Temperature scaling (calibration) using a held-out calibration split from the training fold
-3) Repeat hiding R times per hide level and average results (more robust vs one hide draw)
+3) Repeat hiding R times per qn and average results (robust vs one hiding draw)
 4) Separate-fold cross-fitting for P and U (folds built independently for P and U, then paired per fold)
 
 Output JSON:
-- Keeps "pi_hat", "c_hat", "mu_hat" as the MEAN over repeats (so your visualization script still works)
+- Keeps "pi_hat", "c_hat", "mu_hat" as the MEAN over repeats
 - Adds "pi_hat_std", "c_hat_std", "mu_hat_std"
 - Adds "repeats" list with per-repeat values
-
-Place this script in the same folder as your prior estimation scripts and run as before.
+- Uses qn naming (runs_by_qn, n_qn_pos, etc.)
 
 Example:
   python3 scripts/prior_estimation/elkan_noto_crossfit.py --config sample_config.yaml
@@ -104,11 +106,8 @@ def _fit_temperature_scaling(
 
     Returns T as python float.
     """
-    # logT parameter so T=exp(logT) > 0
     logT = torch.zeros((), device=device, requires_grad=True)
-
     criterion = nn.BCEWithLogitsLoss()
-
     optimizer = optim.LBFGS([logT], lr=0.5, max_iter=max_iter, line_search_fn="strong_wolfe")
 
     def closure():
@@ -122,7 +121,6 @@ def _fit_temperature_scaling(
     optimizer.step(closure)
 
     T = float(torch.exp(logT).detach().cpu().item())
-    # clamp to sane range to avoid extreme scaling
     T = float(np.clip(T, 0.05, 20.0))
     return T
 
@@ -156,7 +154,6 @@ def train_s_classifier(
     s_train_np = np.asarray(s_train).astype(np.float32)
     n_pos = float((s_train_np == 1).sum())
     n_neg = float((s_train_np == 0).sum())
-    # avoid div by zero; should not happen in your setup
     pos_weight_val = (n_neg / max(n_pos, 1.0))
     pos_weight = torch.tensor([pos_weight_val], device=device)
 
@@ -184,7 +181,7 @@ def train_s_classifier(
 
     # ---- train ----
     n_tr = X_t.shape[0]
-    for ep in range(1, epochs + 1):
+    for _ep in range(1, epochs + 1):
         model.train()
         perm = torch.randperm(n_tr, device=device)
         X_ep = X_t[perm]
@@ -205,7 +202,6 @@ def train_s_classifier(
         model.eval()
         with torch.no_grad():
             logits_cal = model(X_cal)
-        # fit T on calibration set
         T = _fit_temperature_scaling(
             logits_cal=logits_cal.detach(),
             y_cal=s_cal.detach(),
@@ -260,7 +256,7 @@ def estimate_pi_elkan_noto_crossfit_separate_folds(
 
     - Build k folds for P and k folds for U independently.
     - For fold i:
-        train on P\fold_i and U\fold_i
+        train on P\\fold_i and U\\fold_i
         predict on P_fold_i and U_fold_i (OOF)
     - Compute:
         c_hat  = mean_{P} p(s=1|x)
@@ -356,15 +352,15 @@ class ENConfig:
     seed: int
     device: str
 
-    # NEW: robustness params
+    # robustness params
     dropout: float
     use_temperature_scaling: bool
     calib_frac: float
-    repeats_per_hide: int
+    repeats_per_qn: int
 
     # peptidereactor discovery + synthetic PU
     pept_h5_glob: str
-    hide_pos_fracs: List[float]
+    qns: List[float]
 
 
 def _resolve_config_path(user_path: Optional[str]) -> Path:
@@ -408,8 +404,6 @@ def load_en_config(config_path: Path) -> ENConfig:
     en = pe.get("paramElkanNoto", {}) or {}
 
     out_subdir = pe.get("out_subdir", "prior_estimation")
-    # NOTE: your JSON is in outputs/peptidereactor/prior_estimation/
-    # so this already works if out_root is outputs/peptidereactor
     out_dir = out_root / out_subdir
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -442,27 +436,30 @@ def load_en_config(config_path: Path) -> ENConfig:
     pept_root = in_root if dataset.lower() == "peptidereactor" else None
     pept_h5_glob = str(en.get("pept_h5_glob", "*.h5"))
 
-    # Hide fraction(s)
-    hide_pos_frac_default = float(en.get("hide_pos_frac", 0.03))
-    hpf = en.get("hide_pos_fracs", None)
-    if hpf is None:
-        hide_pos_fracs = [hide_pos_frac_default]
+    # qn fraction(s)
+    qn_default = float(en.get("unlabeled_qn", 0.03))
+    qns_list = en.get("unlabeled_qns", None)
+
+    if qns_list is None:
+        qns = [qn_default]
     else:
-        if isinstance(hpf, (list, tuple)):
-            hide_pos_fracs = [float(x) for x in hpf]
+        if isinstance(qns_list, (list, tuple)):
+            qns = [float(x) for x in qns_list]
         else:
-            hide_pos_fracs = [float(hpf)]
-        if not hide_pos_fracs:
-            hide_pos_fracs = [hide_pos_frac_default]
+            qns = [float(qns_list)]
+        if not qns:
+            qns = [qn_default]
 
-    # sanity clamp
-    hide_pos_fracs = [float(np.clip(h, 0.0, 0.999)) for h in hide_pos_fracs]
+    # clamp
+    qns = [float(np.clip(q, 0.0, 0.999)) for q in qns]
 
-    # NEW robustness params (safe defaults if missing from config)
+
+    # robustness params (safe defaults)
     dropout = float(en.get("dropout", 0.3))
     use_ts = bool(en.get("use_temperature_scaling", True))
     calib_frac = float(en.get("calib_frac", 0.10))
-    repeats = int(en.get("repeats_per_hide", 10))
+    repeats = int(en.get("repeats_per_qn", 10))
+
 
     return ENConfig(
         dataset=dataset,
@@ -480,9 +477,9 @@ def load_en_config(config_path: Path) -> ENConfig:
         dropout=dropout,
         use_temperature_scaling=use_ts,
         calib_frac=calib_frac,
-        repeats_per_hide=repeats,
+        repeats_per_qn=repeats,
         pept_h5_glob=pept_h5_glob,
-        hide_pos_fracs=hide_pos_fracs,
+        qns=qns,
     )
 
 
@@ -504,13 +501,13 @@ def discover_peptidereactor_h5_files(root: Path, pattern: str) -> List[Path]:
 
 def make_synthetic_pu_labels(
     y_supervised: np.ndarray,
-    hide_pos_frac: float,
+    qn: float,
     rng: np.random.Generator,
 ) -> Tuple[np.ndarray, Dict[str, int]]:
     """
     Convert supervised y (1=pos, 0=neg) into PU-style y_pu:
       - keep most positives labeled (y_pu=1)
-      - hide a fraction of positives into unlabeled pool (y_pu=0)
+      - qn fraction of positives into unlabeled pool (y_pu=0)
       - all negatives are unlabeled (y_pu=0)
     """
     y = np.asarray(y_supervised).astype(np.int64)
@@ -520,47 +517,45 @@ def make_synthetic_pu_labels(
     if len(pos) == 0 or len(neg) == 0:
         raise RuntimeError(f"Need both positives and negatives to build PU. Got P={len(pos)} N={len(neg)}")
 
-    n_hide = int(round(float(hide_pos_frac) * len(pos)))
-    # ensure at least 1 labeled positive remains
-    n_hide = min(max(n_hide, 0), len(pos) - 1)
+    n_qn = int(round(float(qn) * len(pos)))
+    n_qn = min(max(n_qn, 0), len(pos) - 1)  # ensure >=1 labeled positive remains
 
-    hide_idx = rng.choice(pos, size=n_hide, replace=False) if n_hide > 0 else np.array([], dtype=np.int64)
+    qn_idx = rng.choice(pos, size=n_qn, replace=False) if n_qn > 0 else np.array([], dtype=np.int64)
 
     y_pu = np.zeros_like(y, dtype=np.int8)
     y_pu[pos] = 1
-    y_pu[hide_idx] = 0  # hidden positives become unlabeled
+    y_pu[qn_idx] = 0  # hidden positives become unlabeled
 
     stats = {
         "n_total": int(len(y)),
         "n_pos_total": int(len(pos)),
         "n_neg_total": int(len(neg)),
-        "n_hide_pos": int(len(hide_idx)),
-        "n_labeled_pos": int(len(pos) - len(hide_idx)),
-        "n_unlabeled": int(len(neg) + len(hide_idx)),
+        "n_qn_pos": int(len(qn_idx)),
+        "n_labeled_pos": int(len(pos) - len(qn_idx)),
+        "n_unlabeled": int(len(neg) + len(qn_idx)),
     }
     return y_pu, stats
 
 
-def _stable_repeat_seed(base_seed: int, label: str, hide_pos_frac: float, rep: int) -> int:
+def _stable_repeat_seed(base_seed: int, label: str, qn: float, rep: int) -> int:
     """
-    Generate a stable, distinct seed per (problem, hide, rep).
+    Generate a stable, distinct seed per (problem, qn, rep).
     """
-    # make a deterministic int from label
     h = 0
     for ch in label:
         h = (h * 131 + ord(ch)) % 1_000_000_007
-    hide_key = int(round(hide_pos_frac * 1_000_000))
-    return int((base_seed + 1009 * rep + 9176 * hide_key + h) % 2_147_483_647)
+    qn_key = int(round(qn * 1_000_000))
+    return int((base_seed + 1009 * rep + 9176 * qn_key + h) % 2_147_483_647)
 
 
 def estimate_from_h5_file_repeated(
     h5_path: Path,
     en_cfg: ENConfig,
     label: str,
-    hide_pos_frac: float,
+    qn: float,
 ) -> Dict[str, Any]:
     """
-    For a single (problem, hide_pos_frac):
+    For a single (problem, qn):
       - repeat synthetic hiding R times with different seeds
       - estimate pi_hat per repeat
       - return mean + std (and per-repeat list)
@@ -583,16 +578,15 @@ def estimate_from_h5_file_repeated(
     pi_true = float(n_pos_total / float(max(N, 1)))
 
     repeats = []
-    # We'll also track PU stats from the first repeat just for reference in the parent fields
     first_pu_stats: Optional[Dict[str, int]] = None
 
-    R = max(int(en_cfg.repeats_per_hide), 1)
+    R = max(int(en_cfg.repeats_per_qn), 1)
 
     for rep in range(R):
-        rep_seed = _stable_repeat_seed(en_cfg.seed, label, float(hide_pos_frac), rep)
+        rep_seed = _stable_repeat_seed(en_cfg.seed, label, float(qn), rep)
         rng = np.random.default_rng(rep_seed)
 
-        y_pu, pu_stats = make_synthetic_pu_labels(y_sup, hide_pos_frac, rng)
+        y_pu, pu_stats = make_synthetic_pu_labels(y_sup, qn, rng)
         if first_pu_stats is None:
             first_pu_stats = pu_stats
 
@@ -603,8 +597,8 @@ def estimate_from_h5_file_repeated(
         X_U = X_flat[idx_U]
 
         printv(
-            f"[{label}] hide={hide_pos_frac:.3f} rep={rep+1}/{R} "
-            f"hideP={pu_stats['n_hide_pos']} labeledP={pu_stats['n_labeled_pos']} U={pu_stats['n_unlabeled']}",
+            f"[{label}] qn={qn:.3f} rep={rep+1}/{R} "
+            f"qnP={pu_stats['n_qn_pos']} labeledP={pu_stats['n_labeled_pos']} U={pu_stats['n_unlabeled']}",
             "info",
         )
 
@@ -618,7 +612,7 @@ def estimate_from_h5_file_repeated(
             lr=en_cfg.lr,
             hidden_dim=en_cfg.hidden_dim,
             dropout=en_cfg.dropout,
-            seed=rep_seed,  # IMPORTANT: vary seed per repeat
+            seed=rep_seed,  # vary seed per repeat
             use_temperature_scaling=en_cfg.use_temperature_scaling,
             calib_frac=en_cfg.calib_frac,
         )
@@ -643,10 +637,9 @@ def estimate_from_h5_file_repeated(
     c_std = float(c_vals.std(ddof=1)) if len(c_vals) >= 2 else 0.0
     mu_std = float(mu_vals.std(ddof=1)) if len(mu_vals) >= 2 else 0.0
 
-    # final payload (keep keys used by your visualization: pi_hat/c_hat/mu_hat)
     out: Dict[str, Any] = {
         "problem": label,
-        "hide_pos_frac": float(hide_pos_frac),
+        "qn": float(qn),
         "input_h5": str(h5_path),
         "res": int(r1),
         "pi_true_supervised": float(pi_true),
@@ -662,7 +655,7 @@ def estimate_from_h5_file_repeated(
         "c_hat_std": float(c_std),
         "mu_hat_std": float(mu_std),
 
-        # full per-repeat details
+        # per-repeat details
         "repeats": repeats,
         "n_repeats": int(R),
         "use_temperature_scaling": bool(en_cfg.use_temperature_scaling),
@@ -676,7 +669,7 @@ def estimate_from_h5_file_repeated(
 def parse_args():
     p = argparse.ArgumentParser(
         description="Estimate PU class prior pi via Elkan–Noto (cross-fitted). "
-                    "For peptidereactor: build synthetic PU by hiding a fraction of positives."
+                    "For peptidereactor: build synthetic PU by moving qn fraction of positives into unlabeled."
     )
     p.add_argument("--config", default=None, help="Path to YAML config (optional).")
     p.add_argument(
@@ -705,7 +698,7 @@ def main():
     )
     printv(
         f"Robustness: dropout={en_cfg.dropout} temp_scaling={en_cfg.use_temperature_scaling} "
-        f"calib_frac={en_cfg.calib_frac} repeats_per_hide={en_cfg.repeats_per_hide}",
+        f"calib_frac={en_cfg.calib_frac} repeats_per_qn={en_cfg.repeats_per_qn}",
         "info",
     )
 
@@ -729,7 +722,7 @@ def main():
             "dropout": en_cfg.dropout,
             "use_temperature_scaling": en_cfg.use_temperature_scaling,
             "calib_frac": en_cfg.calib_frac,
-            "repeats_per_hide": en_cfg.repeats_per_hide,
+            "repeats_per_qn": en_cfg.repeats_per_qn,
         },
         "runs": [],
     }
@@ -789,7 +782,7 @@ def main():
         root = en_cfg.pept_root
         printv(f"Peptidereactor root: {root}", "info")
         printv(f"Discover H5 with glob: {en_cfg.pept_h5_glob}", "info")
-        printv(f"Hide fractions: {en_cfg.hide_pos_fracs}", "info")
+        printv(f"qns: {en_cfg.qns}", "info")
 
         files = discover_peptidereactor_h5_files(root, en_cfg.pept_h5_glob)
         if args.only:
@@ -807,14 +800,14 @@ def main():
             problem_entry: Dict[str, Any] = {
                 "problem": label,
                 "input_h5": str(p),
-                "hide_pos_fracs": list(en_cfg.hide_pos_fracs),
-                "runs_by_hide": [],
+                "qns": list(en_cfg.qns),
+                "runs_by_qn": [],
             }
 
-            for h in en_cfg.hide_pos_fracs:
-                printv(f"[problem={label}] hide_pos_frac={h:.3f}", "info")
-                run = estimate_from_h5_file_repeated(p, en_cfg, label=label, hide_pos_frac=float(h))
-                problem_entry["runs_by_hide"].append(run)
+            for qn in en_cfg.qns:
+                printv(f"[problem={label}] qn={qn:.3f}", "info")
+                run = estimate_from_h5_file_repeated(p, en_cfg, label=label, qn=float(qn))
+                problem_entry["runs_by_qn"].append(run)
 
             results["runs"].append(problem_entry)
 
@@ -822,11 +815,11 @@ def main():
     en_cfg.out_json.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     printv(f"Wrote: {en_cfg.out_json}", "info")
 
-    # summary (handles nested runs for peptidereactor)
+    # summary
     pis: List[float] = []
     if (en_cfg.dataset or "").lower() == "peptidereactor":
         for pr in results["runs"]:
-            for rr in pr.get("runs_by_hide", []):
+            for rr in pr.get("runs_by_qn", []):
                 if "pi_hat" in rr:
                     pis.append(float(rr["pi_hat"]))
     else:
