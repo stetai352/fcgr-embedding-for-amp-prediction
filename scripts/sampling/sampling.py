@@ -103,16 +103,16 @@ class Sampler:
         with h5py.File(h5_in, "r") as hf:
             if encoding == "ohe":
                 X_h5 = hf["X_ohe"]
+            elif "kmer" in encoding:
+                X_h5 = hf[f"X_{encoding}"]
             else:
                 X_h5 = hf["X"]
             y = hf["y"][:]
             seqs_raw = hf["seqs"][:]
             seqs = [s.decode() if isinstance(s, (bytes, bytearray)) else str(s) for s in seqs_raw]
 
-            N, r1, r2 = X_h5.shape
-            # if r1 != r2:
-            #     raise ValueError("X must be square (res,res).")
-
+            shape = X_h5.shape
+            N = shape[0]
             pos = np.where(y == 1)[0]
             neg = np.where(y == 0)[0]
             if len(pos) == 0 or len(neg) == 0:
