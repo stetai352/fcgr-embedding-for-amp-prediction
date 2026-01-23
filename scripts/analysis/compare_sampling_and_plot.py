@@ -93,7 +93,7 @@ def _extract_q_rn(param_config: str):
       - Take characters until next '_' or end.
       - Try to float() them; return None on failure.
     """
-    marker = "q_rn:"
+    marker = "qn"
     idx = param_config.find(marker)
     if idx == -1:
         return None

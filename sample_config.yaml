@@ -28,9 +28,9 @@ runtime:
 
 preprocessing:
   preprocess: false
-  embedding: "fcgr" #"ohe", "fcgr", "kmer_{kmer_window_size}"
+  embedding: "kmer_1" #"ohe", "fcgr", "kmer_{kmer_window_size}"
   fcgr_resolution: 32
-  kmer_window_size: 2
+  kmer_window_size: 1
   out_h5: "ohe_enc.h5"
 
 viz:
@@ -55,11 +55,11 @@ training:
 sampling:
   sample: true
   resample: false
-  encoding: "ohe" #fcgr, ohe, kmer_{kmer_window_size}
+  encoding: "kmer_3" #fcgr, ohe, kmer_{kmer_window_size}
   unlabeled_qn: 0.0
-  unlabeled_qns: [0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90]
-  method: "all"
-  opt_method: "none"
+  unlabeled_qns: [0.10,0.20,0.30,0.40,0.50,0.60,0.70,0.80,0.90]
+  method: "none"
+  opt_method: "all"
 
   # Subfolders under the active dataset output root (resolved in code)
   analysis_out_subdir: "analysis"
