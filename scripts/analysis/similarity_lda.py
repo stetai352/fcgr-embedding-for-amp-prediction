@@ -1,7 +1,8 @@
 import numpy as np
 from sklearn.metrics import mutual_info_score
+from pathlib import Path
 #import matplotlib.pyplot as plt
-
+from ..helpers.helpers import printv
 
 def metric_frobenius(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
     # Extension of the classical euclidean metric to vectors/matrices
@@ -67,5 +68,63 @@ def metric_mutual_information(mat1 : np.ndarray, mat2 : np.ndarray, bins = 32) -
 
     return mi / np.sqrt(h_mat1 * h_mat2)
 
+def get_lda_files() -> list:
+    # Find all LDA files in outputs/peptidereactor/analysis subfolders
+    analysis_base = Path("outputs/peptidereactor/analysis")
+    
+    # Find all lda_coef.npy files
+    lda_files = list(analysis_base.glob("*/*/lda_coef.npy"))
+    
+    #files = [name.parent / f"{name.stem}" for name in lda_files]
+    files = lda_files
+
+    return files
+
+def similar_lda(problem : np.ndarray) -> Path:
+    # Go through LDA of all available problems and compare them with 
+    # the input problem to determine which problem is most similar.
+    
+    lda_files = get_lda_files()
+    
+    max_sim = 0
+    max_pth = Path("")
+    for lda_file in lda_files:
+        
+        lda_in = np.load(lda_file)
+
+        if np.array_equal(lda_in, problem):
+            continue
+
+        mat2 = lda_in
+
+        # Calculate metric
+        similarity = metric_mutual_information(problem, mat2)
+
+        if similarity > max_sim: 
+            max_sim = similarity
+            max_pth = lda_file
+    
+    if max_pth == "":
+        raise ValueError("Need to provide more problems than the original one.")
+    
+    lda_similar = max_pth.parent.parent
+    return lda_similar, max_sim
+
 def main():
-    pass
+    #pth_base    = Path("outputs/peptidereactor/analysis/")
+    #pth_problem = pth_base / "acp_iacp"
+    #pth_model   = pth_problem / "lda_fcgr_nnpu_qn50"
+    #pth_file    = pth_model / "lda_coef.npy"
+
+    lda_files = get_lda_files()
+    for pth_file in lda_files:
+
+        lda_matrix = np.load(pth_file)
+
+        slda, sim = similar_lda(lda_matrix)
+        pblm_name = pth_file.parent.parent.stem
+        printv(f"The problem that is most similar to {pblm_name} is {slda.stem} with a similarity of {sim}")
+
+
+if __name__ == "__main__":
+    main()
