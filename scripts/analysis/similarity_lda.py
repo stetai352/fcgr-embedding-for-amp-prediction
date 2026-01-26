@@ -4,6 +4,21 @@ from pathlib import Path
 #import matplotlib.pyplot as plt
 from ..helpers.helpers import printv
 
+def top_mass_mask(A, frac=0.95):
+    # Emulate LDA-based masking
+    flat = A.ravel()
+
+    sorted_idx = np.argsort(flat)[::-1]
+    cum_sum = np.cumsum(flat[sorted_idx])
+    total_sum = cum_sum[-1]
+
+    keep = cum_sum / total_sum <= frac
+
+    mask_flat = np.zeros_like(flat, dtype=bool)
+    mask_flat[sorted_idx[keep]] = True
+
+    return mask_flat
+
 def metric_frobenius(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
     # Extension of the classical euclidean metric to vectors/matrices
     return np.linalg.norm(mat1 - mat2, ord='fro')
@@ -19,12 +34,17 @@ def metric_nuclear(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
 def metric_95(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
     # Metric based on the 95% mask, counting 
     # the pixels that overlap (after binary AND operator)
-    return sum(mat1 & mat2)
+
+    mask = .95
+
+    masked_mat1 = top_mass_mask(mat1, mask)
+    masked_mat2 = top_mass_mask(mat2, mask)
+    return sum(masked_mat1 & masked_mat2)
 
 def metric_ordering(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
     # Metric based on the ordering of the dimensions
     # when sorted by the coefficients
-    pass
+    raise NotImplementedError("Ordering-based metric not yet implemented.")
 
 def metric_mutual_information(mat1 : np.ndarray, mat2 : np.ndarray, bins = 32) -> float:
     """
@@ -80,7 +100,7 @@ def get_lda_files() -> list:
 
     return files
 
-def similar_lda(problem : np.ndarray) -> Path:
+def similar_lda(problem : np.ndarray, metric) -> Path:
     # Go through LDA of all available problems and compare them with 
     # the input problem to determine which problem is most similar.
     
@@ -98,7 +118,7 @@ def similar_lda(problem : np.ndarray) -> Path:
         mat2 = lda_in
 
         # Calculate metric
-        similarity = metric_mutual_information(problem, mat2)
+        similarity = metric(problem, mat2)
 
         if similarity > max_sim: 
             max_sim = similarity
