@@ -19,17 +19,38 @@ def top_mass_mask(A, frac=0.95):
 
     return mask_flat
 
-def metric_frobenius(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
+def normalize_arr(arr : np.ndarray) -> np.ndarray:
+
+    c = np.linalg.norm(arr)
+    if c < 1/1e8:
+        raise ValueError("Matrix too small, can't safely normalize.")
+
+    normalized = arr / c
+    return normalized
+
+def metric_euclid(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
     # Extension of the classical euclidean metric to vectors/matrices
-    return np.linalg.norm(mat1 - mat2, ord='fro')
+
+    nmat1 = normalize_arr(mat1)
+    nmat2 = normalize_arr(mat2)
+
+    return np.linalg.norm(nmat1 - nmat2, ord=2)
 
 def metric_chebyshev(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
     # Chebyshev distance
-    return np.linalg.norm(mat1 - mat2, ord=inf)
+
+    nmat1 = normalize_arr(mat1)
+    nmat2 = normalize_arr(mat2)
+
+    return np.linalg.norm(nmat1 - nmat2, ord=np.inf)
 
 def metric_nuclear(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
     # Induced metric based on the nuclear norm
-    return np.linalg.norm(mat1 - mat2, ord='nuc')
+    
+    nmat1 = normalize_arr(mat1)
+    nmat2 = normalize_arr(mat2)
+
+    return np.linalg.norm(nmat1 - nmat2, ord=1)
 
 def metric_95(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
     # Metric based on the 95% mask, counting 
@@ -39,6 +60,7 @@ def metric_95(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
 
     masked_mat1 = top_mass_mask(mat1, mask)
     masked_mat2 = top_mass_mask(mat2, mask)
+    
     return sum(masked_mat1 & masked_mat2)
 
 def metric_ordering(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
@@ -139,7 +161,7 @@ def main():
     lda_files = get_lda_files()
 
     metrics = {
-        "Frobenius": metric_frobenius,
+        "Euclidean": metric_euclid,
         "Chebyshev": metric_chebyshev,
         "Nuclear": metric_nuclear,
         "Mask95": metric_95,
