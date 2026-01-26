@@ -30,6 +30,7 @@ preprocessing:
   preprocess: false
   embedding: "fcgr" #"ohe", "fcgr"
   fcgr_resolution: 32
+  kmer_window_size: 1
   out_h5: "fcgr_enc.h5"
 
 viz:
@@ -56,9 +57,9 @@ sampling:
   resample: false
   encoding: "fcgr" #fcgr, ohe
   unlabeled_qn: 0.0
-  unlabeled_qns: [0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90]
-  method: "nnpu"
-  opt_method: "none"
+  unlabeled_qns: [0.10,0.20,0.30,0.40,0.50,0.60,0.70,0.80,0.90]
+  method: "none"
+  opt_method: "all"
 
   # Subfolders under the active dataset output root (resolved in code)
   analysis_out_subdir: "analysis"
