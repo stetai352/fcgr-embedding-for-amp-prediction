@@ -1,0 +1,90 @@
+
+Calculating similarity using Euclidean Metric:
+The problem that is most similar to aip_antiinflam is avp_amppred with a similarity of 1.4561666250228882
+The problem that is most similar to aip_aippred is amp_antibp with a similarity of 1.4611517190933228
+The problem that is most similar to acp_mlacp is avp_amppred with a similarity of 1.4292693138122559
+The problem that is most similar to amp_antibp is aip_aippred with a similarity of 1.4611517190933228
+The problem that is most similar to afp_amppred is atb_iantitb with a similarity of 1.4327157735824585
+The problem that is most similar to avp_amppred is aip_antiinflam with a similarity of 1.4561666250228882
+The problem that is most similar to amp_modlamp is avp_avppred with a similarity of 1.4345898628234863
+The problem that is most similar to amp_iamp2l is atb_iantitb with a similarity of 1.469339370727539
+The problem that is most similar to acp_anticp is aip_aippred with a similarity of 1.4467599391937256
+The problem that is most similar to avp_avppred is acp_iacp with a similarity of 1.45074462890625
+The problem that is most similar to afp_antifp is atb_antitbp with a similarity of 1.435988426208496
+The problem that is most similar to amp_csamp is atb_antitbp with a similarity of 1.4516090154647827
+The problem that is most similar to acp_iacp is avp_avppred with a similarity of 1.45074462890625
+The problem that is most similar to amp_fernandes is afp_antifp with a similarity of 1.4297051429748535
+The problem that is most similar to atb_iantitb is amp_iamp2l with a similarity of 1.469339370727539
+The problem that is most similar to atb_antitbp is amp_csamp with a similarity of 1.4516090154647827
+
+Calculating similarity using Chebyshev Metric:
+The problem that is most similar to aip_antiinflam is atb_iantitb with a similarity of 0.6041468977928162
+The problem that is most similar to aip_aippred is atb_iantitb with a similarity of 0.6034008860588074
+The problem that is most similar to acp_mlacp is atb_iantitb with a similarity of 0.5380675792694092
+The problem that is most similar to amp_antibp is atb_iantitb with a similarity of 0.5616047978401184
+The problem that is most similar to afp_amppred is atb_iantitb with a similarity of 0.5649730563163757
+The problem that is most similar to avp_amppred is atb_iantitb with a similarity of 0.5769180059432983
+The problem that is most similar to amp_modlamp is atb_iantitb with a similarity of 0.5535190105438232
+The problem that is most similar to amp_iamp2l is atb_iantitb with a similarity of 0.5736190676689148
+The problem that is most similar to acp_anticp is atb_iantitb with a similarity of 0.5604526400566101
+The problem that is most similar to avp_avppred is atb_iantitb with a similarity of 0.5562831163406372
+The problem that is most similar to afp_antifp is atb_iantitb with a similarity of 0.5574952363967896
+The problem that is most similar to amp_csamp is atb_iantitb with a similarity of 0.5716552138328552
+The problem that is most similar to acp_iacp is atb_iantitb with a similarity of 0.5375468134880066
+The problem that is most similar to amp_fernandes is atb_iantitb with a similarity of 0.5658083558082581
+The problem that is most similar to atb_iantitb is aip_antiinflam with a similarity of 0.6041468977928162
+The problem that is most similar to atb_antitbp is atb_iantitb with a similarity of 0.5336824655532837
+
+Calculating similarity using Nuclear Metric:
+The problem that is most similar to aip_antiinflam is avp_amppred with a similarity of 35.51349639892578
+The problem that is most similar to aip_aippred is afp_amppred with a similarity of 35.92424774169922
+The problem that is most similar to acp_mlacp is amp_iamp2l with a similarity of 32.21611785888672
+The problem that is most similar to amp_antibp is aip_aippred with a similarity of 34.87477111816406
+The problem that is most similar to afp_amppred is aip_aippred with a similarity of 35.92424774169922
+The problem that is most similar to avp_amppred is aip_antiinflam with a similarity of 35.51349639892578
+The problem that is most similar to amp_modlamp is aip_aippred with a similarity of 34.919097900390625
+The problem that is most similar to amp_iamp2l is aip_antiinflam with a similarity of 35.31470489501953
+The problem that is most similar to acp_anticp is amp_iamp2l with a similarity of 34.607643127441406
+The problem that is most similar to avp_avppred is amp_iamp2l with a similarity of 34.357582092285156
+The problem that is most similar to afp_antifp is aip_aippred with a similarity of 34.349666595458984
+The problem that is most similar to amp_csamp is afp_amppred with a similarity of 33.04553985595703
+The problem that is most similar to acp_iacp is amp_iamp2l with a similarity of 35.28605651855469
+The problem that is most similar to amp_fernandes is afp_amppred with a similarity of 28.499595642089844
+The problem that is most similar to atb_iantitb is afp_amppred with a similarity of 30.462326049804688
+The problem that is most similar to atb_antitbp is aip_aippred with a similarity of 33.06688690185547
+
+Calculating similarity using Mask95 Metric:
+The problem that is most similar to aip_antiinflam is amp_iamp2l with a similarity of 531
+The problem that is most similar to aip_aippred is amp_modlamp with a similarity of 514
+The problem that is most similar to acp_mlacp is amp_modlamp with a similarity of 454
+The problem that is most similar to amp_antibp is amp_iamp2l with a similarity of 499
+The problem that is most similar to afp_amppred is amp_iamp2l with a similarity of 567
+The problem that is most similar to avp_amppred is amp_iamp2l with a similarity of 546
+The problem that is most similar to amp_modlamp is afp_amppred with a similarity of 554
+The problem that is most similar to amp_iamp2l is afp_amppred with a similarity of 567
+The problem that is most similar to acp_anticp is amp_modlamp with a similarity of 436
+The problem that is most similar to avp_avppred is avp_amppred with a similarity of 488
+The problem that is most similar to afp_antifp is afp_amppred with a similarity of 565
+The problem that is most similar to amp_csamp is afp_antifp with a similarity of 501
+The problem that is most similar to acp_iacp is amp_iamp2l with a similarity of 451
+The problem that is most similar to amp_fernandes is aip_antiinflam with a similarity of 28
+The problem that is most similar to atb_iantitb is amp_modlamp with a similarity of 388
+The problem that is most similar to atb_antitbp is afp_antifp with a similarity of 417
+
+Calculating similarity using Mutual Information Metric:
+The problem that is most similar to aip_antiinflam is aip_aippred with a similarity of 0.304422414430427
+The problem that is most similar to aip_aippred is afp_amppred with a similarity of 0.33878711721871535
+The problem that is most similar to acp_mlacp is aip_aippred with a similarity of 0.2038190438975255
+The problem that is most similar to amp_antibp is aip_aippred with a similarity of 0.2568546080797855
+The problem that is most similar to afp_amppred is aip_aippred with a similarity of 0.33878711721871535
+The problem that is most similar to avp_amppred is aip_aippred with a similarity of 0.32262357407171555
+The problem that is most similar to amp_modlamp is afp_amppred with a similarity of 0.27235420085255374
+The problem that is most similar to amp_iamp2l is afp_amppred with a similarity of 0.32394545029833377
+The problem that is most similar to acp_anticp is aip_aippred with a similarity of 0.2743128441346389
+The problem that is most similar to avp_avppred is avp_amppred with a similarity of 0.27997089820447774
+The problem that is most similar to afp_antifp is afp_amppred with a similarity of 0.25887103273548934
+The problem that is most similar to amp_csamp is aip_aippred with a similarity of 0.19796737896013478
+The problem that is most similar to acp_iacp is aip_aippred with a similarity of 0.2533163817583156
+The problem that is most similar to amp_fernandes is aip_aippred with a similarity of 0.03933161381462862
+The problem that is most similar to atb_iantitb is aip_aippred with a similarity of 0.10763333586438185
+The problem that is most similar to atb_antitbp is aip_aippred with a similarity of 0.2250070572582672

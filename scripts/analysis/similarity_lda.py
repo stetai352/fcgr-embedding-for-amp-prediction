@@ -6,7 +6,7 @@ from ..helpers.helpers import printv
 
 def top_mass_mask(A, frac=0.95):
     # Emulate LDA-based masking
-    flat = A.ravel()
+    flat = np.abs(A.ravel())
 
     sorted_idx = np.argsort(flat)[::-1]
     cum_sum = np.cumsum(flat[sorted_idx])
@@ -60,8 +60,8 @@ def metric_95(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
 
     masked_mat1 = top_mass_mask(mat1, mask)
     masked_mat2 = top_mass_mask(mat2, mask)
-    
-    return sum(masked_mat1 & masked_mat2)
+
+    return sum(np.logical_and(masked_mat1, masked_mat2))
 
 def metric_ordering(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
     # Metric based on the ordering of the dimensions
@@ -182,7 +182,7 @@ def main():
 
             lda_matrix = np.load(pth_file)
 
-            slda, sim = similar_lda(lda_matrix)
+            slda, sim = similar_lda(lda_matrix, metrics[k])
             pblm_name = pth_file.parent.parent.stem
             
             with open(output_file, "a") as output:
