@@ -117,13 +117,34 @@ def main():
     #pth_file    = pth_model / "lda_coef.npy"
 
     lda_files = get_lda_files()
-    for pth_file in lda_files:
 
-        lda_matrix = np.load(pth_file)
+    metrics = {
+        "Frobenius": metric_frobenius,
+        "Chebyshev": metric_chebyshev,
+        "Nuclear": metric_nuclear,
+        "Mask95": metric_95,
+        #"Ordering": metric_ordering,
+        "Mutual Information": metric_mutual_information,
+    }
 
-        slda, sim = similar_lda(lda_matrix)
-        pblm_name = pth_file.parent.parent.stem
-        printv(f"The problem that is most similar to {pblm_name} is {slda.stem} with a similarity of {sim}")
+    output_file = "outputs/peptidereactor/analysis/similarity_lda.txt"
+    with open(output_file, "w") as output:
+        output .write(f"") # clear file
+
+    for k in metrics:
+
+        with open(output_file, "a") as output:
+            output.write(f"\nCalculating similarity using {k} Metric:\n")
+
+        for pth_file in lda_files:
+
+            lda_matrix = np.load(pth_file)
+
+            slda, sim = similar_lda(lda_matrix)
+            pblm_name = pth_file.parent.parent.stem
+            
+            with open(output_file, "a") as output:
+                output.write(f"The problem that is most similar to {pblm_name} is {slda.stem} with a similarity of {sim}\n")
 
 
 if __name__ == "__main__":
