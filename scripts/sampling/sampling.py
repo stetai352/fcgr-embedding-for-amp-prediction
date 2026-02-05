@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+import os
+os.environ['OPTUNA_EXECUTOR'] = 'ThreadPoolExecutor'
 
 import itertools
 import math
@@ -86,7 +88,7 @@ def run_sampler_over_qn_levels(
 class Sampler:
     name: str
     seed: int = 123
-    unlabeled_qn: float = 0.0
+    unlabeled_qn: float = 0.5
 
     # set during run
     true_pos: np.ndarray = field(default_factory=lambda: np.array([], dtype=np.int64))
@@ -106,7 +108,11 @@ class Sampler:
             elif "kmer" in encoding:
                 X_h5 = hf[f"X_{encoding}"]
             else:
-                X_h5 = hf["X"]
+                try: 
+                    X_h5 = hf["X_fcgr_"+str(hf.attrs.get("fcgr_resolution", 32))]
+                except KeyError:
+                    printv(f"Error: No dataset found for FCGR with resolution {hf.attrs.get('fcgr_resolution', 64)} in {h5_in}.", "error")
+                    raise
             y = hf["y"][:]
             seqs_raw = hf["seqs"][:]
             seqs = [s.decode() if isinstance(s, (bytes, bytearray)) else str(s) for s in seqs_raw]
@@ -118,22 +124,42 @@ class Sampler:
             if len(pos) == 0 or len(neg) == 0:
                 raise RuntimeError("Need at least one pos and one neg in the input H5.")
 
-            self.true_pos, self.true_neg = pos.copy(), neg.copy()
+            # Store original ground truth for diagnostics only
+            self.true_pos = pos.copy()
+            self.true_neg = neg.copy()
 
-            # PU corruption: hiding some positives into U so there is a qn quantile of negatives in U
-            idx_P, idx_U = pos, neg
-            if self.unlabeled_qn > 0.0:
-                # Calculate how many positives to hide to achieve unlabeled_qn quantile in U
-                n_qn = int(round(self.unlabeled_qn * len(pos)))
-                n_qn = min(max(n_qn, 1), len(pos) - 1)
+            # PU corruption: unlabeled_qn controls fraction of negatives in U
+            min_pos_in_P = max(20, int(round(0.10 * len(pos))))
+            
+            if self.unlabeled_qn > 0.5 and self.unlabeled_qn < 1.0:
+                n_pos_in_U = max(1, int(round((len(neg) * (1.0 - self.unlabeled_qn)) / max(self.unlabeled_qn, 1e-12))))
                 
-                qn = np.random.choice(pos, size=n_qn, replace=False)
-                idx_P = np.setdiff1d(pos, qn)
-                idx_U = np.concatenate([neg, qn])
+                n_pos_to_move = n_pos_in_U
 
-            if len(idx_P) <= 10:
-                raise RuntimeError("After hiding positives, no labeled positives remain.")
+                pos_selected = np.random.choice(len(pos), size=n_pos_to_move, replace=False)
+                pos_moved = pos[pos_selected]
+                
+                idx_P = np.setdiff1d(pos, pos_moved)
+                idx_U = np.concatenate([neg, pos_moved])
+                
+                # Store for evaluation: what we labeled as pos and what we labeled as neg
+                
+            elif self.unlabeled_qn == 1.0:
+                idx_P = pos
+                idx_U = neg
 
+            else:
+                raise RuntimeError(f"unlabeled_qn must be in (0.5, 1.0], got {self.unlabeled_qn}.")
+                
+            
+            if len(idx_P) < min_pos_in_P:
+                raise RuntimeError(f"After PU corruption, only {len(idx_P)} positives in P, but need at least {min_pos_in_P}.")
+
+            # Diagnostic: check composition using GROUND TRUTH, not labeled sets
+            negatives_in_P = np.intersect1d(idx_P, self.true_neg)
+            positives_in_U = np.intersect1d(idx_U, self.true_pos)
+            #printv(f"[PU Setup] idx_P={len(idx_P)} (labeled pos), idx_U={len(idx_U)} ({len(self.true_neg)} labeled neg + {len(positives_in_U)} unlabeled pos)", "debug")
+            printv("real qn = "+str(len(neg) / (len(neg) + len(positives_in_U))), "debug")
             X_flat = X_h5[:].reshape(N, -1).astype(np.float32)
 
             # nnPU: pass stable hints so optimization doesn't retrain and can load/save a model
@@ -157,10 +183,12 @@ class Sampler:
 
     # ---- scoring metric used by optimize (lower is better)
     def metric(self) -> float:
-        _, fn_rate, tn_recall = self.tn_fn_tnrecall()
+        tn_rate, fn_rate, tn_recall = self.tn_fn_tnrecall()
         dx = fn_rate
         dy = 1.0 - tn_recall
-        return dx * dx + dy * dy
+        score = math.sqrt(dx * dx + dy * dy)
+        #print(f"DEBUG: tn_rate={tn_rate:.4f}, fn_rate={fn_rate:.4f}, tn_recall={tn_recall:.4f} -> score={score:.6f}")
+        return score
 
     def tn_fn_tnrecall(self) -> Tuple[float, float, float]:
         neg_sel = self.idx_neg_keep
@@ -169,7 +197,7 @@ class Sampler:
         tn = np.intersect1d(neg_sel, self.true_neg)
         fn = np.intersect1d(neg_sel, self.true_pos)
         tn_rate = len(tn) / float(len(neg_sel))
-        fn_rate = len(fn) / float(len(self.true_pos)) if len(self.true_pos) else 0.0
+        fn_rate = len(fn) / float(len(neg_sel))  # Changed: divide by selected negatives, not all true positives
         tn_recall = len(tn) / float(len(self.true_neg)) if len(self.true_neg) else 0.0
         return float(tn_rate), float(fn_rate), float(tn_recall)
 
@@ -239,7 +267,7 @@ class Sampler:
         sk = extra_sample_kwargs or {}
         # parameters for early stopping and max trials
         dec_precision = 4  # decimal precision to which floating params get optimized
-        n_trials_max = 20+20 * len(space) 
+        n_trials_max = 40+40 * len(space) 
         
         # defining how the sampling and scoring is done for a given trial 
         def objective(trial: optuna.Trial) -> float:
@@ -254,6 +282,7 @@ class Sampler:
             try:
                 self.sample(X_flat, idx_P, idx_U, **params, **sk)
                 score = self.metric()
+                #printv(f"[{self.name}] trial params={params} score={score:.6f}", "debug")
             except Exception:
                 # in case of failure, highest score so this parameter set is not chosen
                 return float("inf")
@@ -262,7 +291,7 @@ class Sampler:
         
         # Variance Stopper which early stops the optimization if the variance of the last 'window' trials is below 'max_std'
         class VarianceStopper:
-            def __init__(self, window=30, max_std=1e-3):
+            def __init__(self, window=50, max_std=1e-3):
                 self.window = window
                 self.max_std = max_std
 
@@ -969,9 +998,10 @@ def estimate_pi_elkan_noto(
             opt.step()
 
             if (st + 1) % log_every == 0 or (st + 1) == steps:
-                printv(f"[nnpu/pi] ep {ep+1}/{epochs} step {st+1}/{steps} loss={loss.item():.4f}", "info")
+                # printv(f"[nnpu/pi] ep {ep+1}/{epochs} step {st+1}/{steps} loss={loss.item():.4f}", "info")
+                pass
 
-        printv(f"[nnpu/pi] ep {ep+1}/{epochs} done in {time.time()-t0:.1f}s", "debug")
+        # printv(f"[nnpu/pi] ep {ep+1}/{epochs} done in {time.time()-t0:.1f}s", "debug")
 
     prob_P = nnpu_predict_proba(model, X_P, device=device)
     prob_U = nnpu_predict_proba(model, X_U, device=device)
@@ -1032,13 +1062,13 @@ def train_nnpu(
             opt.step()
 
             if (st + 1) % log_every == 0 or (st + 1) == steps:
-                printv(
-                    f"[nnpu] ep {ep+1}/{epochs} step {st+1}/{steps} "
-                    f"loss={loss.item():.4f} loss_pos={loss_pos.item():.4f} loss_neg={loss_neg.item():.4f}",
-                    "debug",
-                )
-
-        printv(f"[nnpu] ep {ep+1}/{epochs} done in {time.time()-t0:.1f}s (pi={pi:.4f})", "debug")
+                # printv(
+                #     f"[nnpu] ep {ep+1}/{epochs} step {st+1}/{steps} "
+                #     f"loss={loss.item():.4f} loss_pos={loss_pos.item():.4f} loss_neg={loss_neg.item():.4f}",
+                #     "debug",
+                # )
+                pass
+        #printv(f"[nnpu] ep {ep+1}/{epochs} done in {time.time()-t0:.1f}s (pi={pi:.4f})", "debug")
 
     return model
 
@@ -1092,10 +1122,10 @@ class NNPUSampler(QRNSampler):
             model = MLP(input_dim, H).to(device)
             model.load_state_dict(ckpt["state_dict"])
             model.eval()
-            printv(f"[nnpu] Loaded model: {path}", "debug")
+            #printv(f"[nnpu] Loaded model: {path}", "debug")
             return model
         except Exception as e:
-            printv(f"[nnpu] Failed to load model {path}: {e}", "warning")
+            #printv(f"[nnpu] Failed to load model {path}: {e}", "warning")
             return None
 
     def _subsample(self, X: np.ndarray, max_n: int) -> np.ndarray:
@@ -1188,9 +1218,6 @@ class NNPUSampler(QRNSampler):
         # )
 
         self._ensure_cached(X_flat, idx_P, idx_U, model_path_hint=model_path_hint, cache_key=cache_key)
-
-        k = pick_k(self.q_rn, len(idx_U), self.rn_min)
-        self.idx_neg_keep = np.sort(idx_U[self._cached_order[:k]])
 
         #printv(f"[nnpu] done: selected k={len(self.idx_neg_keep)} RN (q_rn={self.q_rn}, rn_min={self.rn_min})", "debug")
 

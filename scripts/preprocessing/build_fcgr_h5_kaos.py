@@ -6,12 +6,16 @@ import sys
 from math import sin, floor, pi, ceil
 from pathlib import Path
 
+# Add the parent directory to the system path
+sys.path.append(str(Path(__file__).resolve().parent.parent))
+
 import numpy as np
 import h5py
 
 from helpers.config_loader import get_config, load_config
 from helpers.helpers import printv
 
+# TODO: Translate Comments to English
 
 # ==============================================================
 #  LABELING HELPERS
@@ -299,7 +303,7 @@ def amp_to_h5():
 def peptidereactor_to_h5():
     cfg = get_config()
 
-    peptidereactor_path = cfg["preprocessing"].get("peptidereactor_path", None)
+    peptidereactor_path = cfg["paths"].get("peptidereactor", None).get("data",None)
     if peptidereactor_path is None:
         raise ValueError("Peptidereactor Pfad ist nicht in der Konfigurationsdatei angegeben.")
 
@@ -336,8 +340,6 @@ def peptidereactor_to_h5():
     # ---------------------------------------------------
     def process_folder(folder: Path):
         printv(f"Verarbeite Ordner: {folder.name}")
-
-        print(f"Erstelle/überschreibe .h5 Datei für {folder.name} ...")
 
         fasta_path = folder / "seqs.fasta"
         classes_path = folder / "classes.txt"
@@ -390,16 +392,41 @@ def peptidereactor_to_h5():
 
         X = compute_fcgrs(sequences=sequences, res=res)
         out_h5 = folder / f"{folder.name}.h5"
+        dataset_name = f"X_fcgr_{res}"
 
+        # Neue Encodings zu existierender H5 hinzufügen oder neue H5 erstellen
         if out_h5.exists():
-            printv(f"{out_h5} existiert bereits und wird überschrieben.")
+            printv(f"{out_h5} exists, adding a new dataset '{dataset_name}' ...")
+            with h5py.File(out_h5, "r+") as hf:
+                # Prüfe zuerst, ob das Dataset existiert
+                if dataset_name in hf:
+                    existing_X = hf[dataset_name][:]
+                else:
+                    existing_X = np.empty((0, res, res), dtype=np.float32)  # Initialize an empty array if dataset does not exist
+                
+                # Prüfe, ob Größe passt
+                if existing_X.shape[0] != X.shape[0] and existing_X.shape[0] > 0:
+                    printv(f"Error: size mismatch when adding new dataset to {out_h5}. Existing has {existing_X.shape[0]} samples, new has {X.shape[0]} samples.", "error")
+                    return
+                
+                # Füge neue Encodings als zusätzliche Kanäle hinzu
+                if existing_X.ndim == 3 and X.ndim == 4:
+                    X_combined = np.concatenate([existing_X, X[0]], axis=0)  # Use the first slice of X
+                else:
+                    X_combined = np.concatenate([existing_X, X], axis=0)
+                
+                # Lösche das alte Dataset und erstelle ein neues mit den kombinierten Daten
+                if dataset_name in hf:
+                    del hf[dataset_name]
+                hf.create_dataset(dataset_name, data=X_combined, dtype=np.float32)
+        else:
+            print(f"adding new h5 for {folder.name} ...")
+            with h5py.File(out_h5, "w") as hf:
+                hf.create_dataset(dataset_name, data=X, dtype=np.float32)
+                hf.create_dataset("y", data=np.array(labels, dtype=np.int8), dtype=np.int8)
+                hf.create_dataset("seqs", data=np.array(sequences, dtype=h5py.string_dtype()))
 
-        with h5py.File(out_h5, "w") as hf:
-            hf.create_dataset("X", data=X, dtype=np.float32)
-            hf.create_dataset("y", data=np.array(labels, dtype=np.int8), dtype=np.int8)
-            hf.create_dataset("seqs", data=np.array(sequences, dtype=h5py.string_dtype()))
-
-        print(f"Saved dataset to {out_h5}")
+        print(f"Saved/updated dataset to {out_h5}")
 
     # ---------------------------------------------------
     # 2) Alle Unterordner verarbeiten
