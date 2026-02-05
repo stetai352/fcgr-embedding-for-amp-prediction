@@ -13,7 +13,7 @@ paths:
 
   peptidereactor:
     data: "./data/peptidereactor"
-    out: "./outputs/peptidereactor"
+    out: "./outputs/peptidereactor/"
 
   # Legacy paths
   data_raw_pos: &data_raw_pos "./data/1-raw/positive.fasta"
@@ -27,10 +27,10 @@ runtime:
   h5_name: "fcgr_kaos.h5"
 
 preprocessing:
-  preprocess: false
-  embedding: "ohe" #"ohe", "fcgr"
+  preprocess: False
+  embedding: "fcgr" #"ohe", "fcgr"
   fcgr_resolution: 32
-  out_h5: "ohe_enc.h5"
+  out_h5: "fcgr.h5"
 
 viz:
   input_file_unl: *data_fil_unl
@@ -54,11 +54,11 @@ training:
 sampling:
   sample: true
   resample: false
-  encoding: "ohe" #fcgr, ohe
+  encoding: "fcgr" #fcgr, ohe
   unlabeled_qn: 0.0
-  unlabeled_qns: [0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90]
-  method: "all"
-  opt_method: "none"
+  unlabeled_qns: [0.90 ]
+  method: "none"
+  opt_method: "all"
 
   # Subfolders under the active dataset output root (resolved in code)
   analysis_out_subdir: "analysis"
