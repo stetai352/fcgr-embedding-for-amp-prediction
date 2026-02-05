@@ -13,7 +13,7 @@ paths:
 
   peptidereactor:
     data: "./data/peptidereactor"
-    out: "./outputs/peptidereactor/"
+    out: "./outputs/peptidereactor"
 
   # Legacy paths
   data_raw_pos: &data_raw_pos "./data/1-raw/positive.fasta"
@@ -27,10 +27,11 @@ runtime:
   h5_name: "fcgr_kaos.h5"
 
 preprocessing:
-  preprocess: False
+  preprocess: false
   embedding: "fcgr" #"ohe", "fcgr"
   fcgr_resolution: 32
-  out_h5: "fcgr.h5"
+  kmer_window_size: 1
+  out_h5: "fcgr_enc.h5"
 
 viz:
   input_file_unl: *data_fil_unl
@@ -56,7 +57,7 @@ sampling:
   resample: false
   encoding: "fcgr" #fcgr, ohe
   unlabeled_qn: 0.0
-  unlabeled_qns: [0.90 ]
+  unlabeled_qns: [0.10,0.20,0.30,0.40,0.50,0.60,0.70,0.80,0.90]
   method: "none"
   opt_method: "all"
 
@@ -144,13 +145,11 @@ sampling:
 
 prior_estimation:
   h5_name: "fcgr_kaos.h5"
-
-  # NEW: shared output subfolder (same for all datasets)
   out_subdir: "prior_estimation"
 
   paramElkanNoto:
     unlabeled_qn: 0
-    unlabeled_qns: [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50]     
+    unlabeled_qns: [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50]
     pept_h5_glob: "*.h5"
     k_folds: 5
     epochs: 8
@@ -160,9 +159,9 @@ prior_estimation:
     seed: 123
     device: null
 
-    repeats_per_hide: 10          # try 5 first if runtime is big; 10 is better
-    use_temperature_scaling: true # calibrates S(x) probs -> improves mu_hat/c_hat stability
-    calib_frac: 0.10              # 10% of each fold's training data for calibration
+    repeats_per_qn: 2
+    use_temperature_scaling: true
+    calib_frac: 0.10
     dropout: 0.30
 
 

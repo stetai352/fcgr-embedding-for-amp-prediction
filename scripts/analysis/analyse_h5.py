@@ -27,11 +27,15 @@ def _parse_info_from_stem(stem: str):
     Beispiel: acp_anticp_spy_ohe_ratio0.9_optimized
     """
     # 1. Encoding
-    encoding = "fcgr" # Default
+    encoding = "unknown" # Default
     if "_ohe" in stem:
         encoding = "ohe"
     elif "_fcgr" in stem:
         encoding = "fcgr"
+    elif "_kmer_" in stem:
+        match = re.search(r'_kmer_(\d+)', stem)
+        if match:
+            encoding = f"kmer_{int(match.group(1))}"
     
     # 2. Ratio
     ratio = "original"

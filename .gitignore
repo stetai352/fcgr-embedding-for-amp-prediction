@@ -9,5 +9,6 @@ venv
 .idea
 outputs/peptidereactor/*/*.h5
 outputs/peptidereactor/*/*.pt
+outputs/peptidereactor/analysis/*/*
 */.DS_Store
 .DS_Store
