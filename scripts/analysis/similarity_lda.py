@@ -61,7 +61,7 @@ def metric_95(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
     masked_mat1 = top_mass_mask(mat1, mask)
     masked_mat2 = top_mass_mask(mat2, mask)
 
-    return sum(np.logical_and(masked_mat1, masked_mat2))
+    return sum(np.logical_not(np.logical_xor(masked_mat1, masked_mat2))) # count of overlapping pixels
 
 def metric_ordering(mat1 : np.ndarray, mat2 : np.ndarray) -> float:
     # Metric based on the ordering of the dimensions
