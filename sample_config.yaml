@@ -30,6 +30,7 @@ preprocessing:
   preprocess: false
   embedding: "fcgr" #"ohe", "fcgr"
   fcgr_resolution: 32
+  fcgr_resolutions: [16,32,64,100,128,256]
   kmer_window_size: 1
   out_h5: "fcgr_enc.h5"
 
@@ -45,7 +46,7 @@ benchmark:
   sampling_benchmark: true
 
 logging:
-  verbosity: "debug"
+  verbosity: "info"
 
 training:
   train: false
@@ -57,7 +58,8 @@ sampling:
   resample: false
   encoding: "fcgr" #fcgr, ohe
   unlabeled_qn: 0.0
-  unlabeled_qns: [0.10,0.20,0.30,0.40,0.50,0.60,0.70,0.80,0.90]
+  unlabeled_qns: [0.00,0.01,0.02,0.03,0.04,0.05,0.06,0.07,0.08,0.09,0.10]
+
   method: "none"
   opt_method: "all"
 
