@@ -2,9 +2,8 @@
 from __future__ import annotations
 
 import argparse
-import time
 from pathlib import Path
-from typing import Dict, List, Tuple, Optional, Iterable
+from typing import Dict, List, Tuple, Optional, Iterable, Any
 
 import h5py
 import numpy as np
@@ -19,47 +18,31 @@ except ImportError:
 # ----------------------------
 # IO helpers
 # ----------------------------
-def load_original_y(h5_in: Path, retries: int = 3, sleep_s: float = 1.0) -> np.ndarray:
-    """
-    Loads ground-truth y from the ORIGINAL H5.
-    Includes a small retry loop to handle transient filesystem hiccups.
-    """
-    last_err: Optional[Exception] = None
-    for i in range(retries):
-        try:
-            with h5py.File(h5_in, "r") as hf:
-                if "y" not in hf:
-                    raise KeyError(f"{h5_in} missing dataset 'y'")
-                y = np.asarray(hf["y"][:]).astype(np.int8)
-            bad = set(np.unique(y)) - {0, 1}
-            if bad:
-                raise ValueError(f"Original y must be 0/1, got unique: {np.unique(y)}")
-            return y
-        except Exception as e:
-            last_err = e
-            if i < retries - 1:
-                time.sleep(sleep_s * (2 ** i))
-            else:
-                raise
-    raise last_err  # pragma: no cover
+def load_original_y(h5_in: Path) -> np.ndarray:
+    with h5py.File(h5_in, "r") as hf:
+        if "y" not in hf:
+            raise KeyError(f"{h5_in} missing dataset 'y'")
+        y = np.asarray(hf["y"][:]).astype(np.int8)
+
+    bad = set(np.unique(y)) - {0, 1}
+    if bad:
+        raise ValueError(f"Original y must be 0/1, got unique: {np.unique(y)}")
+    return y
 
 
-def iter_ph_groups(hf: h5py.File) -> Iterable[Tuple[str, h5py.Group]]:
-    """
-    New structure (sampling.py):
-      /ph_00/res_128/{orig_idx,y,seqs,(X optional)}
-      /ph_01/res_128/...
-    """
+def iter_ph_groups(hf: h5py.File) -> Iterable[Tuple[int, h5py.Group]]:
+    # /ph_00, /ph_01, ...
     for k in hf.keys():
         if isinstance(k, str) and k.startswith("ph_") and isinstance(hf[k], h5py.Group):
-            yield k, hf[k]
+            try:
+                ph = int(k.split("_", 1)[1])
+            except Exception:
+                continue
+            yield ph, hf[k]
 
 
 def iter_res_groups(ph_group: h5py.Group) -> Iterable[Tuple[int, h5py.Group]]:
-    """
-    Inside ph group:
-      res_16, res_32, ...
-    """
+    # /ph_XX/res_16, /ph_XX/res_32, ...
     for k in ph_group.keys():
         if not isinstance(k, str):
             continue
@@ -71,11 +54,7 @@ def iter_res_groups(ph_group: h5py.Group) -> Iterable[Tuple[int, h5py.Group]]:
             yield res, ph_group[k]
 
 
-def load_sampled_indices_from_group(res_group: h5py.Group) -> Tuple[np.ndarray, np.ndarray]:
-    """
-    Reads (orig_idx, y) from one group (/ph_XX/res_RES).
-    Works whether or not X was stored.
-    """
+def load_indices(res_group: h5py.Group) -> Tuple[np.ndarray, np.ndarray]:
     if "orig_idx" not in res_group or "y" not in res_group:
         raise KeyError("Group missing 'orig_idx' and/or 'y'")
     orig_idx = np.asarray(res_group["orig_idx"][:]).astype(np.int64)
@@ -93,12 +72,11 @@ def compute_metrics(y_true_full: np.ndarray, orig_idx: np.ndarray, y_assigned: n
     Evaluate RN subset (y_assigned==0) against original ground truth y (0/1).
     """
     y_true_selected = y_true_full[orig_idx]
-    sel_pos = (y_assigned == 1)
     sel_neg = (y_assigned == 0)
 
     n_true_neg_full = float(np.sum(y_true_full == 0))
     n_neg_sel = int(np.sum(sel_neg))
-    n_pos_sel = int(np.sum(sel_pos))
+    n_pos_sel = int(np.sum(y_assigned == 1))
 
     if n_neg_sel == 0:
         return dict(
@@ -133,34 +111,54 @@ def compute_metrics(y_true_full: np.ndarray, orig_idx: np.ndarray, y_assigned: n
 
 
 # ----------------------------
-# File discovery for "one problem at a time"
+# Discovery (your exact layout)
 # ----------------------------
-def discover_combined_outputs(
-    out_dir: Path,
-    problem_stem: str,
-    encoding: str,
-    mode: str,  # "opt" | "nonopt" | "any"
-) -> List[Path]:
+def find_problem_dirs(out_root: Path, data_root: Path) -> List[Path]:
     """
-    New filenames from main.py are like:
-      <stem>_<encoding>_<sampler>_ALLPH_ALLRES[_IDXONLY].h5
-      <stem>_<encoding>_<sampler>_OPT_ALLPH_ALLRES[_IDXONLY].h5
+    Only treat folders as "problems" if:
+      data_root/peptidereactor/<problem>/<problem>.h5 exists
+    """
+    data_pr = data_root / "peptidereactor"
+    if not data_pr.exists():
+        raise FileNotFoundError(f"Expected originals under {data_pr}")
 
-    We select only those matching the requested problem stem + encoding.
+    out_dirs = [p for p in out_root.iterdir() if p.is_dir()]
+    good: List[Path] = []
+    for p in sorted(out_dirs):
+        prob = p.name
+        orig = data_pr / prob / f"{prob}.h5"
+        if orig.exists():
+            good.append(p)
+    return good
+
+
+def original_path_for_problem(data_root: Path, problem: str) -> Path:
+    orig = data_root / "peptidereactor" / problem / f"{problem}.h5"
+    if not orig.exists():
+        raise FileNotFoundError(f"Missing original: {orig}")
+    return orig
+
+
+def find_combined_outputs(problem_dir: Path, encoding: str, mode: str) -> List[Path]:
     """
-    out: List[Path] = []
+    Example:
+      aip_aippred_fcgr_centroid_OPT_ALLPH_ALLRES_IDXONLY.h5
+    So we match:
+      *_{encoding}_*_ALLPH_ALLRES*.h5   (and OPT filter if requested)
+    """
     enc_l = encoding.lower()
-    stem_l = problem_stem.lower()
+    out: List[Path] = []
 
-    for p in sorted(out_dir.glob("*.h5")):
+    for p in sorted(problem_dir.glob("*.h5")):
         name_l = p.name.lower()
-        if not name_l.startswith(stem_l + "_"):
+
+        if "allph_allres" not in name_l:
             continue
         if f"_{enc_l}_" not in name_l:
             continue
 
         is_opt = "_opt_allph_allres" in name_l
-        is_nonopt = "_allph_allres" in name_l and not is_opt
+        is_nonopt = ("_allph_allres" in name_l) and (not is_opt)
 
         if mode == "opt" and not is_opt:
             continue
@@ -168,13 +166,48 @@ def discover_combined_outputs(
             continue
 
         out.append(p)
+
     return out
+
+
+def sampler_from_filename(filename: str, encoding: str) -> str:
+    """
+    Parse sampler token from:
+      <problem>_<encoding>_<sampler>_ALLPH_ALLRES...
+      <problem>_<encoding>_<sampler>_OPT_ALLPH_ALLRES...
+    We return a nice label, fallback to attrs if present elsewhere.
+    """
+    name = filename
+    name_l = name.lower()
+    enc_l = encoding.lower()
+
+    # Split by _{encoding}_ to get remainder
+    key = f"_{enc_l}_"
+    if key not in name_l:
+        return "unknown"
+
+    # Keep original casing by using indices on original string
+    i = name_l.index(key) + len(key)
+    remainder = name[i:]  # starts at sampler...
+
+    # sampler ends before _OPT_ALLPH... or _ALLPH...
+    cut = None
+    for marker in ["_OPT_ALLPH_ALLRES", "_ALLPH_ALLRES"]:
+        j = remainder.upper().find(marker)
+        if j != -1:
+            cut = j
+            break
+    if cut is None:
+        return remainder.replace(".h5", "")
+
+    sampler = remainder[:cut]
+    return sampler
 
 
 # ----------------------------
 # CSV + plotting
 # ----------------------------
-def save_csv(rows: List[Dict], out_csv: Path) -> None:
+def save_csv(rows: List[Dict[str, Any]], out_csv: Path) -> None:
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     if not rows:
         raise ValueError("No rows to write")
@@ -190,17 +223,23 @@ def save_csv(rows: List[Dict], out_csv: Path) -> None:
         w.writerows(rows)
 
 
-def plot_combined(rows: List[Dict], out_png: Path, title: str) -> None:
+def plot_problem(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None:
     """
-    Same combined view as before, but now:
-      samplers = columns
-      metrics = rows (tn_rate, fn_rate, tn_recall)
-      lines = ph level (0..10) over resolution
+    Columns = samplers
+    Rows    = metrics
+    Lines   = ph
+    X axis  = categorical resolution ticks (exact labels)
     """
     out_png.parent.mkdir(parents=True, exist_ok=True)
 
     samplers = sorted({r["sampler"] for r in rows})
-    ph_levels = sorted({r["ph"] for r in rows})  # integer percent (00..10)
+    ph_levels = sorted({int(r["ph"]) for r in rows})
+    res_levels = sorted({int(r["res"]) for r in rows})
+
+    x_pos = {res: i for i, res in enumerate(res_levels)}
+    x_ticks = list(range(len(res_levels)))
+    x_ticklabels = [str(r) for r in res_levels]
+
     metrics = [
         ("tn_rate", "RN purity (tn_rate)"),
         ("fn_rate", "RN contamination (fn_rate)"),
@@ -208,39 +247,44 @@ def plot_combined(rows: List[Dict], out_png: Path, title: str) -> None:
     ]
 
     n_rows = len(metrics)
-    n_cols = len(samplers)
+    n_cols = max(1, len(samplers))
 
     fig_w = max(10, 3.2 * n_cols)
     fig_h = max(8, 2.8 * n_rows)
     fig, axes = plt.subplots(n_rows, n_cols, figsize=(fig_w, fig_h), squeeze=False)
 
-    bucket: Dict[Tuple[str, int], List[Dict]] = {}
+    bucket: Dict[Tuple[str, int], List[Dict[str, Any]]] = {}
     for r in rows:
-        bucket.setdefault((r["sampler"], r["ph"]), []).append(r)
+        bucket.setdefault((r["sampler"], int(r["ph"])), []).append(r)
     for k in list(bucket.keys()):
-        bucket[k] = sorted(bucket[k], key=lambda x: x["res"])
+        bucket[k] = sorted(bucket[k], key=lambda x: int(x["res"]))
 
     for col, sampler in enumerate(samplers):
         for row_i, (metric_key, metric_label) in enumerate(metrics):
             ax = axes[row_i][col]
+
             for ph in ph_levels:
                 rr = bucket.get((sampler, ph), [])
                 if not rr:
                     continue
-                xs = [x["res"] for x in rr]
-                ys = [x[metric_key] for x in rr]
+
+                xs = [x_pos[int(x["res"])] for x in rr]
+                ys = [float(x[metric_key]) for x in rr]
                 ax.plot(xs, ys, marker="o", label=f"ph{ph:02d}")
 
-            ax.set_xscale("log")
             ax.set_ylim(0, 1)
             ax.grid(True, alpha=0.3)
+            ax.set_xticks(x_ticks)
+            ax.set_xticklabels(x_ticklabels, rotation=0)
+
             if row_i == 0:
                 ax.set_title(sampler)
             if col == 0:
                 ax.set_ylabel(metric_label)
             if row_i == n_rows - 1:
-                ax.set_xlabel("FCGR resolution (log)")
+                ax.set_xlabel("FCGR resolution")
 
+    # legend once
     handles, labels = None, None
     for ax in fig.axes:
         h, l = ax.get_legend_handles_labels()
@@ -256,127 +300,109 @@ def plot_combined(rows: List[Dict], out_png: Path, title: str) -> None:
     plt.close(fig)
 
 
-# ----------------------------
-# Main
-# ----------------------------
-def main():
-    ap = argparse.ArgumentParser(
-        description="Analyze combined sampler outputs from the NEW H5 structure (/ph_XX/res_RES)."
-    )
-    ap.add_argument("--orig", required=True, type=Path, help="Original input H5 with ground-truth y (0/1).")
-    ap.add_argument(
-        "--out-dir",
-        required=True,
-        type=Path,
-        help="Directory containing combined outputs for ONE problem (one stem) across samplers.",
-    )
-    ap.add_argument(
-        "--stem",
-        required=True,
-        help="Problem stem (same as original file stem used in output names). Example: acp_anticp",
-    )
-    ap.add_argument("--encoding", default="fcgr", help="Encoding token in filenames (default: fcgr).")
-    ap.add_argument(
-        "--mode",
-        choices=["opt", "nonopt", "any"],
-        default="any",
-        help="Which combined outputs to include (default: any).",
-    )
-    ap.add_argument(
-        "--ph",
-        default=None,
-        help="Comma-separated pos-hidden levels to include (percent integers). Example: 0,1,5,10. Default: all found.",
-    )
-    ap.add_argument(
-        "--res",
-        default=None,
-        help="Comma-separated resolutions to include. Example: 16,32,64,128. Default: all found.",
-    )
-    ap.add_argument("--out", default=Path("combined_out"), type=Path, help="Output directory (csv/png).")
-    args = ap.parse_args()
+def main() -> None:
+    # ----------------------------
+    # DEFAULT CONFIG (edit here)
+    # ----------------------------
+    OUT_ROOT = Path("outputs/peptidereactor/sampling")
+    DATA_ROOT = Path("data")
+    ENCODING = "fcgr"
+    MODE = "any"          # "opt" | "nonopt" | "any"
+    OUT_DIR = Path("combined_reports")
 
-    y_true_full = load_original_y(args.orig)
+    PH_FILTER = None      # e.g. {0, 1, 5, 10}
+    RES_FILTER = None     # e.g. {16, 32, 64, 128}
 
-    # Filters
-    ph_filter: Optional[set[int]] = None
-    res_filter: Optional[set[int]] = None
-    if args.ph is not None:
-        ph_filter = {int(x.strip()) for x in args.ph.split(",") if x.strip()}
-    if args.res is not None:
-        res_filter = {int(x.strip()) for x in args.res.split(",") if x.strip()}
+    # ----------------------------
+    # Setup
+    # ----------------------------
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    combined_files = discover_combined_outputs(
-        out_dir=args.out_dir,
-        problem_stem=args.stem,
-        encoding=args.encoding,
-        mode=args.mode,
-    )
-    if not combined_files:
+    problem_dirs = find_problem_dirs(OUT_ROOT, DATA_ROOT)
+    if not problem_dirs:
         raise SystemExit(
-            f"No combined outputs found in {args.out_dir} for stem='{args.stem}', encoding='{args.encoding}', mode='{args.mode}'."
+            f"No valid problem folders found under {OUT_ROOT} with originals in "
+            f"{DATA_ROOT}/peptidereactor/<problem>/<problem>.h5"
         )
 
-    rows: List[Dict] = []
-    for h5_out in combined_files:
-        with h5py.File(h5_out, "r") as hf:
-            sampler_name = str(hf.attrs.get("sampler", "unknown"))
-            enc_name = str(hf.attrs.get("encoding", args.encoding))
+    all_rows: List[Dict[str, Any]] = []
 
-            for ph_name, ph_group in iter_ph_groups(hf):
-                # Prefer attribute pos_hidden if present; else parse ph_XX
-                try:
-                    ph_pct = int(ph_name.split("_", 1)[1])
-                except Exception:
-                    continue
+    for problem_dir in problem_dirs:
+        problem = problem_dir.name
+        orig_h5 = original_path_for_problem(DATA_ROOT, problem)
 
-                if ph_filter is not None and ph_pct not in ph_filter:
-                    continue
+        # Load GT
+        y_true_full = load_original_y(orig_h5)
 
-                for res, res_group in iter_res_groups(ph_group):
-                    if res_filter is not None and res not in res_filter:
-                        continue
+        # Find outputs
+        combined_files = find_combined_outputs(problem_dir, ENCODING, MODE)
+        if not combined_files:
+            print(f"[skip] {problem}: no combined sampler outputs found")
+            continue
 
-                    orig_idx, y_assigned = load_sampled_indices_from_group(res_group)
-                    m = compute_metrics(y_true_full, orig_idx, y_assigned)
+        rows_problem: List[Dict[str, Any]] = []
 
-                    # nice to have: attrs tn_rate etc (if present)
-                    tn_rate_attr = res_group.attrs.get("tn_rate", None)
-                    fn_rate_attr = res_group.attrs.get("fn_rate", None)
-                    tn_recall_attr = res_group.attrs.get("tn_recall", None)
+        for h5_out in combined_files:
+            try:
+                with h5py.File(h5_out, "r") as hf:
+                    sampler_name = str(hf.attrs.get("sampler", "")).strip()
+                    if not sampler_name or sampler_name == "unknown":
+                        sampler_name = sampler_from_filename(h5_out.name, ENCODING)
 
-                    rows.append(
-                        {
-                            "file": h5_out.name,
-                            "sampler": sampler_name,
-                            "encoding": enc_name,
-                            "ph": ph_pct,
-                            "res": int(res),
-                            # computed
-                            **m,
-                            # attrs (optional)
-                            "tn_rate_attr": float(tn_rate_attr) if tn_rate_attr is not None else np.nan,
-                            "fn_rate_attr": float(fn_rate_attr) if fn_rate_attr is not None else np.nan,
-                            "tn_recall_attr": float(tn_recall_attr) if tn_recall_attr is not None else np.nan,
-                        }
-                    )
+                    enc_name = str(hf.attrs.get("encoding", ENCODING))
 
-    if not rows:
-        raise SystemExit("No rows produced (filters too strict or files malformed).")
+                    for ph, ph_group in iter_ph_groups(hf):
+                        if PH_FILTER is not None and ph not in PH_FILTER:
+                            continue
 
-    args.out.mkdir(parents=True, exist_ok=True)
-    out_csv = args.out / f"{args.stem}_{args.encoding}_{args.mode}_combined_report.csv"
-    out_png = args.out / f"{args.stem}_{args.encoding}_{args.mode}_combined_metrics.png"
+                        for res, res_group in iter_res_groups(ph_group):
+                            if RES_FILTER is not None and res not in RES_FILTER:
+                                continue
 
-    save_csv(rows, out_csv)
+                            orig_idx, y_assigned = load_indices(res_group)
+                            m = compute_metrics(y_true_full, orig_idx, y_assigned)
 
-    title = (
-        f"Sampling quality vs FCGR resolution — stem={args.stem}, mode={args.mode} "
-        f"(orig={args.orig.name})"
-    )
-    plot_combined(rows, out_png, title=title)
+                            rows_problem.append(
+                                {
+                                    "problem": problem,
+                                    "orig_file": str(orig_h5),
+                                    "file": h5_out.name,
+                                    "sampler": sampler_name,
+                                    "encoding": enc_name,
+                                    "ph": int(ph),
+                                    "res": int(res),
+                                    **m,
+                                }
+                            )
+            except Exception as e:
+                print(f"[warn] {problem}: failed reading {h5_out.name}: {e}")
+                continue
 
-    print(f"[ok] wrote {out_csv}")
-    print(f"[ok] wrote {out_png}")
+        if not rows_problem:
+            print(f"[skip] {problem}: no rows produced")
+            continue
+
+        out_csv = OUT_DIR / f"{problem}_{ENCODING}_{MODE}_report.csv"
+        out_png = OUT_DIR / f"{problem}_{ENCODING}_{MODE}_metrics.png"
+
+        save_csv(rows_problem, out_csv)
+        plot_problem(
+            rows_problem,
+            out_png,
+            title=f"{problem} — sampling quality vs resolution (mode={MODE}, encoding={ENCODING})",
+        )
+
+        print(f"[ok] {problem}: wrote {out_csv}")
+        print(f"[ok] {problem}: wrote {out_png}")
+
+        all_rows.extend(rows_problem)
+
+    if not all_rows:
+        raise SystemExit("No results produced for any problem.")
+
+    out_csv_all = OUT_DIR / f"ALLPROBLEMS_{ENCODING}_{MODE}_report.csv"
+    save_csv(all_rows, out_csv_all)
+    print(f"[ok] wrote {out_csv_all}")
 
 
 if __name__ == "__main__":

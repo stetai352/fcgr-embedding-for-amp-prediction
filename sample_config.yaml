@@ -119,31 +119,41 @@ sampling:
     max_train_P: 10000
     max_train_U: 50000
 
-  # ClassPosteriorSampler (pulearn)
+
+  # ClassPosteriorSampler (PU + LogisticRegression)
   paramClassPosterior:
-    C: 10.0
-    kernel: "rbf"
-    gamma: 0.4
-    probability: true
-    hold_out_ratio: 0.2
+    C: 1.0
+    solver: "lbfgs"
+    max_iter: 80
+    tol: 0.01
+    hold_out_ratio: 0.1
+    max_train_P: 3000
+    max_train_U: 10000
     q_rn: 0.2
     rn_min: 10
 
-  # SelfTrainingSampler
+
   paramSelfTraining:
-    init_sampler: "decoy"
-    init_q_rn: 0.2
-    init_rn_min: 10
-    seed_num_round: 150
+  init_sampler: "decoy"
+  init_q_rn: 0.2
+  init_rn_min: 10
+  seed_num_round: 150
 
-    max_iter: 5
-    num_round: 200
+  max_iter: 5
+  num_round: 200
 
-    q_refresh: 0.2
-    rn_min_refresh: 10
+  refresh_margin: 0.15
+  q_refresh_floor: 0.2
+  q_refresh_ceiling: 0.9
+  q_start_frac: 0.5
+  rn_min_refresh: 10
 
-    q_rn: 0.2
-    rn_min: 10
+  eval_frac: 0.1
+  early_stopping_rounds: 20
+
+  q_rn: 0.2
+  rn_min: 10
+
 
 prior_estimation:
   h5_name: "fcgr_kaos.h5"

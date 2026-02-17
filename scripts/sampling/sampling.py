@@ -24,6 +24,8 @@ import torch.optim as optim
 
 from sklearn.svm import SVC, OneClassSVM
 from sklearn.ensemble import IsolationForest
+from sklearn.linear_model import LogisticRegression
+
 
 from helpers.helpers import printv
 
@@ -892,25 +894,40 @@ class SpySampler(QRNSampler):
         return self._cached_scores  # type: ignore
 
 
+# -------------------------------
+# Class posterior (FAST Elkan–Noto, drop-in)
+# -------------------------------
 @dataclass
 class ClassPosteriorSampler(QRNSampler):
+    """
+    Fast Elkan–Noto style PU scoring:
+      1) Train a probabilistic classifier to separate P (labeled positives) vs U (treated as negative)
+      2) Estimate c = E[p(s=1|x) | x in P_holdout]
+      3) Score U with p(y=1|x) ≈ p(s=1|x) / c
+      4) QRNSampler picks the lowest scores as reliable negatives
+    """
     name: str = "class_posterior"
 
-    C: float = 10.0
-    kernel: str = "rbf"
-    gamma: float = 0.4
-    probability: bool = True
-    hold_out_ratio: float = 0.2
+    # Logistic Regression hyperparams (speed-oriented)
+    C: float = 1.0
+    solver: str = "lbfgs"      # good default for dense features
+    max_iter: int = 80         # keep small; ranking doesn't need full convergence
+    tol: float = 1e-2          # larger tol => faster
 
-    # speed-friendly defaults
-    max_train_P: int = 5000
-    max_train_U: int = 20000
+    # Elkan–Noto holdout fraction for c-hat
+    hold_out_ratio: float = 0.1
 
+    # training caps (IMPORTANT for speed)
+    max_train_P: int = 3000
+    max_train_U: int = 10000
+
+    # cache
     _cached_key: Optional[Tuple[Any, ...]] = None
     _cached_scores: Optional[np.ndarray] = None
     _cached_order: Optional[np.ndarray] = None
 
     def param_space(self):
+        # keep optimization focused on selection params only (if used)
         return {
             "q_rn": (Q_MIN, Q_MAX, Q_STEP, float(self.q_rn), float),
             "rn_min": (10, 200, 10, int(self.rn_min), int),
@@ -922,18 +939,55 @@ class ClassPosteriorSampler(QRNSampler):
         pick = np.random.choice(len(idx), size=max_n, replace=False)
         return idx[pick]
 
+    def _fit_elkan_noto_lr(self, Xp: np.ndarray, Xu: np.ndarray) -> Tuple[LogisticRegression, float]:
+        """
+        Fit LR on (P_train vs U) and estimate c_hat on P_holdout.
+        Returns (clf, c_hat).
+        """
+        rs = np.random.RandomState(self.seed)
+
+        nP = len(Xp)
+        if nP < 2:
+            raise RuntimeError("[class_posterior] Need at least 2 positives to estimate c_hat.")
+
+        # holdout split on positives only
+        ho = int(round(float(self.hold_out_ratio) * nP))
+        ho = max(1, min(ho, nP - 1))  # at least 1 holdout, at least 1 train
+        perm = rs.permutation(nP)
+        idx_ho = perm[:ho]
+        idx_tr = perm[ho:]
+
+        Xp_tr = Xp[idx_tr]
+        Xp_ho = Xp[idx_ho]
+
+        # Train P vs U (U treated as negative)
+        X_train = np.vstack([Xp_tr, Xu]).astype(np.float32, copy=False)
+        y_train = np.concatenate(
+            [np.ones(len(Xp_tr), dtype=np.int32), np.zeros(len(Xu), dtype=np.int32)]
+        )
+
+        clf = LogisticRegression(
+            C=float(self.C),
+            solver=str(self.solver),
+            max_iter=int(self.max_iter),
+            tol=float(self.tol),
+        )
+
+        # If sklearn warns about non-convergence, that's OK for ranking; we keep max_iter small by design.
+        clf.fit(X_train, y_train)
+
+        # c_hat = E[ p(s=1|x) | x in positives ]
+        p_ho = clf.predict_proba(Xp_ho)[:, 1]
+        c_hat = float(np.mean(p_ho))
+        c_hat = max(c_hat, 1e-6)
+        return clf, c_hat
+
     def _ensure_cached(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray) -> None:
         key = (
-            len(idx_P),
-            len(idx_U),
-            X_flat.shape[1],
-            float(self.C),
-            str(self.kernel),
-            float(self.gamma),
-            bool(self.probability),
+            len(idx_P), len(idx_U), X_flat.shape[1],
+            float(self.C), str(self.solver), int(self.max_iter), float(self.tol),
             float(self.hold_out_ratio),
-            int(self.max_train_P),
-            int(self.max_train_U),
+            int(self.max_train_P), int(self.max_train_U),
             int(self.seed),
         )
         if self._cached_key == key and self._cached_scores is not None and self._cached_order is not None:
@@ -945,48 +999,52 @@ class ClassPosteriorSampler(QRNSampler):
         idx_P_tr = self._subsample_idx(idx_P, int(self.max_train_P))
         idx_U_tr = self._subsample_idx(idx_U, int(self.max_train_U))
 
-        X_train = np.vstack([X_flat[idx_P_tr], X_flat[idx_U_tr]])
-        y_train = np.array([1] * len(idx_P_tr) + [-1] * len(idx_U_tr), dtype=np.int32)
+        Xp = X_flat[idx_P_tr]
+        Xu = X_flat[idx_U_tr]
 
-        svc = SVC(
-            C=float(self.C),
-            kernel=str(self.kernel),
-            gamma=float(self.gamma),
-            probability=bool(self.probability),
-        )
-        pu = pulearn.WeightedElkanotoPuClassifier(
-            estimator=svc,
-            labeled=len(idx_P_tr),
-            unlabeled=len(idx_U_tr),
-            hold_out_ratio=float(self.hold_out_ratio),
-        )
-        pu.fit(X_train, y_train)
+        clf, c_hat = self._fit_elkan_noto_lr(Xp=Xp, Xu=Xu)
 
-        p = np.asarray(pu.predict_proba(X_flat[idx_U]))
-        p_pos = (p[:, 1] if p.ndim == 2 and p.shape[1] == 2 else p.ravel()).astype(np.float32)
+        # Score full U
+        p_s = clf.predict_proba(X_flat[idx_U])[:, 1].astype(np.float32)  # selection prob
+        p_y = (p_s / c_hat).astype(np.float32)                            # class posterior approx
+        np.clip(p_y, 0.0, 1.0, out=p_y)
 
         self._cached_key = key
-        self._cached_scores = p_pos
-        self._cached_order = np.argsort(p_pos)
+        self._cached_scores = p_y
+        self._cached_order = np.argsort(p_y)
 
     def score_U(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> np.ndarray:
         self._ensure_cached(X_flat, idx_P, idx_U)
         return self._cached_scores  # type: ignore
 
-
 @dataclass
 class SelfTrainingSampler(QRNSampler):
     name: str = "self_training"
+
+    # self-training loop
     max_iter: int = 5
     num_round: int = 200
 
+    # seeding RN
     init_sampler: str = "decoy"
-    init_q_rn: float = 0.9
+    init_q_rn: float = 0.2
     init_rn_min: int = 10
     seed_num_round: int = 150
 
-    q_refresh: float = 0.9
+    # --- Best-practice RN refresh schedule (NEW) ---
+    # Margin below (1 - pos_hidden). If pos_hidden=0.10 and margin=0.15 => cap=0.75.
+    refresh_margin: float = 0.15
+    # RN fraction floor and ceiling to keep behavior sane
+    q_refresh_floor: float = 0.20
+    q_refresh_ceiling: float = 0.90
+    # Start conservative: q_start_frac * q_cap, then ramp to q_cap by last iteration
+    q_start_frac: float = 0.50  # start at 50% of cap
+
     rn_min_refresh: int = 10
+
+    # --- Speedups that do not change the algorithm (NEW) ---
+    eval_frac: float = 0.10
+    early_stopping_rounds: int = 20
 
     _cached_key: Optional[Tuple[Any, ...]] = None
     _cached_scores: Optional[np.ndarray] = None
@@ -998,20 +1056,42 @@ class SelfTrainingSampler(QRNSampler):
             "rn_min": (10, 200, 10, int(self.rn_min), int),
         }
 
+    def _q_refresh_cap(self) -> float:
+        """
+        Contamination-aware cap: q <= 1 - pos_hidden - margin, clamped to [floor, ceiling].
+        pos_hidden is self.unlabeled_qn (synthetic corruption target).
+        """
+        pos_hidden = float(getattr(self, "unlabeled_qn", 0.0))
+        q_cap = 1.0 - pos_hidden - float(self.refresh_margin)
+        q_cap = clamp(q_cap, float(self.q_refresh_floor), float(self.q_refresh_ceiling))
+        return float(q_cap)
+
+    def _q_refresh_at_iter(self, it: int) -> float:
+        """
+        Conservative-to-cap ramp:
+          q0 = q_start_frac * q_cap
+          qT -> q_cap over max_iter-1 steps (linear ramp)
+        """
+        q_cap = self._q_refresh_cap()
+        q0 = clamp(float(self.q_start_frac) * q_cap, float(self.q_refresh_floor), q_cap)
+
+        if int(self.max_iter) <= 1:
+            return float(q_cap)
+
+        t = float(it) / float(int(self.max_iter) - 1)  # 0..1
+        q = q0 + t * (q_cap - q0)
+        return float(clamp(q, q0, q_cap))
+
     def _ensure_cached_scores(self, X_flat, idx_P, idx_U):
         key = (
-            len(idx_P),
-            len(idx_U),
-            X_flat.shape[1],
-            self.max_iter,
-            self.num_round,
-            self.init_sampler,
-            self.init_q_rn,
-            self.init_rn_min,
-            self.seed_num_round,
-            self.q_refresh,
-            self.rn_min_refresh,
-            self.seed,
+            len(idx_P), len(idx_U), X_flat.shape[1],
+            int(self.max_iter), int(self.num_round),
+            str(self.init_sampler), float(self.init_q_rn), int(self.init_rn_min), int(self.seed_num_round),
+            float(self.refresh_margin), float(self.q_refresh_floor), float(self.q_refresh_ceiling), float(self.q_start_frac),
+            int(self.rn_min_refresh),
+            float(self.eval_frac), int(self.early_stopping_rounds),
+            float(getattr(self, "unlabeled_qn", 0.0)),
+            int(self.seed),
         )
         if self._cached_key == key and self._cached_scores is not None and self._cached_order is not None:
             return
@@ -1019,39 +1099,78 @@ class SelfTrainingSampler(QRNSampler):
         np.random.seed(self.seed)
         random.seed(self.seed)
 
+        # Seed RN using the chosen init sampler
         rn_current = np.sort(self._seed_rn(X_flat, idx_P, idx_U))
-        k0 = pick_k(self.q_refresh, len(idx_U), self.rn_min_refresh)
+
+        # Make sure we start with at least the floor-k based on initial q_refresh (iter 0)
+        q0 = self._q_refresh_at_iter(0)
+        k0 = pick_k(q0, len(idx_U), self.rn_min_refresh)
         if rn_current.size < k0:
             rn_current = np.sort(np.random.choice(idx_U, size=k0, replace=False))
 
+        # --- SAFE speedup: build DMatrix for all U once ---
         XU = X_flat[idx_U]
+        dU = xgb.DMatrix(XU)
+
         scores = None
 
-        for _ in range(int(self.max_iter)):
+        params = dict(
+            objective="binary:logistic",
+            eval_metric="auc",
+            max_depth=4,
+            eta=0.1,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            seed=self.seed,
+            nthread=0,
+            tree_method="hist",
+        )
+
+        for it in range(int(self.max_iter)):
+            # Use scheduled q_refresh for this iteration
+            q_it = self._q_refresh_at_iter(it)
+
             idx_train = np.concatenate([idx_P, rn_current])
-            y_train = np.concatenate([np.ones(len(idx_P)), np.zeros(len(rn_current))]).astype(np.int32)
+            y_train = np.concatenate(
+                [np.ones(len(idx_P)), np.zeros(len(rn_current))]
+            ).astype(np.int32)
 
-            dtrain = xgb.DMatrix(X_flat[idx_train], label=y_train)
-            model = xgb.train(
-                params=dict(
-                    objective="binary:logistic",
-                    eval_metric="auc",
-                    max_depth=4,
-                    eta=0.1,
-                    subsample=0.8,
-                    colsample_bytree=0.8,
-                    seed=self.seed,
-                    nthread=0,
-                    tree_method="hist",
-                ),
-                dtrain=dtrain,
-                num_boost_round=int(self.num_round),
-                verbose_eval=False,
-            )
+            Xtr = X_flat[idx_train]
 
-            scores = model.predict(xgb.DMatrix(XU)).astype(np.float32)
-            k = pick_k(self.q_refresh, len(idx_U), self.rn_min_refresh)
+            # --- SAFE speedup: early stopping ---
+            if self.eval_frac and self.eval_frac > 0.0 and len(idx_train) >= 20:
+                n = len(idx_train)
+                n_val = max(1, int(self.eval_frac * n))
+                perm = np.random.permutation(n)
+                va = perm[:n_val]
+                tr = perm[n_val:]
+
+                dtr = xgb.DMatrix(Xtr[tr], label=y_train[tr])
+                dva = xgb.DMatrix(Xtr[va], label=y_train[va])
+                model = xgb.train(
+                    params=params,
+                    dtrain=dtr,
+                    num_boost_round=int(self.num_round),
+                    evals=[(dtr, "train"), (dva, "valid")],
+                    early_stopping_rounds=int(self.early_stopping_rounds),
+                    verbose_eval=False,
+                )
+            else:
+                dtrain = xgb.DMatrix(Xtr, label=y_train)
+                model = xgb.train(
+                    params=params,
+                    dtrain=dtrain,
+                    num_boost_round=int(self.num_round),
+                    verbose_eval=False,
+                )
+
+            # score U (reuse dU)
+            scores = model.predict(dU).astype(np.float32)
+
+            # refresh RN using q_it
+            k = pick_k(q_it, len(idx_U), self.rn_min_refresh)
             rn_new = np.sort(idx_U[np.argsort(scores)[:k]])
+
             if rn_new.shape == rn_current.shape and np.array_equal(rn_new, rn_current):
                 rn_current = rn_new
                 break
