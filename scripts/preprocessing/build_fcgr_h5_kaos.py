@@ -15,8 +15,6 @@ import h5py
 from helpers.config_loader import get_config, load_config
 from helpers.helpers import printv
 
-# TODO: Translate Comments to English
-
 # ==============================================================
 #  LABELING HELPERS
 # ==============================================================
@@ -175,46 +173,85 @@ def compute_fcgrs(sequences, res: int) -> np.ndarray:
 
 
 # ==============================================================
+# CONFIG HELPERS (dataset-aware paths)
+# ==============================================================
+
+def get_active_dataset(cfg) -> str:
+    # preferred: cfg["dataset"], fallback: old cfg["preprocessing"]["source"]
+    return cfg.get("dataset", cfg.get("preprocessing", {}).get("source", "amp"))
+
+
+def get_dataset_roots(cfg, dataset: str):
+    """
+    Reads:
+      paths:
+        data_dir, out_dir (defaults)
+        <dataset>:
+          data: ...
+          out: ...
+    Returns (data_root: Path, out_root: Path)
+    """
+    paths = cfg.get("paths", {})
+    ds = paths.get(dataset, {}) or {}
+
+    data_root = ds.get("data", None)
+    out_root = ds.get("out", None)
+
+    if data_root is None:
+        # fallback to legacy layout: <data_dir>/<dataset>
+        base = Path(paths.get("data_dir", "data"))
+        data_root = str(base / dataset)
+
+    if out_root is None:
+        # fallback to legacy layout: <out_dir>/<dataset>
+        base = Path(paths.get("out_dir", "outputs"))
+        out_root = str(base / dataset)
+
+    return Path(data_root), Path(out_root)
+
+
+# ==============================================================
 # AMP → H5
 # ==============================================================
 
 def amp_to_h5():
     """
-    Erzeugt ein HDF5-Dataset für den AMP-Datensatz (Compass + unlabeled FASTA).
+    Creates an HDF5 dataset for AMP (Compass + unlabeled FASTA).
 
-    Erwartet in der Config u.a.:
-
-    paths:
-      data_dir: "./data"
-
-    preprocessing:
-      compass_json: "compass_data.json"
-      unlabeled_fasta: "unlabeled.fasta"
-      out_h5: "fcgr_kaos.h5"
-      fcgr_resolution: 32
-      source: "amp"   # wird genutzt, um Unterordner zu bestimmen (./data/amp)
+    Uses new config layout:
+      dataset: "amp"
+      paths:
+        amp:
+          data: "./data/amp"
+          out: "./outputs/amp"
+          compass_json: "compass_data.json"
+          unlabeled_fasta: "unlabeled.fasta"
+      runtime:
+        h5_name: "fcgr_kaos.h5"   # optional
+      preprocessing:
+        fcgr_resolution: 32
+        out_h5: "fcgr_enc.h5"     # fallback name
     """
     cfg = get_config()
+    data_dir, out_dir = get_dataset_roots(cfg, "amp")
+    out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Basisverzeichnisse
-    base_dir = Path(cfg["paths"].get("data_dir", "data"))
-    src = cfg["preprocessing"].get("source", "amp")
-    if src != "amp":
-        printv(f"Warnung: amp_to_h5() aufgerufen, aber preprocessing.source='{src}'")
-    data_dir = base_dir / "amp"      # explizit "amp", damit es klar ist
-    output_dir = data_dir
-    output_dir.mkdir(parents=True, exist_ok=True)
+    # file names
+    compass_json_name = cfg.get("paths", {}).get("amp", {}).get("compass_json", "compass_data.json")
+    unlabeled_fasta_name = cfg.get("paths", {}).get("amp", {}).get("unlabeled_fasta", "unlabeled.fasta")
 
-    # Dateinamen aus Config
-    compass_json_path = data_dir / cfg["preprocessing"].get("compass_json", "compass_data.json")
-    unlabeled_fasta_path = data_dir / cfg["preprocessing"].get("unlabeled_fasta", "unlabeled.fasta")
-    out_h5_path = output_dir / cfg["preprocessing"].get("out_h5", "fcgr_kaos.h5")
-    res = cfg["preprocessing"].get("fcgr_resolution", 32)
+    compass_json_path = data_dir / compass_json_name
+    unlabeled_fasta_path = data_dir / unlabeled_fasta_name
 
-    printv(f"Erzeuge AMP-HDF5 in: {out_h5_path}")
+    out_h5_name = cfg.get("runtime", {}).get("h5_name", cfg.get("preprocessing", {}).get("out_h5", "fcgr_kaos.h5"))
+    out_h5_path = out_dir / out_h5_name
+
+    res = int(cfg.get("preprocessing", {}).get("fcgr_resolution", 32))
+
+    printv(f"Creating AMP HDF5: {out_h5_path}")
     printv(f"  Compass JSON:     {compass_json_path}")
     printv(f"  Unlabeled FASTA:  {unlabeled_fasta_path}")
-    printv(f"  FCGR-Auflösung:   {res}")
+    printv(f"  FCGR resolution:  {res}")
 
     # --------------------------
     # Load Compass
@@ -239,7 +276,7 @@ def amp_to_h5():
         compass_kept += 1
         label = 1 if is_antibacterial_from_compass(entry) else 0
 
-        # wenn es dieselbe Sequenz mehrfach gibt, gewinnt das "positivere" Label
+        # if same sequence exists multiple times, keep the "more positive" label
         if seq not in seq_labels or label > seq_labels[seq]:
             seq_labels[seq] = label
 
@@ -260,7 +297,7 @@ def amp_to_h5():
             continue
 
         fasta_kept += 1
-        # nur neue Sequenzen hinzufügen; existierende (beschriftete) nicht überschreiben
+        # only add new sequences; do not overwrite labeled ones
         if seq not in seq_labels:
             seq_labels[seq] = 0
 
@@ -282,12 +319,8 @@ def amp_to_h5():
     printv(f"Positives (Label 1): {labels.sum()}")
     printv("=====================================\n")
 
-    # FCGR-Bilder berechnen
     X = compute_fcgrs(sequences, res)
 
-    # --------------------------
-    # Save HDF5
-    # --------------------------
     with h5py.File(out_h5_path, "w") as hf:
         hf.create_dataset("X", data=X, dtype=np.float32)
         hf.create_dataset("y", data=labels, dtype=np.int8)
@@ -297,29 +330,43 @@ def amp_to_h5():
 
 
 # ==============================================================
-# PEPTIDEREACTOR → H5
+# PEPTIDEREACTOR → H5 (multi-resolution)
 # ==============================================================
 
 def peptidereactor_to_h5():
+    """
+    For each problem subfolder in paths.peptidereactor.data, generate (or update) an .h5 file
+    and store FCGR encodings for multiple resolutions as separate datasets:
+        X_fcgr_<res>
+    Controlled via config:
+      preprocessing:
+        fcgr_resolutions: [16,32,64,100,128,256]
+        fcgr_resolution: 32   # fallback if list missing
+    """
     cfg = get_config()
 
-    peptidereactor_path = cfg["paths"].get("peptidereactor", None).get("data",None)
+    peptidereactor_path = cfg.get("paths", {}).get("peptidereactor", {}).get("data", None)
     if peptidereactor_path is None:
-        raise ValueError("Peptidereactor Pfad ist nicht in der Konfigurationsdatei angegeben.")
+        raise ValueError("Peptidereactor path is not specified in the config (paths.peptidereactor.data).")
 
     peptidereactor_path = Path(peptidereactor_path)
-    printv(f"Konvertiere Peptidereactor Daten zu H5: {peptidereactor_path}")
+    printv(f"Converting Peptidereactor data to H5: {peptidereactor_path}")
 
-    res = cfg["preprocessing"].get("fcgr_resolution", 32)
+    res_list = cfg.get("preprocessing", {}).get("fcgr_resolutions", None)
+    if not res_list:
+        res_list = [int(cfg.get("preprocessing", {}).get("fcgr_resolution", 32))]
+    res_list = [int(r) for r in res_list]
+
+    printv(f"FCGR resolutions to generate: {res_list}")
 
     # ---------------------------------------------------
-    # 1) Unterordner pro Problem sicherstellen
+    # 1) Ensure problem subfolder exists (move root files if needed)
     # ---------------------------------------------------
     problem_name = cfg.get("sampling", {}).get("problem", None)
     if problem_name is not None:
         problem_dir = peptidereactor_path / problem_name
         if not problem_dir.exists():
-            printv(f"Problem-Unterordner '{problem_name}' noch nicht vorhanden → erstelle {problem_dir}")
+            printv(f"Problem subfolder '{problem_name}' missing → creating {problem_dir}")
             problem_dir.mkdir(parents=True, exist_ok=True)
 
             root_fasta = peptidereactor_path / "seqs.fasta"
@@ -327,113 +374,116 @@ def peptidereactor_to_h5():
 
             if root_fasta.exists():
                 target = problem_dir / "seqs.fasta"
-                printv(f"Verschiebe {root_fasta} → {target}")
+                printv(f"Moving {root_fasta} → {target}")
                 root_fasta.rename(target)
 
             if root_classes.exists():
                 target = problem_dir / "classes.txt"
-                printv(f"Verschiebe {root_classes} → {target}")
+                printv(f"Moving {root_classes} → {target}")
                 root_classes.rename(target)
 
     # ---------------------------------------------------
-    # Hilfsfunktion: einen Ordner mit seqs.fasta + classes.txt nach .h5 konvertieren
+    # Helper: load sequences+labels from a folder, aligned
     # ---------------------------------------------------
-    def process_folder(folder: Path):
-        printv(f"Verarbeite Ordner: {folder.name}")
-
+    def load_folder_data(folder: Path):
         fasta_path = folder / "seqs.fasta"
         classes_path = folder / "classes.txt"
 
         if not fasta_path.exists() or not classes_path.exists():
-            printv(f"FASTA oder classes.txt nicht gefunden in {folder.name}, überspringe Ordner.")
-            return
+            return None, None
 
-        # Lade Labels
         class_lines = classes_path.read_text().strip().splitlines()
 
-        # Lade FASTA und sammle nur Sequenzzeilen (keine Header)
-        fasta_lines = fasta_path.read_text().splitlines()
         sequences = []
-
-        for line in fasta_lines:
+        for line in fasta_path.read_text().splitlines():
             line = line.strip()
             if not line or line.startswith(">"):
-                continue  # Header oder leere Zeile überspringen
+                continue
             sequences.append(line)
 
         n_seq = len(sequences)
         n_labels = len(class_lines)
 
-        printv(f"{folder.name}: Rohdaten – #Sequenzen={n_seq}, #Labels={n_labels}")
+        printv(f"{folder.name}: raw – #seq={n_seq}, #labels={n_labels}")
 
-        # Robustheit: aneinander anpassen
         if n_seq > n_labels:
             printv(
-                f"Warnung: Mehr Sequenzen ({n_seq}) als Labels ({n_labels}) in {folder.name}. "
-                f"Schneide die letzten {n_seq - n_labels} Sequenzen ab."
+                f"Warning: more sequences ({n_seq}) than labels ({n_labels}) in {folder.name}. "
+                f"Truncating last {n_seq - n_labels} sequences."
             )
             sequences = sequences[:n_labels]
-            n_seq = n_labels
-
         elif n_labels > n_seq:
             printv(
-                f"Warnung: Mehr Labels ({n_labels}) als Sequenzen ({n_seq}) in {folder.name}. "
-                f"Verwende nur die ersten {n_seq} Labels."
+                f"Warning: more labels ({n_labels}) than sequences ({n_seq}) in {folder.name}. "
+                f"Using first {n_seq} labels."
             )
             class_lines = class_lines[:n_seq]
-            n_labels = n_seq
 
-        # Jetzt: n_seq == n_labels
-        labels = [int(cl) for cl in class_lines]
+        labels = np.array([int(cl) for cl in class_lines], dtype=np.int8)
+        printv(f"{folder.name}: aligned – #seq={len(sequences)}, #labels={len(labels)}")
 
-        printv(
-            f"{folder.name}: Angepasste Daten – #Sequenzen={n_seq}, #Labels={n_labels}"
-        )
+        return sequences, labels
 
-        X = compute_fcgrs(sequences=sequences, res=res)
-        out_h5 = folder / f"{folder.name}.h5"
+    # ---------------------------------------------------
+    # Helper: compute & store one resolution dataset in existing/new H5
+    # ---------------------------------------------------
+    def write_resolution_dataset(h5_path: Path, sequences, labels, res: int):
         dataset_name = f"X_fcgr_{res}"
+        X = compute_fcgrs(sequences=sequences, res=res)
 
-        # Neue Encodings zu existierender H5 hinzufügen oder neue H5 erstellen
-        if out_h5.exists():
-            printv(f"{out_h5} exists, adding a new dataset '{dataset_name}' ...")
-            with h5py.File(out_h5, "r+") as hf:
-                # Prüfe zuerst, ob das Dataset existiert
-                if dataset_name in hf:
-                    existing_X = hf[dataset_name][:]
-                else:
-                    existing_X = np.empty((0, res, res), dtype=np.float32)  # Initialize an empty array if dataset does not exist
-                
-                # Prüfe, ob Größe passt
-                if existing_X.shape[0] != X.shape[0] and existing_X.shape[0] > 0:
-                    printv(f"Error: size mismatch when adding new dataset to {out_h5}. Existing has {existing_X.shape[0]} samples, new has {X.shape[0]} samples.", "error")
+        if h5_path.exists():
+            printv(f"{h5_path} exists → updating/adding dataset '{dataset_name}'")
+            with h5py.File(h5_path, "r+") as hf:
+                # sanity check for y/seqs if they exist
+                if "y" in hf and hf["y"].shape[0] != labels.shape[0]:
+                    printv(
+                        f"Error: label count mismatch in {h5_path}: existing y={hf['y'].shape[0]}, new y={labels.shape[0]}",
+                        "error"
+                    )
                     return
-                
-                # Füge neue Encodings als zusätzliche Kanäle hinzu
-                if existing_X.ndim == 3 and X.ndim == 4:
-                    X_combined = np.concatenate([existing_X, X[0]], axis=0)  # Use the first slice of X
-                else:
-                    X_combined = np.concatenate([existing_X, X], axis=0)
-                
-                # Lösche das alte Dataset und erstelle ein neues mit den kombinierten Daten
+                if "seqs" in hf and hf["seqs"].shape[0] != len(sequences):
+                    printv(
+                        f"Error: sequence count mismatch in {h5_path}: existing seqs={hf['seqs'].shape[0]}, new seqs={len(sequences)}",
+                        "error"
+                    )
+                    return
+
+                # ensure base datasets exist
+                if "y" not in hf:
+                    hf.create_dataset("y", data=labels, dtype=np.int8)
+                if "seqs" not in hf:
+                    hf.create_dataset("seqs", data=np.array(sequences, dtype=h5py.string_dtype()))
+
+                # replace dataset if already exists
                 if dataset_name in hf:
                     del hf[dataset_name]
-                hf.create_dataset(dataset_name, data=X_combined, dtype=np.float32)
-        else:
-            print(f"adding new h5 for {folder.name} ...")
-            with h5py.File(out_h5, "w") as hf:
                 hf.create_dataset(dataset_name, data=X, dtype=np.float32)
-                hf.create_dataset("y", data=np.array(labels, dtype=np.int8), dtype=np.int8)
+        else:
+            printv(f"Creating new h5: {h5_path} with '{dataset_name}'")
+            with h5py.File(h5_path, "w") as hf:
+                hf.create_dataset(dataset_name, data=X, dtype=np.float32)
+                hf.create_dataset("y", data=labels, dtype=np.int8)
                 hf.create_dataset("seqs", data=np.array(sequences, dtype=h5py.string_dtype()))
 
-        print(f"Saved/updated dataset to {out_h5}")
+        print(f"Saved/updated {dataset_name} in {h5_path}")
 
     # ---------------------------------------------------
-    # 2) Alle Unterordner verarbeiten
+    # 2) Process all problem subfolders, all resolutions
     # ---------------------------------------------------
     for folder in peptidereactor_path.iterdir():
-        if folder.is_dir():
-            process_folder(folder)
+        if not folder.is_dir():
+            continue
+
+        printv(f"Processing folder: {folder.name}")
+
+        sequences, labels = load_folder_data(folder)
+        if sequences is None:
+            printv(f"Missing seqs.fasta or classes.txt in {folder.name}, skipping.")
+            continue
+
+        out_h5 = folder / f"{folder.name}.h5"
+        for res in res_list:
+            write_resolution_dataset(out_h5, sequences, labels, res)
 
 
 # ==============================================================
@@ -444,11 +494,11 @@ if __name__ == "__main__":
     load_config("sample_config.yaml")
     cfg = get_config()
 
-    src = cfg["preprocessing"].get("source", "amp")
+    dataset = get_active_dataset(cfg)
 
-    if src == "amp":
+    if dataset == "amp":
         amp_to_h5()
-    elif src == "peptidereactor":
+    elif dataset == "peptidereactor":
         peptidereactor_to_h5()
     else:
-        raise ValueError(f"Unknown preprocessing.source: {src}")
+        raise ValueError(f"Unknown dataset: {dataset}")
