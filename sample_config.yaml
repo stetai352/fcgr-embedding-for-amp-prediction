@@ -161,7 +161,7 @@ prior_estimation:
 
   paramElkanNoto:
     unlabeled_qn: 0
-    unlabeled_qns: [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50]
+    unlabeled_qns: [0.0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10]
     pept_h5_glob: "*.h5"
     k_folds: 5
     epochs: 8

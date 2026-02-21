@@ -2,30 +2,23 @@
 from __future__ import annotations
 
 """
-Elkan–Noto (cross-fitted) prior estimation for PU learning with minimal robustness upgrades:
+Elkan–Noto (cross-fitted) prior estimation for PU learning with minimal robustness upgrades.
 
-Refactor: stop using "hide levels" and instead use qn/qns (fraction of POSITIVES moved into unlabeled),
-matching the simpler reference script.
+Adjusted to work with NEW multi-resolution H5 generation:
+- Legacy single-res H5: uses dataset "X" (shape N,res,res)
+- New multi-res H5 (peptidereactor): uses "X_fcgr_<res>" datasets
+  - You pick a resolution via config: preprocessing.fcgr_resolution (e.g. 32, 64, 128)
+  - If not set (or not found), it falls back to the largest available X_fcgr_<res>
 
-Robustness features kept:
-1) pos_weight in BCEWithLogitsLoss for S-classifier (handles imbalance as qn increases)
-2) Temperature scaling (calibration) using a held-out calibration split from the training fold
-3) Repeat hiding R times per qn and average results (robust vs one hiding draw)
-4) Separate-fold cross-fitting for P and U (folds built independently for P and U, then paired per fold)
-
-Output JSON:
-- Keeps "pi_hat", "c_hat", "mu_hat" as the MEAN over repeats
-- Adds "pi_hat_std", "c_hat_std", "mu_hat_std"
-- Adds "repeats" list with per-repeat values
-- Uses qn naming (runs_by_qn, n_qn_pos, etc.)
+Everything else is unchanged.
 
 Example:
   python3 scripts/prior_estimation/elkan_noto_crossfit.py --config sample_config.yaml
 """
 
-
 # --- make scripts/ importable so "helpers" resolves to scripts/helpers ---
 import sys
+import re
 from pathlib import Path
 
 SCRIPTS_ROOT = Path(__file__).resolve().parents[1]          # .../scripts
@@ -287,8 +280,8 @@ def estimate_pi_elkan_noto_crossfit_separate_folds(
     for i in range(k_folds):
         teP = folds_P[i]
         teU = folds_U[i]
-        trP = np.concatenate([folds_P[j] for j in range(k_folds) if j != i]) if k_folds > 1 else np.array([], dtype=np.int64)
-        trU = np.concatenate([folds_U[j] for j in range(k_folds) if j != i]) if k_folds > 1 else np.array([], dtype=np.int64)
+        trP = np.concatenate([folds_P[j] for j in range(k_folds) if j != i])
+        trU = np.concatenate([folds_U[j] for j in range(k_folds) if j != i])
 
         X_tr = np.vstack([X_P[trP], X_U[trU]]).astype(np.float32)
         s_tr = np.concatenate([sP[trP], sU[trU]]).astype(np.float32)
@@ -334,6 +327,49 @@ def estimate_pi_elkan_noto_crossfit_separate_folds(
     return pi_hat, c_hat, mu_hat
 
 
+# ------------------------- H5 dataset selection (NEW) ------------------------- #
+
+def pick_x_dataset(hf: h5py.File, preferred_res: Optional[int]) -> Tuple[str, int]:
+    """
+    Pick the FCGR dataset in an H5 file.
+
+    Priority:
+      1) If 'X' exists: use it (legacy single-resolution files)
+      2) If preferred_res is provided and 'X_fcgr_<preferred_res>' exists: use it
+      3) Otherwise: use the largest available 'X_fcgr_<res>' dataset
+
+    Returns: (dataset_name, res)
+    """
+    if "X" in hf:
+        X = hf["X"]
+        if X.ndim != 3:
+            raise RuntimeError(f"Dataset 'X' must be (N,res,res). Got shape {X.shape}.")
+        res = int(X.shape[1])
+        return "X", res
+
+    hits: List[Tuple[int, str]] = []
+    for k in hf.keys():
+        m = re.fullmatch(r"X_fcgr_(\d+)", k)
+        if m:
+            hits.append((int(m.group(1)), k))
+
+    if not hits:
+        raise RuntimeError("No FCGR dataset found. Expected 'X' or 'X_fcgr_<res>'.")
+
+    hits.sort()  # ascending
+
+    if preferred_res is not None:
+        want = f"X_fcgr_{int(preferred_res)}"
+        for r, name in hits:
+            if name == want:
+                return name, int(r)
+        # If preferred not found, fall through to largest
+        printv(f"Preferred resolution {preferred_res} not found in H5; falling back to largest available.", "warn")
+
+    r, name = hits[-1]  # largest res
+    return name, int(r)
+
+
 # ------------------------- Config + path resolution ------------------------- #
 
 @dataclass
@@ -362,6 +398,9 @@ class ENConfig:
     # peptidereactor discovery + synthetic PU
     pept_h5_glob: str
     qns: List[float]
+
+    # NEW: which FCGR resolution to read (for multi-res H5)
+    fcgr_resolution: Optional[int]
 
 
 def _resolve_config_path(user_path: Optional[str]) -> Path:
@@ -451,16 +490,18 @@ def load_en_config(config_path: Path) -> ENConfig:
         if not qns:
             qns = [qn_default]
 
-    # clamp
     qns = [float(np.clip(q, 0.0, 0.999)) for q in qns]
 
-
-    # robustness params (safe defaults)
+    # robustness params
     dropout = float(en.get("dropout", 0.3))
     use_ts = bool(en.get("use_temperature_scaling", True))
     calib_frac = float(en.get("calib_frac", 0.10))
     repeats = int(en.get("repeats_per_qn", 10))
 
+    # NEW: resolution selection (used for peptidereactor multi-res H5)
+    pre = cfg.get("preprocessing", {}) or {}
+    fcgr_res = pre.get("fcgr_resolution", None)
+    fcgr_res = int(fcgr_res) if fcgr_res is not None else None
 
     return ENConfig(
         dataset=dataset,
@@ -481,6 +522,7 @@ def load_en_config(config_path: Path) -> ENConfig:
         repeats_per_qn=repeats,
         pept_h5_glob=pept_h5_glob,
         qns=qns,
+        fcgr_resolution=fcgr_res,
     )
 
 
@@ -560,12 +602,19 @@ def estimate_from_h5_file_repeated(
       - repeat synthetic hiding R times with different seeds
       - estimate pi_hat per repeat
       - return mean + std (and per-repeat list)
+
+    NEW: supports multi-resolution H5 by picking X or X_fcgr_<res>.
     """
     with h5py.File(h5_path, "r") as hf:
-        if "X" not in hf or "y" not in hf:
-            raise RuntimeError(f"[{label}] Expected datasets 'X' and 'y' at root of {h5_path}")
-        X = hf["X"][:]          # (N,res,res)
-        y_sup = hf["y"][:]      # supervised pos/neg
+        if "y" not in hf:
+            raise RuntimeError(f"[{label}] Expected dataset 'y' at root of {h5_path}")
+
+        x_name, picked_res = pick_x_dataset(hf, preferred_res=en_cfg.fcgr_resolution)
+        X = hf[x_name][:]     # (N,res,res)
+        y_sup = hf["y"][:]    # supervised pos/neg
+
+    if X.ndim != 3:
+        raise RuntimeError(f"[{label}] {x_name} must be (N,res,res). Got {X.shape}.")
 
     N, r1, r2 = X.shape
     if r1 != r2:
@@ -598,7 +647,7 @@ def estimate_from_h5_file_repeated(
         X_U = X_flat[idx_U]
 
         printv(
-            f"[{label}] qn={qn:.3f} rep={rep+1}/{R} "
+            f"[{label}] X={x_name} res={r1} qn={qn:.3f} rep={rep+1}/{R} "
             f"qnP={pu_stats['n_qn_pos']} labeledP={pu_stats['n_labeled_pos']} U={pu_stats['n_unlabeled']}",
             "info",
         )
@@ -642,7 +691,11 @@ def estimate_from_h5_file_repeated(
         "problem": label,
         "qn": float(qn),
         "input_h5": str(h5_path),
+
+        # NEW: which X dataset we used
+        "x_dataset": str(x_name),
         "res": int(r1),
+
         "pi_true_supervised": float(pi_true),
 
         # reference PU stats (from rep 0)
@@ -702,6 +755,8 @@ def main():
         f"calib_frac={en_cfg.calib_frac} repeats_per_qn={en_cfg.repeats_per_qn}",
         "info",
     )
+    if (en_cfg.dataset or "").lower() == "peptidereactor":
+        printv(f"FCGR resolution (preferred): {en_cfg.fcgr_resolution}", "info")
 
     # seeds
     np.random.seed(en_cfg.seed)
@@ -724,6 +779,7 @@ def main():
             "use_temperature_scaling": en_cfg.use_temperature_scaling,
             "calib_frac": en_cfg.calib_frac,
             "repeats_per_qn": en_cfg.repeats_per_qn,
+            "fcgr_resolution": en_cfg.fcgr_resolution,  # NEW
         },
         "runs": [],
     }
@@ -734,6 +790,8 @@ def main():
         printv(f"Input H5: {en_cfg.h5_in}", "info")
 
         with h5py.File(en_cfg.h5_in, "r") as hf:
+            if "X" not in hf or "y" not in hf:
+                raise RuntimeError(f"AMP expects datasets 'X' and 'y'. Missing in {en_cfg.h5_in}")
             X = hf["X"][:]  # (N,res,res)
             y = hf["y"][:]  # PU: 1=pos labeled, 0=unlabeled
 
@@ -742,6 +800,8 @@ def main():
         if len(idx_P) == 0 or len(idx_U) == 0:
             raise RuntimeError(f"Need both positives (y==1) and unlabeled (y==0). Got P={len(idx_P)}, U={len(idx_U)}.")
 
+        if X.ndim != 3:
+            raise RuntimeError(f"X must be (N,res,res). Got {X.shape}.")
         N, r1, r2 = X.shape
         if r1 != r2:
             raise RuntimeError("X must be square (res,res).")
