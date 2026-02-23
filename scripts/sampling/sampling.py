@@ -168,10 +168,6 @@ def run_sampler_over_qn_levels(
             sampler.unlabeled_qn = float(h)
             ph_tag = f"ph_{int(round(100*h)):02d}"
 
-            # resume: if ph exists and is done, skip
-            if ph_tag in hf_out and group_done(hf_out[ph_tag]):
-                printv(f"[resume-skip] {h5_out.name} /{ph_tag} already done", "info")
-                continue
 
             printv(
                 f"[run] sampler={sampler.name} pos_hidden={h:.2f} -> group=/{ph_tag}",
@@ -363,7 +359,7 @@ class Sampler:
             y = hf["y"][:]
             seqs_raw = hf["seqs"][:]
             seqs = [s.decode() if isinstance(s, (bytes, bytearray)) else str(s) for s in seqs_raw]
-
+            printv("Encoding: "+str(encoding), "info")
             # ---- OHE ----
             if encoding == "ohe":
                 grp_name = "ohe"
@@ -386,8 +382,10 @@ class Sampler:
                 g.attrs["done"] = True
                 return best
 
-            # ---- FCGR ----
+
+            #---- FCGR ----
             fcgr_sets = list_fcgr_datasets(hf)
+            
             if not fcgr_sets:
                 raise KeyError(f"No FCGR datasets found in {h5_in} (expected keys like X_fcgr_32).")
 
@@ -411,9 +409,10 @@ class Sampler:
 
             # 1) run OPT resolution first (unless already done)
             grp_opt = f"res_{opt_res}"
-            printv(f"Available groups in hf_out: {list(hf_out.keys())}", "info")
-            printv(group_done(hf_out[grp_opt]) if grp_opt in hf_out else "N/A", "info")
-            if grp_opt in hf_out and group_done(hf_out[grp_opt]):
+            # printv(f"Available groups in hf_out: {list(hf_out.keys())}", "debug")
+            # printv(group_done(hf_out[grp_opt]) if grp_opt in hf_out else "N/A", "debug")
+            # if grp_out in hf_out and group_done(hf_out[grp_opt]):
+            if grp_opt in hf_out :
                 printv(f"[resume-skip] FCGR optimize-once res={opt_res} already done", "info")
                 best_opt = {}
             else:
@@ -432,7 +431,8 @@ class Sampler:
                 if res == opt_res:
                     continue
                 grp_res = f"res_{res}"
-                if grp_res in hf_out and group_done(hf_out[grp_res]):
+                # if grp_res in hf_out and group_done(hf_out[grp_res]):
+                if grp_res in hf_out:
                     printv(f"[resume-skip] FCGR res={res} already done", "info")
                     all_best[str(res)] = {}
                     continue
