@@ -54,7 +54,7 @@ training:
   learning_rate: 0.001
 
 sampling:
-  sample: true
+  sample: false
   resample: false
   encoding: "fcgr" #fcgr, ohe
   unlabeled_qn: 0.0
