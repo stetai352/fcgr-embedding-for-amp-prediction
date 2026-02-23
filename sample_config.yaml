@@ -27,10 +27,10 @@ runtime:
   h5_name: "fcgr_kaos.h5"
 
 preprocessing:
-  preprocess: true
-  embedding: "all" #"ohe", "fcgr", "all"
+  preprocess: false
+  embedding: "fcgr" #"ohe", "fcgr", "all"
   fcgr_resolution: 32
-  fcgr_resolutions: [8,16,32,64,100,128,256]
+  fcgr_resolutions: [2,8,16,32,64,100,128,256]
   kmer_window_size: 1
   out_h5: "fcgr_enc.h5"
 
@@ -54,7 +54,7 @@ training:
   learning_rate: 0.001
 
 sampling:
-  sample: false
+  sample: true
   resample: false
   encoding: "fcgr" #fcgr, ohe
   unlabeled_qn: 0.0
