@@ -411,6 +411,8 @@ class Sampler:
 
             # 1) run OPT resolution first (unless already done)
             grp_opt = f"res_{opt_res}"
+            printv(f"Available groups in hf_out: {list(hf_out.keys())}", "info")
+            printv(group_done(hf_out[grp_opt]) if grp_opt in hf_out else "N/A", "info")
             if grp_opt in hf_out and group_done(hf_out[grp_opt]):
                 printv(f"[resume-skip] FCGR optimize-once res={opt_res} already done", "info")
                 best_opt = {}

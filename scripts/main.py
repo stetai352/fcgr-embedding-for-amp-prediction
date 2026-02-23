@@ -113,9 +113,9 @@ def sample_data():
         # RESUME: skip completed problems
         # -------------------------
         done_marker = out_dir / f"{stem}.DONE"
-        if done_marker.exists():
-            printv(f"[resume-skip] problem {stem} already completed (.DONE exists)", "info")
-            continue
+        # if done_marker.exists():
+        #     printv(f"[resume-skip] problem {stem} already completed (.DONE exists)", "info")
+        #     continue
 
         # NON-OPT
         for name in nonopt_names:
