@@ -11,6 +11,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 import numpy as np
 import h5py
+import itertools
 
 from helpers.config_loader import get_config, load_config
 from helpers.helpers import printv
@@ -125,6 +126,59 @@ def kaos_default_scaling_factor(base_num: int) -> float:
 # ==============================================================
 # FCGR (NumPy / CPU version only)
 # ==============================================================
+def compute_ohe(sequences, max_len=100) -> np.ndarray:
+    """
+    Erstellt One-Hot-Encoding (N, 21, max_len).
+    20 Aminosäuren + 1 Padding-Charakter (Index 20).
+    """
+    vocab = {aa: i for i, aa in enumerate(AMINO)}
+    vocab_size = len(AMINO) + 1 # +1 für Padding
+    pad_idx = len(AMINO)
+    
+    # Shape: (Anzahl Sequenzen, Kanäle (Vocab), Länge)
+    X = np.zeros((len(sequences), vocab_size, max_len), dtype=np.float32)
+    X[:, pad_idx, :] = 1.0 # Init mit Padding
+
+    for i, seq in enumerate(sequences):
+        seq = seq[:max_len] # Abschneiden falls zu lang
+        for j, ch in enumerate(seq):
+            if ch in vocab:
+                idx = vocab[ch]
+                X[i, pad_idx, j] = 0.0 # Padding entfernen
+                X[i, idx, j] = 1.0     # AA setzen
+                
+        if (i + 1) % 1000 == 0:
+            print(f"OHE Processed {i + 1}/{len(sequences)}", end="\r", flush=True)
+
+    printv("\nOHE generation complete.")
+    return X
+# K-mer
+def compute_kmer(sequences, k=2, normalize=True) -> np.ndarray:
+    """
+    Erstellt k-mer Frequenzen. Shape: (N, 20^k)
+    """
+    kmers = ["".join(p) for p in itertools.product(AMINO, repeat=k)]
+    kmer_to_idx = {kmer: i for i, kmer in enumerate(kmers)}
+    feature_dim = len(kmers)
+    
+    X = np.zeros((len(sequences), feature_dim), dtype=np.float32)
+    
+    for i, seq in enumerate(sequences):
+        valid_kmers = 0
+        for j in range(len(seq) - k + 1):
+            sub = seq[j:j+k]
+            if sub in kmer_to_idx:
+                X[i, kmer_to_idx[sub]] += 1.0
+                valid_kmers += 1
+                
+        if normalize and valid_kmers > 0:
+            X[i] /= valid_kmers
+            
+        if (i + 1) % 1000 == 0:
+            print(f"K-mer (k={k}) Processed {i + 1}/{len(sequences)}", end="\r", flush=True)
+            
+    printv(f"\nK-mer (k={k}) generation complete.")
+    return X
 
 def fcgr_numpy(seq: str, res: int = 32) -> np.ndarray:
     if not seq:
@@ -427,46 +481,55 @@ def peptidereactor_to_h5():
     # ---------------------------------------------------
     # Helper: compute & store one resolution dataset in existing/new H5
     # ---------------------------------------------------
-    def write_resolution_dataset(h5_path: Path, sequences, labels, res: int):
-        dataset_name = f"X_fcgr_{res}"
-        X = compute_fcgrs(sequences=sequences, res=res)
-
-        if h5_path.exists():
-            printv(f"{h5_path} exists → updating/adding dataset '{dataset_name}'")
-            with h5py.File(h5_path, "r+") as hf:
-                # sanity check for y/seqs if they exist
-                if "y" in hf and hf["y"].shape[0] != labels.shape[0]:
-                    printv(
-                        f"Error: label count mismatch in {h5_path}: existing y={hf['y'].shape[0]}, new y={labels.shape[0]}",
-                        "error"
-                    )
-                    return
-                if "seqs" in hf and hf["seqs"].shape[0] != len(sequences):
-                    printv(
-                        f"Error: sequence count mismatch in {h5_path}: existing seqs={hf['seqs'].shape[0]}, new seqs={len(sequences)}",
-                        "error"
-                    )
-                    return
-
-                # ensure base datasets exist
-                if "y" not in hf:
-                    hf.create_dataset("y", data=labels, dtype=np.int8)
-                if "seqs" not in hf:
-                    hf.create_dataset("seqs", data=np.array(sequences, dtype=h5py.string_dtype()))
-
-                # replace dataset if already exists
-                if dataset_name in hf:
-                    del hf[dataset_name]
-                hf.create_dataset(dataset_name, data=X, dtype=np.float32)
+    def write_encoding_dataset(h5_path: Path, sequences, labels, encoding_type: str, param: int):
+        """
+        encoding_type: 'fcgr', 'ohe', oder 'kmer'
+        param: res für fcgr, max_len für ohe, k für kmer
+        """
+        # 1. Berechnen und Dataset-Namen festlegen
+        if encoding_type == "fcgr":
+            dataset_name = f"X_fcgr_{param}"
+            printv(f"  -> Berechne {dataset_name}...")
+            X = compute_fcgrs(sequences, res=param)
+            
+        elif encoding_type == "ohe":
+            dataset_name = "X_ohe" # Meist nur eine Länge nötig
+            printv(f"  -> Berechne {dataset_name} (max_len={param})...")
+            X = compute_ohe(sequences, max_len=param)
+            
+        elif encoding_type == "kmer":
+            dataset_name = f"X_kmer_{param}"
+            printv(f"  -> Berechne {dataset_name} (k={param})...")
+            X = compute_kmer(sequences, k=param)
+            
         else:
-            printv(f"Creating new h5: {h5_path} with '{dataset_name}'")
-            with h5py.File(h5_path, "w") as hf:
-                hf.create_dataset(dataset_name, data=X, dtype=np.float32)
+            printv(f"Unknown encoding: {encoding_type}", "error")
+            return
+
+        # 2. In die H5 Datei schreiben
+        mode = "r+" if h5_path.exists() else "w"
+        
+        with h5py.File(h5_path, mode) as hf:
+            # Check/Create base datasets (y, seqs)
+            if "y" not in hf:
                 hf.create_dataset("y", data=labels, dtype=np.int8)
+            elif hf["y"].shape[0] != labels.shape[0]:
+                printv(f"Error: label count mismatch in {h5_path}", "error")
+                return
+                
+            if "seqs" not in hf:
                 hf.create_dataset("seqs", data=np.array(sequences, dtype=h5py.string_dtype()))
 
-        print(f"Saved/updated {dataset_name} in {h5_path}")
-
+            # Create or Overwrite Encoding Dataset
+            if dataset_name in hf:
+                printv(f"  Überschreibe existierendes Dataset '{dataset_name}'")
+                del hf[dataset_name]
+            
+            # GZIP Compression ist super wichtig für OHE und FCGR, da sie extrem sparse sind!
+            hf.create_dataset(dataset_name, data=X, dtype=np.float32, compression="gzip")
+            
+        printv(f"  Gespeichert: {dataset_name} in {h5_path.name}")
+        
     # ---------------------------------------------------
     # 2) Process all problem subfolders, all resolutions
     # ---------------------------------------------------
@@ -483,7 +546,11 @@ def peptidereactor_to_h5():
 
         out_h5 = folder / f"{folder.name}.h5"
         for res in res_list:
-            write_resolution_dataset(out_h5, sequences, labels, res)
+            write_encoding_dataset(out_h5, sequences, labels, encoding_type="fcgr", param=res)
+        
+        write_encoding_dataset(out_h5, sequences, labels, encoding_type="ohe", param=100)
+        write_encoding_dataset(out_h5, sequences, labels, encoding_type="kmer", param=2)
+        write_encoding_dataset(out_h5, sequences, labels, encoding_type="kmer", param=3)
 
 
 # ==============================================================
