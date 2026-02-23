@@ -4,7 +4,7 @@ from pathlib import Path
 from helpers.config_loader import load_config, get_config
 from helpers.helpers import log_time, printv, progress_bar
 
-from preprocessing.build_fcgr_h5_kaos import peptidereactor_to_h5
+from preprocessing.generate_h5 import peptidereactor_to_h5
 from preprocessing.generate_enc import peptidereactor_to_enc_all
 
 from sampling.sampling import SAMPLERS, run_sampler_over_qn_levels
@@ -209,6 +209,8 @@ def main():
         enc = config.get("preprocessing", {}).get("embedding", "fcgr")
         if "kmer" in enc or enc == "ohe":
             peptidereactor_to_enc_all()
+        if enc == "all":
+            convert_to_fcgr()
         else:
             convert_to_fcgr()
 
