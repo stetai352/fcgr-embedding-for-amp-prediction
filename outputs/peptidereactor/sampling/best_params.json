@@ -109,6 +109,116 @@
     "sampler": "centroid",
     "saved_at": "2026-02-06T12:34:14.896703Z"
   },
+  "centroid|acp_anticp.h5|kmer_2|ph=0.000": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.93
+    },
+    "pos_hidden": 0.0,
+    "sampler": "centroid",
+    "saved_at": "2026-02-23T17:57:08.676941Z"
+  },
+  "centroid|acp_anticp.h5|kmer_2|ph=0.010": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 1.0
+    },
+    "pos_hidden": 0.01,
+    "sampler": "centroid",
+    "saved_at": "2026-02-23T17:57:08.776041Z"
+  },
+  "centroid|acp_anticp.h5|kmer_2|ph=0.020": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 1.0
+    },
+    "pos_hidden": 0.02,
+    "sampler": "centroid",
+    "saved_at": "2026-02-23T17:57:08.954801Z"
+  },
+  "centroid|acp_anticp.h5|kmer_2|ph=0.030": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 1.0
+    },
+    "pos_hidden": 0.03,
+    "sampler": "centroid",
+    "saved_at": "2026-02-23T17:57:09.063326Z"
+  },
+  "centroid|acp_anticp.h5|kmer_2|ph=0.040": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 1.0
+    },
+    "pos_hidden": 0.04,
+    "sampler": "centroid",
+    "saved_at": "2026-02-23T17:57:09.167501Z"
+  },
+  "centroid|acp_anticp.h5|kmer_2|ph=0.050": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 1.0
+    },
+    "pos_hidden": 0.05,
+    "sampler": "centroid",
+    "saved_at": "2026-02-23T17:57:09.268371Z"
+  },
+  "centroid|acp_anticp.h5|kmer_2|ph=0.060": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 1.0
+    },
+    "pos_hidden": 0.06,
+    "sampler": "centroid",
+    "saved_at": "2026-02-23T17:57:09.367742Z"
+  },
+  "centroid|acp_anticp.h5|kmer_2|ph=0.070": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.98
+    },
+    "pos_hidden": 0.07,
+    "sampler": "centroid",
+    "saved_at": "2026-02-23T17:57:09.466712Z"
+  },
+  "centroid|acp_anticp.h5|kmer_2|ph=0.080": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.92
+    },
+    "pos_hidden": 0.08,
+    "sampler": "centroid",
+    "saved_at": "2026-02-23T17:57:09.568197Z"
+  },
+  "centroid|acp_anticp.h5|kmer_2|ph=0.090": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 1.0
+    },
+    "pos_hidden": 0.09,
+    "sampler": "centroid",
+    "saved_at": "2026-02-23T17:57:09.670829Z"
+  },
+  "centroid|acp_anticp.h5|kmer_2|ph=0.100": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 1.0
+    },
+    "pos_hidden": 0.1,
+    "sampler": "centroid",
+    "saved_at": "2026-02-23T17:57:09.771423Z"
+  },
   "centroid|acp_mlacp.h5|fcgr|ph=0.000": {
     "encoding": "fcgr",
     "h5_in": "data/peptidereactor/acp_mlacp/acp_mlacp.h5",
@@ -10317,6 +10427,26 @@
     "sampler": "iforest",
     "saved_at": "2026-02-06T12:37:06.083875Z"
   },
+  "iforest|acp_anticp.h5|kmer_2|ph=0.000": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.95
+    },
+    "pos_hidden": 0.0,
+    "sampler": "iforest",
+    "saved_at": "2026-02-23T17:57:15.086787Z"
+  },
+  "iforest|acp_anticp.h5|kmer_2|ph=0.010": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.96
+    },
+    "pos_hidden": 0.01,
+    "sampler": "iforest",
+    "saved_at": "2026-02-23T17:57:18.813549Z"
+  },
   "iforest|acp_mlacp.h5|fcgr|ph=0.000": {
     "encoding": "fcgr",
     "h5_in": "data/peptidereactor/acp_mlacp/acp_mlacp.h5",
@@ -16696,6 +16826,116 @@
     "pos_hidden": 0.1,
     "sampler": "ocsvm",
     "saved_at": "2026-02-06T12:36:10.975924Z"
+  },
+  "ocsvm|acp_anticp.h5|kmer_2|ph=0.000": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.91
+    },
+    "pos_hidden": 0.0,
+    "sampler": "ocsvm",
+    "saved_at": "2026-02-23T17:57:09.913164Z"
+  },
+  "ocsvm|acp_anticp.h5|kmer_2|ph=0.010": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.93
+    },
+    "pos_hidden": 0.01,
+    "sampler": "ocsvm",
+    "saved_at": "2026-02-23T17:57:10.051775Z"
+  },
+  "ocsvm|acp_anticp.h5|kmer_2|ph=0.020": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.96
+    },
+    "pos_hidden": 0.02,
+    "sampler": "ocsvm",
+    "saved_at": "2026-02-23T17:57:10.191104Z"
+  },
+  "ocsvm|acp_anticp.h5|kmer_2|ph=0.030": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.97
+    },
+    "pos_hidden": 0.03,
+    "sampler": "ocsvm",
+    "saved_at": "2026-02-23T17:57:10.329927Z"
+  },
+  "ocsvm|acp_anticp.h5|kmer_2|ph=0.040": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.97
+    },
+    "pos_hidden": 0.04,
+    "sampler": "ocsvm",
+    "saved_at": "2026-02-23T17:57:10.470959Z"
+  },
+  "ocsvm|acp_anticp.h5|kmer_2|ph=0.050": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.9
+    },
+    "pos_hidden": 0.05,
+    "sampler": "ocsvm",
+    "saved_at": "2026-02-23T17:57:10.608548Z"
+  },
+  "ocsvm|acp_anticp.h5|kmer_2|ph=0.060": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.95
+    },
+    "pos_hidden": 0.06,
+    "sampler": "ocsvm",
+    "saved_at": "2026-02-23T17:57:10.754672Z"
+  },
+  "ocsvm|acp_anticp.h5|kmer_2|ph=0.070": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.9
+    },
+    "pos_hidden": 0.07,
+    "sampler": "ocsvm",
+    "saved_at": "2026-02-23T17:57:10.891484Z"
+  },
+  "ocsvm|acp_anticp.h5|kmer_2|ph=0.080": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.9
+    },
+    "pos_hidden": 0.08,
+    "sampler": "ocsvm",
+    "saved_at": "2026-02-23T17:57:11.041143Z"
+  },
+  "ocsvm|acp_anticp.h5|kmer_2|ph=0.090": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.93
+    },
+    "pos_hidden": 0.09,
+    "sampler": "ocsvm",
+    "saved_at": "2026-02-23T17:57:11.182455Z"
+  },
+  "ocsvm|acp_anticp.h5|kmer_2|ph=0.100": {
+    "encoding": "kmer_2",
+    "h5_in": "data/peptidereactor/acp_anticp/acp_anticp.h5",
+    "params": {
+      "q_rn": 0.98
+    },
+    "pos_hidden": 0.1,
+    "sampler": "ocsvm",
+    "saved_at": "2026-02-23T17:57:11.336118Z"
   },
   "ocsvm|acp_mlacp.h5|fcgr|ph=0.000": {
     "encoding": "fcgr",
