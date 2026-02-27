@@ -8,8 +8,7 @@ venv
 .venv
 .idea
 data/peptidereactor/*.h5
-outputs/peptidereactor/*/*.h5
-outputs/peptidereactor/*/*.pt
-outputs/peptidereactor/analysis/*/*
+outputs/
+combined_reports/
 */.DS_Store
 .DS_Store
