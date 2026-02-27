@@ -1,3 +1,5 @@
+# sample_config.yaml (recommended)
+
 dataset: "peptidereactor"   # "amp" | "peptidereactor"
 
 paths:
@@ -15,7 +17,7 @@ paths:
     data: "./data/peptidereactor"
     out: "./outputs/peptidereactor"
 
-  # Legacy paths
+  # Legacy paths (kept for compatibility, safe to remove if unused)
   data_raw_pos: &data_raw_pos "./data/1-raw/positive.fasta"
   data_raw_unl: &data_raw_unl "./data/1-raw/unlabeled.fasta"
   data_fil_pos: &data_fil_pos "./data/2-cleaned/positive_filtered.fasta"
@@ -24,13 +26,21 @@ paths:
   problems: "./data/problems.h5"
 
 runtime:
+  # used by AMP builder; peptidereactor builder writes <problem>/<problem>.h5
   h5_name: "fcgr_kaos.h5"
 
 preprocessing:
-  preprocess: true
-  embedding: "all" #"ohe", "fcgr", "all"
+  preprocess: false
+
+  # what to generate during preprocessing (kept compatible with your builder)
+  embedding: "all"          # "ohe" | "fcgr" | "all"
+
+  # FCGR resolutions written into H5 as:
+  #   X_fcgr_<res> and X_fcgr_<res>_norm
   fcgr_resolution: 32
-  fcgr_resolutions: [1, 2, 8,16,32,64,100,128,256]
+  fcgr_resolutions: [1, 2, 8, 16, 32, 64, 128]
+
+  # kmer / ohe settings (if you later want to parameterize these)
   kmer_window_size: 1
   out_h5: "fcgr_enc.h5"
 
@@ -54,27 +64,52 @@ training:
   learning_rate: 0.001
 
 sampling:
-  sample: false
+  sample: true
   resample: false
-  encoding: "fcgr" #fcgr, ohe
+
+  # NEW: list encodings to run (recommended)
+  # Supported: fcgr_raw, fcgr_norm, ohe, kmer_2, kmer_3
+  encodings: ["fcgr_raw", "fcgr_norm", "ohe", "kmer_2", "kmer_3"]
+
+  # If your code still expects a single string, keep this as a fallback:
+  # encoding: "fcgr_raw"
+
+  # PU corruption levels
   unlabeled_qn: 0.0
-  unlabeled_qns: [0.00,0.01,0.02,0.03,0.04,0.05,0.06,0.07,0.08,0.09,0.10]
+  unlabeled_qns: [0.00, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10]
 
-  method: "none"
-  opt_method: "all"
+  # NEW: run one or many methods (one output file per problem+method)
+  # Supported methods (matching SAMPLERS registry): random, centroid, ocsvm, iforest, decoy, spy, class_posterior, nnpu
+  methods: ["decoy", "spy", "class_posterior", "centroid", "iforest", "ocsvm", "nnpu", "random"]
 
-  # Subfolders under the active dataset output root (resolved in code)
+  # Output placement (under the active dataset output root)
+  out_subdir: "sampling"
   analysis_out_subdir: "analysis"
+
+  # Optimization policy:
+  # - Only optimize on FCGR resolution 128
+  # - Run optimization separately for raw and normalized (because they are separate encodings)
+  optimize_fcgr_res: 128
+  optimize_only_on_fcgr_res: true
+
+  # Optional global runtime knob: cap features (applies after flattening)
+  # Useful if you have extremely large feature spaces; leave null to disable.
+  max_features_global: null
 
   # Parameters for RandomSampler
   paramRandom:
     ratio_unlabeled: 0.5
 
-  # Parameters for DecoySampler
+  # Parameters for DecoySampler (XGBoost-based)
   paramDecoy:
     q_rn: 0.2
     rn_min: 10
     num_round: 300
+    eval_frac: 0.0
+    early_stopping_rounds: 25
+    max_train_P: 10000
+    max_train_U: 50000
+    max_features: null
     seed: 123
 
   # Parameters for CentroidSampler
@@ -83,12 +118,14 @@ sampling:
     rn_min: 10
 
   # Parameters for OCSVMSampler
+  # NOTE: "linear" is strongly recommended for runtime; "rbf" can be very slow on high-dim.
   paramOCSVM:
-    kernel: "rbf"
+    kernel: "linear"
     nu: 0.1
     gamma: 0.1
     q_rn: 0.2
     rn_min: 10
+    max_train_P: 5000
 
   # Parameters for IsolationForestSampler
   paramIsolationForest:
@@ -96,8 +133,9 @@ sampling:
     max_samples: "auto"
     q_rn: 0.2
     rn_min: 10
+    max_train_P: 20000
 
-  # Parameters for nnPU (simplified)
+  # Parameters for nnPU
   paramNNPU:
     hidden_dim: 128
     lr: 0.0005
@@ -106,11 +144,14 @@ sampling:
     pi: null
     pi_est_epochs: 10
     pi_est_batch_size: 256
+    max_steps_per_epoch: 200
+    max_train_P: 5000
+    max_train_U: 50000
     q_rn: 0.2
     rn_min: 10
     seed: 123
 
-  # Spy sampler
+  # Spy sampler (XGBoost-based)
   paramSpy:
     spy_ratio: 0.15
     q_rn: 0.2
@@ -118,7 +159,7 @@ sampling:
     num_round: 300
     max_train_P: 10000
     max_train_U: 50000
-
+    seed: 123
 
   # ClassPosteriorSampler (PU + LogisticRegression)
   paramClassPosterior:
@@ -131,31 +172,34 @@ sampling:
     max_train_U: 10000
     q_rn: 0.2
     rn_min: 10
+    seed: 123
 
-
+  # SelfTrainingSampler params (kept here for future use; ensure indentation is correct)
   paramSelfTraining:
-  init_sampler: "decoy"
-  init_q_rn: 0.2
-  init_rn_min: 10
-  seed_num_round: 150
+    init_sampler: "decoy"
+    init_q_rn: 0.2
+    init_rn_min: 10
+    seed_num_round: 150
 
-  max_iter: 5
-  num_round: 200
+    max_iter: 5
+    num_round: 200
 
-  refresh_margin: 0.15
-  q_refresh_floor: 0.2
-  q_refresh_ceiling: 0.9
-  q_start_frac: 0.5
-  rn_min_refresh: 10
+    refresh_margin: 0.15
+    q_refresh_floor: 0.2
+    q_refresh_ceiling: 0.9
+    q_start_frac: 0.5
+    rn_min_refresh: 10
 
-  eval_frac: 0.1
-  early_stopping_rounds: 20
+    eval_frac: 0.1
+    early_stopping_rounds: 20
 
-  q_rn: 0.2
-  rn_min: 10
-
+    q_rn: 0.2
+    rn_min: 10
+    seed: 123
 
 prior_estimation:
+  # If you use prior estimation later, you likely want to point at the per-problem H5s
+  # rather than this single name; keeping your fields but clarifying intent.
   h5_name: "fcgr_kaos.h5"
   out_subdir: "prior_estimation"
 
@@ -175,7 +219,6 @@ prior_estimation:
     use_temperature_scaling: true
     calib_frac: 0.10
     dropout: 0.30
-
 
 analysis:
   plot_mode: "average"
