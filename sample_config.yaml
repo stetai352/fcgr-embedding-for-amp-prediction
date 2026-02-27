@@ -30,7 +30,7 @@ preprocessing:
   preprocess: true
   embedding: "all" #"ohe", "fcgr", "all"
   fcgr_resolution: 32
-  fcgr_resolutions: [8,16,32,64,100,128,256]
+  fcgr_resolutions: [1, 2, 8,16,32,64,100,128,256]
   kmer_window_size: 1
   out_h5: "fcgr_enc.h5"
 
