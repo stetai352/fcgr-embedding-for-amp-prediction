@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 from typing import Dict, List, Tuple, Optional, Iterable, Any
 
@@ -15,9 +14,9 @@ except ImportError:
     pd = None
 
 
-# ----------------------------
+# ============================================================
 # IO helpers
-# ----------------------------
+# ============================================================
 def load_original_y(h5_in: Path) -> np.ndarray:
     with h5py.File(h5_in, "r") as hf:
         if "y" not in hf:
@@ -41,32 +40,24 @@ def iter_ph_groups(hf: h5py.File) -> Iterable[Tuple[int, h5py.Group]]:
             yield ph, hf[k]
 
 
-def iter_res_groups(ph_group: h5py.Group) -> Iterable[Tuple[int, h5py.Group]]:
-    # /ph_XX/res_16, /ph_XX/res_32, ...
-    for k in ph_group.keys():
-        if not isinstance(k, str):
-            continue
-        if k.startswith("res_") and isinstance(ph_group[k], h5py.Group):
-            try:
-                res = int(k.split("_", 1)[1])
-            except Exception:
-                continue
-            yield res, ph_group[k]
-
-
-def load_indices(res_group: h5py.Group) -> Tuple[np.ndarray, np.ndarray]:
-    if "orig_idx" not in res_group or "y" not in res_group:
+def load_indices(g: h5py.Group) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    New sampling output subgroups contain:
+      - orig_idx: indices in original file
+      - y:       new labels (1 for kept positives, 0 for kept RN subset)
+    """
+    if "orig_idx" not in g or "y" not in g:
         raise KeyError("Group missing 'orig_idx' and/or 'y'")
-    orig_idx = np.asarray(res_group["orig_idx"][:]).astype(np.int64)
-    y_assigned = np.asarray(res_group["y"][:]).astype(np.int8)
+    orig_idx = np.asarray(g["orig_idx"][:]).astype(np.int64)
+    y_assigned = np.asarray(g["y"][:]).astype(np.int8)
     if len(orig_idx) != len(y_assigned):
         raise ValueError("orig_idx and y length mismatch")
     return orig_idx, y_assigned
 
 
-# ----------------------------
+# ============================================================
 # Metrics
-# ----------------------------
+# ============================================================
 def compute_metrics(y_true_full: np.ndarray, orig_idx: np.ndarray, y_assigned: np.ndarray) -> Dict[str, float]:
     """
     Evaluate RN subset (y_assigned==0) against original ground truth y (0/1).
@@ -110,9 +101,9 @@ def compute_metrics(y_true_full: np.ndarray, orig_idx: np.ndarray, y_assigned: n
     )
 
 
-# ----------------------------
-# Discovery (your exact layout)
-# ----------------------------
+# ============================================================
+# Discovery (updated for NEW structure)
+# ============================================================
 def find_problem_dirs(out_root: Path, data_root: Path) -> List[Path]:
     """
     Only treat folders as "problems" if:
@@ -139,74 +130,100 @@ def original_path_for_problem(data_root: Path, problem: str) -> Path:
     return orig
 
 
-def find_combined_outputs(problem_dir: Path, encoding: str, mode: str) -> List[Path]:
+def find_sampler_outputs(problem_dir: Path) -> List[Path]:
     """
-    Example:
-      aip_aippred_fcgr_centroid_OPT_ALLPH_ALLRES_IDXONLY.h5
-    So we match:
-      *_{encoding}_*_ALLPH_ALLRES*.h5   (and OPT filter if requested)
+    New policy: one file per problem + sampler: sampling_<sampler>.h5
+    We accept any H5 with that pattern.
     """
-    enc_l = encoding.lower()
-    out: List[Path] = []
-
-    for p in sorted(problem_dir.glob("*.h5")):
-        name_l = p.name.lower()
-
-        if "allph_allres" not in name_l:
-            continue
-        if f"_{enc_l}_" not in name_l:
-            continue
-
-        is_opt = "_opt_allph_allres" in name_l
-        is_nonopt = ("_allph_allres" in name_l) and (not is_opt)
-
-        if mode == "opt" and not is_opt:
-            continue
-        if mode == "nonopt" and not is_nonopt:
-            continue
-
-        out.append(p)
-
-    return out
+    return sorted(problem_dir.glob("sampling_*.h5"))
 
 
-def sampler_from_filename(filename: str, encoding: str) -> str:
+def sampler_from_file(h5_path: Path) -> str:
     """
-    Parse sampler token from:
-      <problem>_<encoding>_<sampler>_ALLPH_ALLRES...
-      <problem>_<encoding>_<sampler>_OPT_ALLPH_ALLRES...
-    We return a nice label, fallback to attrs if present elsewhere.
+    Prefer file attrs['sampler'], fallback to filename.
     """
-    name = filename
-    name_l = name.lower()
-    enc_l = encoding.lower()
+    try:
+        with h5py.File(h5_path, "r") as hf:
+            s = str(hf.attrs.get("sampler", "")).strip()
+            if s:
+                return s
+    except Exception:
+        pass
 
-    # Split by _{encoding}_ to get remainder
-    key = f"_{enc_l}_"
-    if key not in name_l:
-        return "unknown"
-
-    # Keep original casing by using indices on original string
-    i = name_l.index(key) + len(key)
-    remainder = name[i:]  # starts at sampler...
-
-    # sampler ends before _OPT_ALLPH... or _ALLPH...
-    cut = None
-    for marker in ["_OPT_ALLPH_ALLRES", "_ALLPH_ALLRES"]:
-        j = remainder.upper().find(marker)
-        if j != -1:
-            cut = j
-            break
-    if cut is None:
-        return remainder.replace(".h5", "")
-
-    sampler = remainder[:cut]
-    return sampler
+    name = h5_path.stem  # sampling_centroid
+    if name.startswith("sampling_"):
+        return name[len("sampling_") :]
+    return name
 
 
-# ----------------------------
+def parse_fcgr_res_variant(group_name: str) -> Optional[Tuple[int, str]]:
+    """
+    Expect: res_<res>_<raw|norm>
+    """
+    if not group_name.startswith("res_"):
+        return None
+    parts = group_name.split("_")
+    if len(parts) < 3:
+        return None
+    try:
+        res = int(parts[1])
+    except Exception:
+        return None
+    var = parts[2].lower()
+    if var not in ("raw", "norm"):
+        return None
+    return res, var
+
+
+def iter_encoding_subgroups(ph_group: h5py.Group) -> Iterable[Tuple[str, Optional[int], str, h5py.Group]]:
+    """
+    Yields tuples:
+      (encoding_family, res, encoding_label, subgroup)
+
+    encoding_family:
+      - "fcgr_raw" / "fcgr_norm"
+      - "ohe"
+      - "kmer" (with label "kmer_2", "kmer_3", ...)
+
+    res:
+      - int for FCGR
+      - None for ohe/kmer
+
+    encoding_label:
+      - for FCGR: "fcgr_raw" / "fcgr_norm"
+      - for ohe:  "ohe"
+      - for kmer: "kmer_2" etc
+    """
+    for k in ph_group.keys():
+        if not isinstance(k, str):
+            continue
+        if not isinstance(ph_group[k], h5py.Group):
+            continue
+
+        # ohe/kmer groups are directly under /ph_XX/<encoding>
+        if k == "ohe":
+            yield ("ohe", None, "ohe", ph_group[k])
+            continue
+
+        if k.startswith("kmer_"):
+            yield ("kmer", None, k, ph_group[k])
+            continue
+
+        # fcgr groups are /ph_XX/res_<res>_<raw|norm>
+        parsed = parse_fcgr_res_variant(k)
+        if parsed is not None:
+            res, var = parsed
+            fam = f"fcgr_{var}"
+            yield (fam, res, fam, ph_group[k])
+            continue
+
+        # ignore unknown groups
+        continue
+
+
+# ============================================================
 # CSV + plotting
-# ----------------------------
+# ============================================================
 def save_csv(rows: List[Dict[str, Any]], out_csv: Path) -> None:
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     if not rows:
@@ -223,18 +240,35 @@ def save_csv(rows: List[Dict[str, Any]], out_csv: Path) -> None:
         w.writerows(rows)
 
 
-def plot_problem(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None:
+def _legend_once(fig) -> None:
+    handles, labels = None, None
+    for ax in fig.axes:
+        h, l = ax.get_legend_handles_labels()
+        if h:
+            handles, labels = h, l
+            break
+    if handles:
+        fig.legend(handles, labels, loc="upper center", ncol=min(10, len(labels)), frameon=False)
+
+
+def plot_fcgr_variant(rows: List[Dict[str, Any]], out_png: Path, title: str, variant: str) -> None:
     """
-    Columns = samplers
-    Rows    = metrics
-    Lines   = ph
-    X axis  = categorical resolution ticks (exact labels)
+    Separate image per FCGR variant ("raw" or "norm"):
+      Columns = samplers
+      Rows    = metrics
+      Lines   = ph
+      X axis  = resolution ticks
     """
     out_png.parent.mkdir(parents=True, exist_ok=True)
+    fam = f"fcgr_{variant}"
 
-    samplers = sorted({r["sampler"] for r in rows})
-    ph_levels = sorted({int(r["ph"]) for r in rows})
-    res_levels = sorted({int(r["res"]) for r in rows})
+    rows_v = [r for r in rows if r.get("encoding_family") == fam and r.get("res") is not None]
+    if not rows_v:
+        return
+
+    samplers = sorted({r["sampler"] for r in rows_v})
+    ph_levels = sorted({int(r["ph"]) for r in rows_v})
+    res_levels = sorted({int(r["res"]) for r in rows_v})
 
     x_pos = {res: i for i, res in enumerate(res_levels)}
     x_ticks = list(range(len(res_levels)))
@@ -254,7 +288,7 @@ def plot_problem(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None:
     fig, axes = plt.subplots(n_rows, n_cols, figsize=(fig_w, fig_h), squeeze=False)
 
     bucket: Dict[Tuple[str, int], List[Dict[str, Any]]] = {}
-    for r in rows:
+    for r in rows_v:
         bucket.setdefault((r["sampler"], int(r["ph"])), []).append(r)
     for k in list(bucket.keys()):
         bucket[k] = sorted(bucket[k], key=lambda x: int(x["res"]))
@@ -267,7 +301,6 @@ def plot_problem(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None:
                 rr = bucket.get((sampler, ph), [])
                 if not rr:
                     continue
-
                 xs = [x_pos[int(x["res"])] for x in rr]
                 ys = [float(x[metric_key]) for x in rr]
                 ax.plot(xs, ys, marker="o", label=f"ph{ph:02d}")
@@ -284,34 +317,117 @@ def plot_problem(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None:
             if row_i == n_rows - 1:
                 ax.set_xlabel("FCGR resolution")
 
-    # legend once
-    handles, labels = None, None
-    for ax in fig.axes:
-        h, l = ax.get_legend_handles_labels()
-        if h:
-            handles, labels = h, l
-            break
-    if handles:
-        fig.legend(handles, labels, loc="upper center", ncol=min(10, len(ph_levels)), frameon=False)
-
+    _legend_once(fig)
     fig.suptitle(title, y=0.98)
     fig.tight_layout(rect=[0, 0, 1, 0.95])
     fig.savefig(out_png, dpi=200)
     plt.close(fig)
 
 
+def plot_ohe_kmer(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None:
+    """
+    One image containing OHE + KMER together:
+      X axis  = categorical encoding labels (ohe, kmer_2, kmer_3, ...)
+      Columns = samplers
+      Rows    = metrics
+      Lines   = ph
+    """
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+
+    rows_e = [r for r in rows if r.get("encoding_family") in ("ohe", "kmer")]
+    if not rows_e:
+        return
+
+    samplers = sorted({r["sampler"] for r in rows_e})
+    ph_levels = sorted({int(r["ph"]) for r in rows_e})
+
+    # order encodings: ohe first, then kmer_* by k
+    enc_labels = sorted({r["encoding_label"] for r in rows_e})
+    kmers = []
+    for e in enc_labels:
+        if e.startswith("kmer_"):
+            try:
+                kmers.append((int(e.split("_", 1)[1]), e))
+            except Exception:
+                kmers.append((10**9, e))
+    kmers.sort(key=lambda t: t[0])
+    ordered_enc = []
+    if "ohe" in enc_labels:
+        ordered_enc.append("ohe")
+    ordered_enc.extend([e for _, e in kmers])
+    # include any weird encodings at the end
+    for e in enc_labels:
+        if e not in ordered_enc:
+            ordered_enc.append(e)
+
+    x_pos = {lab: i for i, lab in enumerate(ordered_enc)}
+    x_ticks = list(range(len(ordered_enc)))
+    x_ticklabels = ordered_enc
+
+    metrics = [
+        ("tn_rate", "RN purity (tn_rate)"),
+        ("fn_rate", "RN contamination (fn_rate)"),
+        ("tn_recall", "TN recall (tn_recall)"),
+    ]
+
+    n_rows = len(metrics)
+    n_cols = max(1, len(samplers))
+
+    fig_w = max(10, 3.2 * n_cols)
+    fig_h = max(8, 2.8 * n_rows)
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(fig_w, fig_h), squeeze=False)
+
+    # bucket by (sampler, ph), sorted by encoding order
+    bucket: Dict[Tuple[str, int], List[Dict[str, Any]]] = {}
+    for r in rows_e:
+        bucket.setdefault((r["sampler"], int(r["ph"])), []).append(r)
+    for k in list(bucket.keys()):
+        bucket[k] = sorted(bucket[k], key=lambda x: x_pos.get(x["encoding_label"], 10**9))
+
+    for col, sampler in enumerate(samplers):
+        for row_i, (metric_key, metric_label) in enumerate(metrics):
+            ax = axes[row_i][col]
+
+            for ph in ph_levels:
+                rr = bucket.get((sampler, ph), [])
+                if not rr:
+                    continue
+                xs = [x_pos[str(x["encoding_label"])] for x in rr]
+                ys = [float(x[metric_key]) for x in rr]
+                ax.plot(xs, ys, marker="o", label=f"ph{ph:02d}")
+
+            ax.set_ylim(0, 1)
+            ax.grid(True, alpha=0.3)
+            ax.set_xticks(x_ticks)
+            ax.set_xticklabels(x_ticklabels, rotation=0)
+
+            if row_i == 0:
+                ax.set_title(sampler)
+            if col == 0:
+                ax.set_ylabel(metric_label)
+            if row_i == n_rows - 1:
+                ax.set_xlabel("Encoding (OHE / KMER)")
+
+    _legend_once(fig)
+    fig.suptitle(title, y=0.98)
+    fig.tight_layout(rect=[0, 0, 1, 0.95])
+    fig.savefig(out_png, dpi=200)
+    plt.close(fig)
+
+
+# ============================================================
+# Main
+# ============================================================
 def main() -> None:
     # ----------------------------
     # DEFAULT CONFIG (edit here)
     # ----------------------------
-    OUT_ROOT = Path("outputs/peptidereactor/sampling")
+    OUT_ROOT = Path("outputs/peptidereactor/sampling")  # contains per-problem folders
     DATA_ROOT = Path("data")
-    ENCODING = "fcgr"
-    MODE = "any"          # "opt" | "nonopt" | "any"
-    OUT_DIR = Path("combined_reports")
+    OUT_DIR = Path("combined_reports_new")
 
-    PH_FILTER = None      # e.g. {0, 1, 5, 10}
-    RES_FILTER = None     # e.g. {16, 32, 64, 128}
+    PH_FILTER: Optional[set[int]] = None      # e.g. {0, 1, 5, 10} (these are ph_00..ph_10)
+    RES_FILTER: Optional[set[int]] = None     # only applies to FCGR (e.g. {16, 32, 64, 128})
 
     # ----------------------------
     # Setup
@@ -334,32 +450,27 @@ def main() -> None:
         # Load GT
         y_true_full = load_original_y(orig_h5)
 
-        # Find outputs
-        combined_files = find_combined_outputs(problem_dir, ENCODING, MODE)
-        if not combined_files:
-            print(f"[skip] {problem}: no combined sampler outputs found")
+        sampler_files = find_sampler_outputs(problem_dir)
+        if not sampler_files:
+            print(f"[skip] {problem}: no sampler outputs (sampling_*.h5) found")
             continue
 
         rows_problem: List[Dict[str, Any]] = []
 
-        for h5_out in combined_files:
+        for h5_out in sampler_files:
+            sampler_name = sampler_from_file(h5_out)
+
             try:
                 with h5py.File(h5_out, "r") as hf:
-                    sampler_name = str(hf.attrs.get("sampler", "")).strip()
-                    if not sampler_name or sampler_name == "unknown":
-                        sampler_name = sampler_from_filename(h5_out.name, ENCODING)
-
-                    enc_name = str(hf.attrs.get("encoding", ENCODING))
-
                     for ph, ph_group in iter_ph_groups(hf):
                         if PH_FILTER is not None and ph not in PH_FILTER:
                             continue
 
-                        for res, res_group in iter_res_groups(ph_group):
-                            if RES_FILTER is not None and res not in RES_FILTER:
+                        for enc_fam, res, enc_label, subg in iter_encoding_subgroups(ph_group):
+                            if res is not None and RES_FILTER is not None and int(res) not in RES_FILTER:
                                 continue
 
-                            orig_idx, y_assigned = load_indices(res_group)
+                            orig_idx, y_assigned = load_indices(subg)
                             m = compute_metrics(y_true_full, orig_idx, y_assigned)
 
                             rows_problem.append(
@@ -368,9 +479,10 @@ def main() -> None:
                                     "orig_file": str(orig_h5),
                                     "file": h5_out.name,
                                     "sampler": sampler_name,
-                                    "encoding": enc_name,
                                     "ph": int(ph),
-                                    "res": int(res),
+                                    "encoding_family": enc_fam,   # fcgr_raw / fcgr_norm / ohe / kmer
+                                    "encoding_label": enc_label,  # fcgr_raw / fcgr_norm / ohe / kmer_2 / ...
+                                    "res": (int(res) if res is not None else None),
                                     **m,
                                 }
                             )
@@ -382,25 +494,44 @@ def main() -> None:
             print(f"[skip] {problem}: no rows produced")
             continue
 
-        out_csv = OUT_DIR / f"{problem}_{ENCODING}_{MODE}_report.csv"
-        out_png = OUT_DIR / f"{problem}_{ENCODING}_{MODE}_metrics.png"
-
+        # CSV per problem
+        out_csv = OUT_DIR / f"{problem}_sampling_report.csv"
         save_csv(rows_problem, out_csv)
-        plot_problem(
+        print(f"[ok] {problem}: wrote {out_csv}")
+
+        # Images (requested split)
+        plot_fcgr_variant(
             rows_problem,
-            out_png,
-            title=f"{problem} — sampling quality vs resolution (mode={MODE}, encoding={ENCODING})",
+            OUT_DIR / f"{problem}_fcgr_raw_metrics.png",
+            title=f"{problem} — FCGR RAW sampling quality vs resolution",
+            variant="raw",
+        )
+        plot_fcgr_variant(
+            rows_problem,
+            OUT_DIR / f"{problem}_fcgr_norm_metrics.png",
+            title=f"{problem} — FCGR NORM sampling quality vs resolution",
+            variant="norm",
+        )
+        plot_ohe_kmer(
+            rows_problem,
+            OUT_DIR / f"{problem}_ohe_kmer_metrics.png",
+            title=f"{problem} — OHE + KMER sampling quality",
         )
 
-        print(f"[ok] {problem}: wrote {out_csv}")
-        print(f"[ok] {problem}: wrote {out_png}")
+        # helpful logs (only if those plots exist)
+        if any(r.get("encoding_family") == "fcgr_raw" for r in rows_problem):
+            print(f"[ok] {problem}: wrote {OUT_DIR / f'{problem}_fcgr_raw_metrics.png'}")
+        if any(r.get("encoding_family") == "fcgr_norm" for r in rows_problem):
+            print(f"[ok] {problem}: wrote {OUT_DIR / f'{problem}_fcgr_norm_metrics.png'}")
+        if any(r.get("encoding_family") in ("ohe", "kmer") for r in rows_problem):
+            print(f"[ok] {problem}: wrote {OUT_DIR / f'{problem}_ohe_kmer_metrics.png'}")
 
         all_rows.extend(rows_problem)
 
     if not all_rows:
         raise SystemExit("No results produced for any problem.")
 
-    out_csv_all = OUT_DIR / f"ALLPROBLEMS_{ENCODING}_{MODE}_report.csv"
+    out_csv_all = OUT_DIR / "ALLPROBLEMS_sampling_report.csv"
     save_csv(all_rows, out_csv_all)
     print(f"[ok] wrote {out_csv_all}")
 
