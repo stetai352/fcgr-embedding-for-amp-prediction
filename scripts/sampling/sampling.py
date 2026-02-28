@@ -364,6 +364,10 @@ class Sampler:
                     idx_P = pos
                     idx_U = neg
 
+                # prevent ordering bias (negatives-first)
+                rs = np.random.RandomState(self.seed)  # deterministic per run
+                idx_U = rs.permutation(idx_U)
+                # -----------------------------------------------------
                 if len(idx_P) < min_pos_in_P:
                     raise RuntimeError(
                         f"After PU corruption, only {len(idx_P)} positives in P, but need at least {min_pos_in_P}."
