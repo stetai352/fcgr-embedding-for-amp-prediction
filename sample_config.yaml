@@ -1,6 +1,6 @@
 # sample_config.yaml (recommended)
 
-dataset: "peptidereactor"   # "amp" | "peptidereactor"
+dataset: "amp"   # "amp" | "peptidereactor"
 
 paths:
   data_dir: "./data"
@@ -37,8 +37,8 @@ preprocessing:
 
   # FCGR resolutions written into H5 as:
   #   X_fcgr_<res> and X_fcgr_<res>_norm
-  fcgr_resolution: 32
-  fcgr_resolutions: [1, 2, 8, 16, 32, 64, 128]
+  fcgr_resolution: 64
+  fcgr_resolutions: [64]
 
   # kmer / ohe settings (if you later want to parameterize these)
   kmer_window_size: 1
@@ -69,14 +69,14 @@ sampling:
 
   # NEW: list encodings to run (recommended)
   # Supported: fcgr_raw, fcgr_norm, ohe, kmer_2, kmer_3
-  encodings: ["fcgr_raw", "fcgr_norm", "ohe", "kmer_2", "kmer_3"]
+  encodings: ["fcgr_raw", "fcgr_norm"]
 
   # If your code still expects a single string, keep this as a fallback:
   # encoding: "fcgr_raw"
 
   # PU corruption levels
   unlabeled_qn: 0.0
-  unlabeled_qns: [0.00, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10]
+  unlabeled_qns: [0.00]
 
   # NEW: run one or many methods (one output file per problem+method)
   # Supported methods (matching SAMPLERS registry): random, centroid, ocsvm, iforest, decoy, spy, class_posterior, nnpu

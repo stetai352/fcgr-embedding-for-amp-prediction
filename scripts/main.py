@@ -1,4 +1,13 @@
-# main.py (fixed: input H5s come from data/peptidereactor/<problem>/<problem>.h5)
+# main.py
+# - AMP: samplers read input H5 from data/amp/<runtime.h5_name>
+# - Peptidereactor: samplers read input H5s from data/peptidereactor/<problem>/<problem>.h5
+# - All sampler outputs go to outputs/<dataset>/<out_subdir>/...
+#
+# CHANGE in this version:
+#   - When dataset == "amp", we DO NOT create/use an AMP best_params.json for averaging.
+#     Instead we point best_params_store to the PEPTIDEREACTOR best_params.json so the
+#     sampler code can compute "one average per sampler" from those runs.
+#   - AMP sampling defaults to ONE run only (qn_levels=[0.0]) unless your yaml explicitly sets unlabeled_qns.
 
 from pathlib import Path
 from typing import Any, Dict, List
@@ -6,7 +15,7 @@ from typing import Any, Dict, List
 from helpers.config_loader import load_config, get_config
 from helpers.helpers import log_time, printv, progress_bar
 
-from preprocessing.generate_h5 import peptidereactor_to_h5
+from preprocessing.generate_h5 import peptidereactor_to_h5, amp_to_h5
 from preprocessing.generate_enc import peptidereactor_to_enc_all
 
 from sampling.sampling import SAMPLERS, run_sampler_over_qn_levels
@@ -79,7 +88,7 @@ def enc_to_list(enc: Any) -> List[str]:
 
 def find_problem_h5_files(in_root: Path) -> List[Path]:
     """
-    Your inputs live here:
+    Peptidereactor inputs live here:
       data/peptidereactor/<problem>/<problem>.h5
 
     We:
@@ -90,14 +99,14 @@ def find_problem_h5_files(in_root: Path) -> List[Path]:
     if not in_root.exists():
         return []
 
-    h5_files = []
+    h5_files: List[Path] = []
     for p in in_root.rglob("*.h5"):
         if p.name.startswith("sampling_"):
             continue
         h5_files.append(p)
 
-    preferred = []
-    others = []
+    preferred: List[Path] = []
+    others: List[Path] = []
     for p in h5_files:
         if p.parent.name and p.name == f"{p.parent.name}.h5":
             preferred.append(p)
@@ -109,6 +118,36 @@ def find_problem_h5_files(in_root: Path) -> List[Path]:
     return preferred + others
 
 
+def get_dataset_name(cfg: Dict[str, Any]) -> str:
+    return (cfg.get("dataset") or cfg.get("preprocessing", {}).get("source") or "peptidereactor").strip().lower()
+
+
+def get_dataset_paths(cfg: Dict[str, Any], dataset: str) -> Dict[str, Any]:
+    paths_cfg = cfg.get("paths", {}) or {}
+    return paths_cfg.get(dataset, {}) or {}
+
+
+def resolve_best_params_store_for_sampling(cfg: Dict[str, Any], dataset: str, out_subdir: str) -> Path:
+    """
+    CHANGE:
+      - If dataset == "amp": use PEPTIDEREACTOR best_params.json (so "average per sampler"
+        is computed from peptidereactor tuning runs).
+      - Else: use this dataset's own best_params.json.
+    """
+    paths_cfg = cfg.get("paths", {}) or {}
+
+    def _out_root_for(ds: str) -> Path:
+        ds_paths = get_dataset_paths(cfg, ds)
+        return Path(ds_paths.get("out", paths_cfg.get("out_dir", "./outputs")))
+
+    if dataset == "amp":
+        pr_out_root = _out_root_for("peptidereactor")
+        return pr_out_root / out_subdir / "best_params.json"
+
+    ds_out_root = _out_root_for(dataset)
+    return ds_out_root / out_subdir / "best_params.json"
+
+
 # -----------------------------
 # sampling
 # -----------------------------
@@ -116,16 +155,16 @@ def find_problem_h5_files(in_root: Path) -> List[Path]:
 def sample_data():
     sampling_cfg: Dict[str, Any] = config.get("sampling", {}) or {}
 
-    dataset = (config.get("dataset") or config.get("preprocessing", {}).get("source") or "peptidereactor").strip()
+    dataset = get_dataset_name(config)
+    ds_paths = get_dataset_paths(config, dataset)
     paths_cfg = config.get("paths", {}) or {}
-    ds_paths = paths_cfg.get(dataset, {}) or {}
 
-    # INPUT ROOT (this is the fix!)
+    # INPUT ROOT
     in_root = Path(ds_paths.get("data", paths_cfg.get("data_dir", "./data")))
     if not in_root.exists():
         raise FileNotFoundError(f"Input root does not exist: {in_root}")
 
-    # OUTPUT ROOT
+    # OUTPUT ROOT (sampler outputs)
     dataset_out_root = Path(ds_paths.get("out", paths_cfg.get("out_dir", "./outputs")))
     dataset_out_root.mkdir(parents=True, exist_ok=True)
 
@@ -135,9 +174,13 @@ def sample_data():
     encodings = enc_to_list(sampling_cfg.get("encodings", sampling_cfg.get("encoding", "fcgr_raw")))
 
     # qn levels
+    # CHANGE: AMP defaults to ONE run only unless YAML explicitly provides unlabeled_qns.
     qn_levels = sampling_cfg.get("unlabeled_qns", None)
     if qn_levels is None:
-        qn_levels = [sampling_cfg.get("unlabeled_qn", 0.0)]
+        if dataset == "amp":
+            qn_levels = [0.0]  # single run for AMP
+        else:
+            qn_levels = [sampling_cfg.get("unlabeled_qn", 0.0)]
     qn_levels = [float(h) for h in qn_levels]
 
     # methods
@@ -155,15 +198,24 @@ def sample_data():
         printv("Sampling disabled (no methods selected).", "warning")
         return
 
-    # discover input problem H5s
-    h5_files = find_problem_h5_files(in_root)
+    # discover input H5(s)
+    if dataset == "amp":
+        h5_name = config.get("runtime", {}).get("h5_name", "fcgr_kaos.h5")
+        h5_in = in_root / h5_name
+        if not h5_in.exists():
+            raise FileNotFoundError(f"AMP input H5 not found: {h5_in}")
+        h5_files = [h5_in]
+    else:
+        h5_files = find_problem_h5_files(in_root)
+
     if not h5_files:
-        printv(f"No problem HDF5 files found under {in_root}.", "warning")
+        printv(f"No input HDF5 files found under {in_root}.", "warning")
         return
 
+    printv(f"Dataset:     {dataset}", "info")
     printv(f"Input root:  {in_root}", "info")
     printv(f"Output root: {dataset_out_root}", "info")
-    printv(f"Found {len(h5_files)} problem H5 files.", "info")
+    printv(f"Found {len(h5_files)} input H5 file(s).", "info")
     printv(f"Encodings: {', '.join(encodings)}", "info")
     printv(f"Methods: {', '.join(methods)}", "info")
     if opt_set:
@@ -192,22 +244,25 @@ def sample_data():
     optuna_trials = int(sampling_cfg.get("optuna_trials", 60))
     optuna_jobs = int(sampling_cfg.get("optuna_jobs", 4))
 
-    # Shared best-params store for the whole dataset (in outputs)
-    global_sampling_root = dataset_out_root / out_subdir
-    global_sampling_root.mkdir(parents=True, exist_ok=True)
-    params_store = global_sampling_root / "best_params.json"
+    # CHANGE: best-params store path
+    # - For AMP -> peptidereactor best_params.json
+    # - For peptidereactor -> peptidereactor best_params.json
+    params_store = resolve_best_params_store_for_sampling(config, dataset, out_subdir)
+    printv(f"Best-params store (for averaging/reuse): {params_store}", "info")
 
     total_runs = len(h5_files) * len(methods)
     run_i = 0
 
     for h5_in in h5_files:
-        # determine problem name and output directory:
-        # data/peptidereactor/<problem>/<problem>.h5  => problem=<problem>
-        try:
-            rel = h5_in.relative_to(in_root)
-            problem_name = rel.parts[0] if len(rel.parts) > 0 else h5_in.stem
-        except Exception:
-            problem_name = h5_in.parent.name or h5_in.stem
+        # problem name + output directory
+        if dataset == "amp":
+            problem_name = "amp"
+        else:
+            try:
+                rel = h5_in.relative_to(in_root)
+                problem_name = rel.parts[0] if len(rel.parts) > 0 else h5_in.stem
+            except Exception:
+                problem_name = h5_in.parent.name or h5_in.stem
 
         out_dir = dataset_out_root / out_subdir / problem_name
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -219,7 +274,8 @@ def sample_data():
             run_i += 1
             progress_bar(run_i - 1, max(total_runs - 1, 0))
 
-            optimize_flag = bool(name in opt_set)
+            # CHANGE: for AMP you typically DO NOT optimize (no ground truth for corruption sweep use-case).
+            optimize_flag = bool(name in opt_set) and (dataset != "amp")
 
             # ONE OUTPUT FILE PER (problem, method)
             h5_out = out_dir / f"sampling_{name}.h5"
@@ -231,12 +287,12 @@ def sample_data():
 
             params = dict(per_method_params.get(name, {}))
             params.setdefault("seed", int(sampling_cfg.get("seed", 123)))
-            params.setdefault("unlabeled_qn", float(sampling_cfg.get("unlabeled_qn", 0.0)))
+            params.setdefault("unlabeled_qn", float(qn_levels[0] if qn_levels else 0.0))
 
             sampler_ctor = (lambda p=params, n=name: SAMPLERS[n](**p))
 
             printv(
-                f"[{problem_name}] -> {name}  optimize={optimize_flag}  encodings={encodings}  out={h5_out}",
+                f"[{problem_name}] -> {name}  optimize={optimize_flag}  qn_levels={qn_levels}  encodings={encodings}  out={h5_out}",
                 "info",
             )
 
@@ -247,7 +303,7 @@ def sample_data():
                 qn_levels=qn_levels,
                 optimize=optimize_flag,
                 encoding=encodings,  # list supported
-                best_params_store=params_store,
+                best_params_store=params_store,  # <--- key change for AMP
                 reuse_best_params=True,
                 store_X=store_X,
                 compress_X=compress_X,
@@ -266,6 +322,15 @@ def sample_data():
 # preprocessing
 # -----------------------------
 def convert_to_fcgr():
+    dataset = get_dataset_name(config)
+
+    # AMP: build a single H5
+    if dataset == "amp":
+        printv("Building AMP H5...", "info")
+        amp_to_h5()
+        return
+
+    # peptidereactor: build per-problem H5s with multi-res datasets
     res_list = config.get("preprocessing", {}).get("fcgr_resolutions", None)
     if not res_list:
         res_list = [config.get("preprocessing", {}).get("fcgr_resolution", 32)]
@@ -277,15 +342,17 @@ def convert_to_fcgr():
 
 @log_time("main")
 def main():
+    dataset = get_dataset_name(config)
+
     if config.get("preprocessing", {}).get("preprocess", False):
         printv("Starting preprocessing...", "info")
         enc = config.get("preprocessing", {}).get("embedding", "fcgr")
 
-        # generate ohe/kmer if requested
-        if "kmer" in str(enc) or str(enc) == "ohe":
-            peptidereactor_to_enc_all()
+        # Only peptidereactor has the extra OHE/KMER builder in your codebase
+        if dataset == "peptidereactor":
+            if "kmer" in str(enc) or str(enc) == "ohe" or str(enc) == "all":
+                peptidereactor_to_enc_all()
 
-        # always generate FCGR here (multi-res)
         convert_to_fcgr()
 
     if config.get("sampling", {}).get("sample", False):
