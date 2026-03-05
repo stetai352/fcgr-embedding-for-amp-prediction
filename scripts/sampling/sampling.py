@@ -133,6 +133,70 @@ def save_best_params(store_path: Path, data: Dict[str, Any]) -> None:
         json.dump(data, f, indent=2, sort_keys=True)
 
 
+# -------------------------------
+# NEW: average params per sampler from best_params_store
+# -------------------------------
+def average_params_from_store(
+    store_path: Path,
+    sampler_name: str,
+    encoding: str,
+    tag_regex: str,
+) -> Dict[str, Any]:
+    """
+    Compute averaged params for a sampler from best_params_store.
+
+    We average keys that exist:
+      - q_rn (float) -> mean
+      - rn_min (int) -> rounded mean
+
+    Filters records by:
+      rec["sampler"] == sampler_name
+      rec["encoding"] == encoding
+      re.fullmatch(tag_regex, rec["tag"])
+    """
+    if store_path is None or (not store_path.exists()):
+        return {}
+
+    store = load_best_params(store_path)
+
+    q_vals: List[float] = []
+    rn_vals: List[int] = []
+
+    for rec in store.values():
+        if not isinstance(rec, dict):
+            continue
+        if str(rec.get("sampler", "")).strip().lower() != str(sampler_name).strip().lower():
+            continue
+        if str(rec.get("encoding", "")).strip() != str(encoding).strip():
+            continue
+
+        tag = str(rec.get("tag", "")).strip()
+        if not re.fullmatch(tag_regex, tag):
+            continue
+
+        params = rec.get("params", None)
+        if not isinstance(params, dict):
+            continue
+
+        if "q_rn" in params:
+            try:
+                q_vals.append(float(params["q_rn"]))
+            except Exception:
+                pass
+        if "rn_min" in params:
+            try:
+                rn_vals.append(int(params["rn_min"]))
+            except Exception:
+                pass
+
+    out: Dict[str, Any] = {}
+    if q_vals:
+        out["q_rn"] = float(np.mean(q_vals))
+    if rn_vals:
+        out["rn_min"] = int(round(float(np.mean(rn_vals))))
+    return out
+
+
 # -------------------------------------------------
 # Run sampler over pos_hidden levels into ONE output H5
 # OUTPUT POLICY: one file per problem + sampler method.
@@ -180,8 +244,9 @@ def run_sampler_over_qn_levels(
 
     with h5py.File(h5_out, "a") as hf_out:
         # file-level metadata (sampler fixed for this file by policy)
+        sampler_name = sampler_ctor().name
         hf_out.attrs["source_h5"] = str(h5_in)
-        hf_out.attrs["sampler"] = sampler_ctor().name
+        hf_out.attrs["sampler"] = sampler_name
         hf_out.attrs["pos_hidden_min"] = POS_HIDDEN_MIN
         hf_out.attrs["pos_hidden_max"] = POS_HIDDEN_MAX
         hf_out.attrs["created_at"] = datetime.utcnow().isoformat() + "Z"
@@ -195,31 +260,59 @@ def run_sampler_over_qn_levels(
             except Exception:
                 touched = set()
 
+        # NEW: averaged params per encoding (per sampler)
+        # We average from tags produced during peptidereactor optimization (usually fcgr_128_*).
+        avg_params_by_encoding: Dict[str, Dict[str, Any]] = {}
+        if best_params_store is not None and best_params_store.exists():
+            avg_params_by_encoding["fcgr_raw"] = average_params_from_store(
+                best_params_store,
+                sampler_name=sampler_name,
+                encoding="fcgr_raw",
+                tag_regex=r"fcgr_128_raw",
+            )
+            avg_params_by_encoding["fcgr_norm"] = average_params_from_store(
+                best_params_store,
+                sampler_name=sampler_name,
+                encoding="fcgr_norm",
+                tag_regex=r"fcgr_128_norm",
+            )
+            # If you also want to average tuned params for ohe/kmer, add here similarly.
+
+            if avg_params_by_encoding.get("fcgr_raw"):
+                printv(f"[avg-params] {sampler_name} fcgr_raw -> {avg_params_by_encoding['fcgr_raw']}", "info")
+            if avg_params_by_encoding.get("fcgr_norm"):
+                printv(f"[avg-params] {sampler_name} fcgr_norm -> {avg_params_by_encoding['fcgr_norm']}", "info")
+
         for h in qn_levels:
             ph_tag = f"ph_{int(round(100*h)):02d}"
             grp_ph = ensure_group(hf_out, ph_tag)
 
-            # We mark the ph-group done only for this run's encodings (not globally),
-            # but simplest is: we DO NOT early-skip on grp_ph.done; we skip per encoding group.
             grp_ph.attrs["pos_hidden_target"] = float(h)
 
             sampler = sampler_ctor()
             sampler.unlabeled_qn = float(h)
 
             for enc in enc_list:
+                enc_str = str(enc)
+
                 printv(
-                    f"[run] sampler={sampler.name} pos_hidden={h:.2f} encoding={enc} -> /{ph_tag}",
+                    f"[run] sampler={sampler.name} pos_hidden={h:.2f} encoding={enc_str} -> /{ph_tag}",
                     "info",
                 )
+
+                # NEW: force averaged params (per sampler, per encoding)
+                force_global = avg_params_by_encoding.get(enc_str, {})
+                force_global = force_global if isinstance(force_global, dict) and force_global else None
 
                 sampler.run_on_file(
                     h5_in=h5_in,
                     hf_out=grp_ph,
                     optimize=optimize,
-                    encoding=str(enc),
+                    encoding=enc_str,
                     best_params_store=best_params_store,
                     reuse_best_params=reuse_best_params,
                     optimize_fcgr_res=int(FCGR_OPTIMIZE_RES),
+                    force_params_global=force_global,  # <--- NEW
                     store_X=store_X,
                     compress_X=compress_X,
                     compression=compression,
@@ -227,9 +320,8 @@ def run_sampler_over_qn_levels(
                     optuna_n_trials_max=int(optuna_n_trials_max),
                     optuna_n_jobs=int(optuna_n_jobs),
                 )
-                touched.add(str(enc))
+                touched.add(enc_str)
 
-            # mark ph group done for bookkeeping (it may contain multiple encoding subgroups)
             grp_ph.attrs["done"] = True
             grp_ph.attrs["done_at"] = datetime.utcnow().isoformat() + "Z"
 
@@ -261,6 +353,7 @@ class Sampler:
         best_params_store: Optional[Path] = None,
         reuse_best_params: bool = True,
         optimize_fcgr_res: int = 128,
+        force_params_global: Optional[Dict[str, Any]] = None,  # <--- NEW
         store_X: bool = False,
         compress_X: bool = True,
         compression: str = "gzip",
@@ -278,7 +371,6 @@ class Sampler:
             seqs_raw = hf["seqs"][:]
             seqs = [s.decode() if isinstance(s, (bytes, bytearray)) else str(s) for s in seqs_raw]
 
-            # cache X_flat per dataset key within this call (big speed/memory win)
             X_cache: Dict[str, np.ndarray] = {}
 
             def get_X_flat(dsname: str) -> np.ndarray:
@@ -286,7 +378,6 @@ class Sampler:
                     return X_cache[dsname]
                 X = hf[dsname][:]
                 Xf = X.reshape(X.shape[0], -1).astype(np.float32, copy=False)
-                # optional global feature cap
                 if max_features_global is not None and Xf.shape[1] > int(max_features_global):
                     rs = np.random.RandomState(self.seed)
                     feat_idx = rs.choice(Xf.shape[1], size=int(max_features_global), replace=False)
@@ -329,7 +420,6 @@ class Sampler:
                 do_optimize: bool,
                 force_params: Optional[Dict[str, Any]] = None,
             ) -> Dict[str, Any]:
-                # build PU split based on y
                 N = int(hf[ds_name].shape[0])
                 pos = np.where(y == 1)[0]
                 neg = np.where(y == 0)[0]
@@ -364,10 +454,9 @@ class Sampler:
                     idx_P = pos
                     idx_U = neg
 
-                # prevent ordering bias (negatives-first)
-                rs = np.random.RandomState(self.seed)  # deterministic per run
+                rs = np.random.RandomState(self.seed)
                 idx_U = rs.permutation(idx_U)
-                # -----------------------------------------------------
+
                 if len(idx_P) < min_pos_in_P:
                     raise RuntimeError(
                         f"After PU corruption, only {len(idx_P)} positives in P, but need at least {min_pos_in_P}."
@@ -377,12 +466,10 @@ class Sampler:
                 real_pos_hidden = len(positives_in_U) / float(len(idx_U)) if len(idx_U) else 0.0
                 printv(f"real pos_hidden in U = {real_pos_hidden:.4f}", "debug")
 
-                # get features
                 X_flat = get_X_flat(ds_name)
                 if X_flat.shape[0] != N:
                     raise RuntimeError(f"Feature rows mismatch for {ds_name}: {X_flat.shape[0]} vs {N}")
 
-                # sampler-specific extras
                 extra_kwargs: Dict[str, Any] = {}
                 if isinstance(self, NNPUSampler):
                     extra_kwargs = {
@@ -392,19 +479,24 @@ class Sampler:
 
                 best: Dict[str, Any] = {}
 
-                # 1) forced params (used to reuse 128-best across other res)
-                if force_params is not None and isinstance(force_params, dict) and force_params:
+                # 1) NEW: global forced params (per sampler, per encoding) e.g. averaged from peptidereactor
+                if force_params_global is not None and isinstance(force_params_global, dict) and force_params_global:
+                    self.last_best_params = dict(force_params_global)
+                    self.sample(X_flat, idx_P, idx_U, **force_params_global, **extra_kwargs)
+
+                # 2) forced params used for reuse-128-inside-same-file
+                elif force_params is not None and isinstance(force_params, dict) and force_params:
                     self.last_best_params = dict(force_params)
                     self.sample(X_flat, idx_P, idx_U, **force_params, **extra_kwargs)
 
                 else:
-                    # 2) load best from store
+                    # 3) load best from store (same-file, same-tag)
                     loaded = _maybe_load_best(extra_tag)
                     if loaded is not None:
                         self.last_best_params = dict(loaded)
                         self.sample(X_flat, idx_P, idx_U, **loaded, **extra_kwargs)
                     else:
-                        # 3) optimize or run defaults
+                        # 4) optimize or defaults
                         if do_optimize and hasattr(self, "param_space"):
                             best = self.optimize_bayesian(
                                 X_flat,
@@ -421,7 +513,6 @@ class Sampler:
                             self.last_best_params = {}
                             self.sample(X_flat, idx_P, idx_U, **extra_kwargs)
 
-                # write subset
                 self._write_subset(
                     out_group=out_group,
                     X_h5=hf[ds_name],
@@ -438,9 +529,7 @@ class Sampler:
 
             printv(f"Encoding: {encoding}", "info")
 
-            # -------------------
             # OHE
-            # -------------------
             if encoding == "ohe":
                 grp_name = "ohe"
                 if grp_name in hf_out and group_done(hf_out[grp_name]):
@@ -451,9 +540,7 @@ class Sampler:
                 g.attrs["done"] = True
                 return best
 
-            # -------------------
             # KMER
-            # -------------------
             if encoding.startswith("kmer_"):
                 grp_name = encoding
                 if grp_name in hf_out and group_done(hf_out[grp_name]):
@@ -467,9 +554,7 @@ class Sampler:
                 g.attrs["done"] = True
                 return best
 
-            # -------------------
-            # FCGR: raw vs norm
-            # -------------------
+            # FCGR
             if encoding in ("fcgr", "fcgr_raw", "fcgr_norm"):
                 fcgr_variant = "raw" if encoding in ("fcgr", "fcgr_raw") else "norm"
 
@@ -481,16 +566,13 @@ class Sampler:
                         f"No FCGR '{fcgr_variant}' datasets found in {h5_in}. Available={fcgr_all}"
                     )
 
-                # sort by res
                 fcgr_sets.sort(key=lambda t: t[0])
                 res_list = [r for r, _, _ in fcgr_sets]
 
-                # HARD POLICY: optimize only on 128 if present
                 target_res = int(optimize_fcgr_res)
                 do_any_opt = bool(optimize) and (target_res in res_list)
-                opt_res = target_res if (target_res in res_list) else max(res_list)
 
-                # if only one res -> just run it (opt only if it's 128 and optimize True)
+                # if only one res -> run it (opt only if it's 128 and optimize True)
                 if len(fcgr_sets) == 1:
                     res, key, var = fcgr_sets[0]
                     grp_name = f"res_{res}_{var}"
@@ -507,7 +589,6 @@ class Sampler:
                 all_best: Dict[str, Any] = {}
                 best_opt: Dict[str, Any] = {}
 
-                # 1) optimize on 128 (if present) OR run opt_res without optimize
                 if target_res in res_list:
                     grp_opt = f"res_{target_res}_{fcgr_variant}"
                     tag_opt = f"fcgr_{target_res}_{fcgr_variant}"
@@ -515,7 +596,6 @@ class Sampler:
 
                     if grp_opt in hf_out and group_done(hf_out[grp_opt]):
                         printv(f"[resume-skip] FCGR {fcgr_variant} res={target_res} already done", "info")
-                        # still try to load best params for reuse
                         loaded = _maybe_load_best(tag_opt)
                         if loaded is not None:
                             best_opt = loaded
@@ -535,13 +615,11 @@ class Sampler:
 
                     all_best[str(target_res)] = dict(best_opt) if isinstance(best_opt, dict) else {}
                 else:
-                    # no 128 available -> do not optimize anywhere (policy)
                     printv(
                         f"[{self.name}] FCGR {fcgr_variant}: res=128 not available; running without optimization.",
                         "info",
                     )
 
-                # 2) run other resolutions (always do_optimize=False; reuse forced params if we have them)
                 for res, key, var in fcgr_sets:
                     grp_res = f"res_{res}_{var}"
                     tag_res = f"fcgr_{res}_{var}"
@@ -551,7 +629,6 @@ class Sampler:
                         all_best[str(res)] = {}
                         continue
 
-                    # skip the 128 run if it was already done/handled
                     if res == target_res and (target_res in res_list):
                         continue
 
@@ -631,7 +708,6 @@ class Sampler:
         sampler = optuna.samplers.TPESampler(seed=self.seed, multivariate=True, group=True)
         study = optuna.create_study(direction="minimize", sampler=sampler)
 
-        # enqueue defaults
         trial0 = {}
         for k, (lo, hi, step, default, typ) in space.items():
             if typ == int:
@@ -685,7 +761,6 @@ class Sampler:
         y_new = y_new[order]
         seqs_new = [seqs[i] for i in keep]
 
-        # overwrite datasets inside the group
         for k in list(out_group.keys()):
             del out_group[k]
 
@@ -786,16 +861,11 @@ class CentroidSampler(QRNSampler):
 
 @dataclass
 class OCSVMSampler(QRNSampler):
-    """
-    Runtime-friendly defaults:
-      - kernel="linear" is dramatically faster than rbf in most cases.
-    """
     name: str = "ocsvm"
     kernel: str = "linear"
     nu: float = 0.1
-    gamma: float = 0.1  # unused for linear
-
-    max_train_P: int = 5000  # cap positives to keep OCSVM feasible
+    gamma: float = 0.1
+    max_train_P: int = 5000
 
     def _subsample_idx(self, idx: np.ndarray, max_n: int) -> np.ndarray:
         if max_n <= 0 or len(idx) <= max_n:
@@ -815,7 +885,7 @@ class IsolationForestSampler(QRNSampler):
     name: str = "iforest"
     n_estimators: int = 100
     max_samples: Any = "auto"
-    max_train_P: int = 20000  # cap for runtime
+    max_train_P: int = 20000
 
     def _subsample_idx(self, idx: np.ndarray, max_n: int) -> np.ndarray:
         if max_n <= 0 or len(idx) <= max_n:
@@ -830,7 +900,7 @@ class IsolationForestSampler(QRNSampler):
             max_samples=self.max_samples,
             contamination="auto",
             random_state=self.seed,
-            n_jobs=1,  # prevent oversubscription when Optuna runs in parallel
+            n_jobs=1,
         )
         iso.fit(X_flat[idxP])
         return iso.decision_function(X_flat[idx_U]).ravel()
@@ -897,7 +967,6 @@ class DecoySampler(QRNSampler):
 
         dtrain = xgb.DMatrix(Xtr, label=y)
 
-        # keep xgb threads low (Optuna parallelism + xgb parallelism can fight)
         cpu = os.cpu_count() or 4
         nthread = max(1, cpu // 2)
 
@@ -1049,9 +1118,6 @@ class SpySampler(QRNSampler):
         return self._cached_scores  # type: ignore
 
 
-# -------------------------------
-# Class posterior (fast Elkan–Noto)
-# -------------------------------
 @dataclass
 class ClassPosteriorSampler(QRNSampler):
     name: str = "class_posterior"
@@ -1416,7 +1482,6 @@ if __name__ == "__main__":
     out_dir = Path(args.out_dir) if args.out_dir else None
     sampler_ctor = SAMPLERS[args.sampler]
 
-    # one output file per problem + sampler
     h5_out = default_output_path(h5_in, out_dir, args.sampler)
 
     encs = [e.strip() for e in str(args.encoding).split(",") if e.strip()]
