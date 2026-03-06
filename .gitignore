@@ -7,8 +7,25 @@ __pycache__/
 venv
 .venv
 .idea
+data/amp/*.h5
 data/peptidereactor/*.h5
 outputs/
 combined_reports/
 */.DS_Store
 .DS_Store
+
+
+# outputs / reports
+outputs/
+combined_reports/
+combined_reports_new/
+
+# data artifacts
+*.h5
+data/peptidereactor/
+data/amp/*.h5
+
+# misc
+.DS_Store
+.idea/
+__pycache__/
