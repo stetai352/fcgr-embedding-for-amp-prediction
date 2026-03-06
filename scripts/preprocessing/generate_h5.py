@@ -236,13 +236,20 @@ def compute_fcgrs(sequences, res: int) -> np.ndarray:
     Compute FCGRs for all sequences on CPU using NumPy.
     Returns raw count FCGRs (N, res, res).
     """
+
     X = np.zeros((len(sequences), res, res), dtype=np.float32)
+
+    cfg = get_config()
+    encode_length = cfg.get("preprocessing",{}).get("encode_length", False)
 
     for i, seq in enumerate(sequences):
         X[i] = fcgr_numpy(seq, res=res)
 
         if (i + 1) % 200 == 0:
             print(f"Processed {i + 1}/{len(sequences)}", end="\r", flush=True)
+
+        if (encode_length):
+            X[0] = min(len(seq)/100, 1.0) # normalize length to prevent bias
 
     printv("\nFCGR generation complete.")
     return X
@@ -379,6 +386,10 @@ def amp_to_h5():
     # Compute BOTH raw and normalized FCGR
     X = compute_fcgrs(sequences, res)
     X_norm = normalize_fcgr_per_sequence(X)
+
+    encode_length = cfg.get("preprocessing",{}).get("encode_length", False)
+    if (encode_length) :
+        X_norm[0] = X[0] # transfer sequence length and ignore normalization within this dimension
 
     with h5py.File(out_h5_path, "w") as hf:
         hf.create_dataset("X", data=X, dtype=np.float32)

@@ -33,12 +33,16 @@ preprocessing:
   preprocess: false
 
   # what to generate during preprocessing (kept compatible with your builder)
-  embedding: "all"          # "ohe" | "fcgr" | "all"
+  embedding: "fcgr"          # "ohe" | "fcgr" | "all"
 
   # FCGR resolutions written into H5 as:
   #   X_fcgr_<res> and X_fcgr_<res>_norm
   fcgr_resolution: 64
   fcgr_resolutions: [64]
+  # Encode the sequence's length by writing the top left corner (unused in the embedding) as 
+  #   min(length/100,1.0). 
+  # This allows us to explicitly investigate whether the classification is dependent on the length.
+  encode_length: true
 
   # kmer / ohe settings (if you later want to parameterize these)
   kmer_window_size: 1
