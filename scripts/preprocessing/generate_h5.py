@@ -249,7 +249,7 @@ def compute_fcgrs(sequences, res: int) -> np.ndarray:
             print(f"Processed {i + 1}/{len(sequences)}", end="\r", flush=True)
 
         if (encode_length):
-            X[0] = min(len(seq)/100, 1.0) # normalize length to prevent bias
+            X[i][0][0] = min(len(seq)/100, 1.0) # normalize length to prevent bias
 
     printv("\nFCGR generation complete.")
     return X
@@ -389,7 +389,8 @@ def amp_to_h5():
 
     encode_length = cfg.get("preprocessing",{}).get("encode_length", False)
     if (encode_length) :
-        X_norm[0] = X[0] # transfer sequence length and ignore normalization within this dimension
+        for i in range(len(sequences)):
+            X_norm[i][0][0] = X[i][0][0] # transfer sequence length and ignore normalization within this dimension
 
     with h5py.File(out_h5_path, "w") as hf:
         hf.create_dataset("X", data=X, dtype=np.float32)

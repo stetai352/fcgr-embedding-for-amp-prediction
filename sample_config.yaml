@@ -1,6 +1,6 @@
 # sample_config.yaml (recommended)
 
-dataset: "amp"   # "amp" | "peptidereactor"
+dataset: "peptidereactor"   # "amp" | "peptidereactor"
 
 paths:
   data_dir: "./data"
@@ -37,7 +37,7 @@ preprocessing:
 
   # FCGR resolutions written into H5 as:
   #   X_fcgr_<res> and X_fcgr_<res>_norm
-  fcgr_resolution: 64
+  fcgr_resolution: 8
   fcgr_resolutions: [64]
   # Encode the sequence's length by writing the top left corner (unused in the embedding) as 
   #   min(length/100,1.0). 
@@ -60,7 +60,7 @@ benchmark:
   sampling_benchmark: true
 
 logging:
-  verbosity: "info"
+  verbosity: "debug"
 
 training:
   train: false
@@ -69,8 +69,9 @@ training:
 
 sampling:
   sample: true
-  resample: false
-
+  resample: true
+  optimize: true
+  resolutions: [64]
   # NEW: list encodings to run (recommended)
   # Supported: fcgr_raw, fcgr_norm, ohe, kmer_2, kmer_3
   encodings: ["fcgr_raw", "fcgr_norm"]
@@ -84,7 +85,9 @@ sampling:
 
   # NEW: run one or many methods (one output file per problem+method)
   # Supported methods (matching SAMPLERS registry): random, centroid, ocsvm, iforest, decoy, spy, class_posterior, nnpu
-  methods: ["decoy", "spy", "class_posterior", "centroid", "iforest", "ocsvm", "nnpu", "random"]
+  methods: [ "nnpu"]
+  opt_methods: ["nnpu"]
+  save_models_to_disk: true # specifies if nnpu models should be saved to disk
 
   # Output placement (under the active dataset output root)
   out_subdir: "sampling"
@@ -93,7 +96,7 @@ sampling:
   # Optimization policy:
   # - Only optimize on FCGR resolution 128
   # - Run optimization separately for raw and normalized (because they are separate encodings)
-  optimize_fcgr_res: 128
+  optimize_fcgr_res: 64
   optimize_only_on_fcgr_res: true
 
   # Optional global runtime knob: cap features (applies after flattening)
