@@ -1,6 +1,6 @@
 # sample_config.yaml (recommended)
 
-dataset: "amp"   # "amp" | "peptidereactor"
+dataset: "peptidereactor"   # "amp" | "peptidereactor"
 
 paths:
   data_dir: "./data"
@@ -76,7 +76,7 @@ sampling:
 
   # PU corruption levels
   unlabeled_qn: 0.0
-  unlabeled_qns: [0.00]
+  unlabeled_qns: [0.00,0.01,0.02,0.03,0.04,0.05,0.06,0.07,0.08,0.09]
 
   # NEW: run one or many methods (one output file per problem+method)
   # Supported methods (matching SAMPLERS registry): random, centroid, ocsvm, iforest, decoy, spy, class_posterior, nnpu
@@ -135,7 +135,6 @@ sampling:
     rn_min: 10
     max_train_P: 20000
 
-  # Parameters for nnPU
   paramNNPU:
     hidden_dim: 128
     lr: 0.0005
@@ -150,6 +149,7 @@ sampling:
     q_rn: 0.2
     rn_min: 10
     seed: 123
+    save_model: false
 
   # Spy sampler (XGBoost-based)
   paramSpy:
