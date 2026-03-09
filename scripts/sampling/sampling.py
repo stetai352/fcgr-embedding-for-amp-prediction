@@ -472,9 +472,14 @@ class Sampler:
 
                 extra_kwargs: Dict[str, Any] = {}
                 if isinstance(self, NNPUSampler):
+                    out_dir = Path(hf_out.file.filename).parent
+                    ph_tag = f"ph_{int(round(self.unlabeled_qn * 100)):02d}"
+                    model_name = f"{h5_in.stem}nnpu{extra_tag}_{ph_tag}.pt"
                     extra_kwargs = {
                         "model_path_hint": None,
                         "cache_key": ("nnpu", str(h5_in), extra_tag, len(idx_P), len(idx_U), X_flat.shape[1]),
+                        "out_dir": out_dir,
+                        "model_name": model_name,
                     }
 
                 best: Dict[str, Any] = {}
@@ -1356,10 +1361,20 @@ class NNPUSampler(QRNSampler):
     _cached_scores: Optional[np.ndarray] = None
     _cached_order: Optional[np.ndarray] = None
 
+    save_model: bool = None
+
     def _device(self) -> str:
         if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
             return "mps"
         return "cuda" if torch.cuda.is_available() else "cpu"
+
+    def _model_path(self, h5_out: Path) -> Path:
+        return Path(str(h5_out).replace(".h5", ".nnpu.pt"))
+
+    def _save_model(self, model: nn.Module, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        torch.save({"state_dict": model.state_dict(), "hidden_dim": int(self.hidden_dim)}, path)
+        printv(f"[nnpu] Saved model: {path}", "debug")
 
     def _subsample(self, X: np.ndarray, max_n: int) -> np.ndarray:
         if max_n <= 0 or len(X) <= max_n:
@@ -1411,6 +1426,12 @@ class NNPUSampler(QRNSampler):
             hidden_dim=int(self.hidden_dim),
             max_steps_per_epoch=int(self.max_steps_per_epoch),
         )
+
+        save_model = self.save_model
+        if (save_model):
+            h5_model_out = self.extra_kwargs.get("out_dir") / self.extra_kwargs.get("model_name")
+            # h5_model_out = self.out_dir / self.model_name
+            self._save_model(model, h5_model_out)
 
         scores_fullU = nnpu_predict_proba(model, X_U_full, device=device)
         self._cached_key = key

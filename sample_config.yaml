@@ -157,6 +157,7 @@ sampling:
     q_rn: 0.2
     rn_min: 10
     seed: 123
+    save_model: true
 
   # Spy sampler (XGBoost-based)
   paramSpy:
