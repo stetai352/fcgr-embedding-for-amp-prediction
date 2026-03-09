@@ -19,7 +19,7 @@ outputs/peptidereactor/analysis/*/*
 # outputs / reports
 outputs/
 combined_reports/
-combined_reports_new/
+outputs/peptidereactor/combined_reports_new/
 
 # data artifacts
 *.h5
