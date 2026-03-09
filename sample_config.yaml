@@ -1,6 +1,6 @@
 # sample_config.yaml (recommended)
 
-dataset: "amp"   # "amp" | "peptidereactor"
+dataset: "peptidereactor"   # "amp" | "peptidereactor"
 
 paths:
   data_dir: "./data"
@@ -38,7 +38,7 @@ preprocessing:
   # FCGR resolutions written into H5 as:
   #   X_fcgr_<res> and X_fcgr_<res>_norm
   fcgr_resolution: 64
-  fcgr_resolutions: [64]
+  fcgr_resolutions: [1,2,8,16,64]
 
   # kmer / ohe settings (if you later want to parameterize these)
   kmer_window_size: 1
@@ -52,11 +52,8 @@ viz:
   max: 200
   bins: 40
 
-benchmark:
-  sampling_benchmark: true
-
 logging:
-  verbosity: "info"
+  verbosity: "debug"
 
 training:
   train: false
@@ -76,12 +73,12 @@ sampling:
 
   # PU corruption levels
   unlabeled_qn: 0.0
-  unlabeled_qns: [0.00]
+  unlabeled_qns: [0.00,0.02,0.04,0.06,0.08,0.10]
 
   # NEW: run one or many methods (one output file per problem+method)
   # Supported methods (matching SAMPLERS registry): random, centroid, ocsvm, iforest, decoy, spy, class_posterior, nnpu
-  methods: ["decoy", "spy", "class_posterior", "centroid", "iforest", "ocsvm", "nnpu", "random"]
-
+  methods: [random] # ["decoy", "spy", "class_posterior", "centroid", "iforest", "ocsvm", "nnpu", "random"]
+  opt_methods: none
   # Output placement (under the active dataset output root)
   out_subdir: "sampling"
   analysis_out_subdir: "analysis"
@@ -89,7 +86,7 @@ sampling:
   # Optimization policy:
   # - Only optimize on FCGR resolution 128
   # - Run optimization separately for raw and normalized (because they are separate encodings)
-  optimize_fcgr_res: 128
+  optimize_fcgr_res: 64
   optimize_only_on_fcgr_res: true
 
   # Optional global runtime knob: cap features (applies after flattening)

@@ -37,7 +37,7 @@ POS_HIDDEN_MIN, POS_HIDDEN_MAX = 0.0, 0.10
 POS_HIDDEN_STEPS = 11  # 0.00 .. 0.10
 
 # HARD POLICY: optimize only on 128 (if available)
-FCGR_OPTIMIZE_RES = 128
+FCGR_OPTIMIZE_RES = 64
 
 
 # -------------------------------
@@ -352,7 +352,7 @@ class Sampler:
         encoding: str = "fcgr_raw",
         best_params_store: Optional[Path] = None,
         reuse_best_params: bool = True,
-        optimize_fcgr_res: int = 128,
+        optimize_fcgr_res: int = 64,
         force_params_global: Optional[Dict[str, Any]] = None,  # <--- NEW
         store_X: bool = False,
         compress_X: bool = True,

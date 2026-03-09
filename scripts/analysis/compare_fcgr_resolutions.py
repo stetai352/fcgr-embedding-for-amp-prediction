@@ -7,6 +7,7 @@ from typing import Dict, List, Tuple, Optional, Iterable, Any
 import h5py
 import numpy as np
 import matplotlib.pyplot as plt
+import math
 
 try:
     import pandas as pd
@@ -38,6 +39,19 @@ def iter_ph_groups(hf: h5py.File) -> Iterable[Tuple[int, h5py.Group]]:
             except Exception:
                 continue
             yield ph, hf[k]
+            
+def calculate_mcc(tp, tn, fp, fn):
+    # Zähler: Die Differenz der Kreuzprodukte
+    numerator = (tp * tn) - (fp * fn)
+    
+    # Nenner: Die Wurzel aus den Summen der Zeilen und Spalten
+    # Wir addieren 1e-12 (Epsilon), um eine Division durch Null zu verhindern
+    denominator = math.sqrt((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn))
+    
+    if denominator == 0:
+        return 0.0
+        
+    return numerator / denominator
 
 
 def load_indices(g: h5py.Group) -> Tuple[np.ndarray, np.ndarray]:
@@ -68,6 +82,7 @@ def compute_metrics(y_true_full: np.ndarray, orig_idx: np.ndarray, y_assigned: n
     n_true_neg_full = float(np.sum(y_true_full == 0))
     n_neg_sel = int(np.sum(sel_neg))
     n_pos_sel = int(np.sum(y_assigned == 1))
+    
 
     if n_neg_sel == 0:
         return dict(
@@ -84,11 +99,16 @@ def compute_metrics(y_true_full: np.ndarray, orig_idx: np.ndarray, y_assigned: n
     neg_true = y_true_selected[sel_neg]
     tn = int(np.sum(neg_true == 0))
     fn = int(np.sum(neg_true == 1))
+    tp = int(np.sum((y_assigned == 1) & (y_true_selected == 1))) 
+    fp = int(np.sum((y_assigned == 1) & (y_true_selected == 0)))
 
     tn_rate = tn / float(n_neg_sel)                               # RN purity
     fn_rate = fn / float(n_neg_sel)                               # RN contamination
     tn_recall = tn / n_true_neg_full if n_true_neg_full else 0.0   # TN coverage
-
+    # Using the Matthews Correlation Coefficient (MCC) because we have heavily imbalanced classes 
+    mcc = calculate_mcc(tp, tn, fp, fn)
+    
+    
     return dict(
         n_total=int(len(orig_idx)),
         n_pos_sel=n_pos_sel,
@@ -98,6 +118,7 @@ def compute_metrics(y_true_full: np.ndarray, orig_idx: np.ndarray, y_assigned: n
         tn_rate=float(tn_rate),
         fn_rate=float(fn_rate),
         tn_recall=float(tn_recall),
+        mcc=float(mcc),
     )
 
 
@@ -278,6 +299,7 @@ def plot_fcgr_variant(rows: List[Dict[str, Any]], out_png: Path, title: str, var
         ("tn_rate", "RN purity (tn_rate)"),
         ("fn_rate", "RN contamination (fn_rate)"),
         ("tn_recall", "TN recall (tn_recall)"),
+        ("mcc", "MCC (mcc)"),
     ]
 
     n_rows = len(metrics)
