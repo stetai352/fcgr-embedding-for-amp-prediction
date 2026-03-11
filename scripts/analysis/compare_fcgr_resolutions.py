@@ -7,6 +7,7 @@ from typing import Dict, List, Tuple, Optional, Iterable, Any
 import h5py
 import numpy as np
 import matplotlib.pyplot as plt
+import math
 
 try:
     import pandas as pd
@@ -38,6 +39,19 @@ def iter_ph_groups(hf: h5py.File) -> Iterable[Tuple[int, h5py.Group]]:
             except Exception:
                 continue
             yield ph, hf[k]
+            
+def calculate_mcc(tp, tn, fp, fn):
+    # Zähler: Die Differenz der Kreuzprodukte
+    numerator = (tp * tn) - (fp * fn)
+    
+    # Nenner: Die Wurzel aus den Summen der Zeilen und Spalten
+    # Wir addieren 1e-12 (Epsilon), um eine Division durch Null zu verhindern
+    denominator = math.sqrt((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn))
+    
+    if denominator == 0:
+        return 0.0
+        
+    return numerator / denominator
 
 
 def load_indices(g: h5py.Group) -> Tuple[np.ndarray, np.ndarray]:
@@ -62,42 +76,85 @@ def compute_metrics(y_true_full: np.ndarray, orig_idx: np.ndarray, y_assigned: n
     """
     Evaluate RN subset (y_assigned==0) against original ground truth y (0/1).
     """
-    y_true_selected = y_true_full[orig_idx]
-    sel_neg = (y_assigned == 0)
+    
+    positives = np.sum(y_true_full == 1) # number of positives in the full original dataset
+    negatives = np.sum(y_true_full == 0) # number of negatives in the full original dataset
+    pos_in_unlabelded = np.sum(y_true_full[orig_idx] == 1) # number of positives in the unlabeled subset (orig_idx)
+    neg_remaining_in_unlabelded = np.sum(y_true_full[orig_idx] == 0) # number of negatives in the unlabeled subset (orig_idx)
+    negatives_selected = np.sum(y_assigned == 0) # number of samples assigned to the RN subset (y_assigned==0)
+    positives_selected = np.sum(y_assigned == 1) # number of samples assigned to the positive subset (y_assigned==1)
+    ulabled_size = negatives + pos_in_unlabelded
+    
+    tn = np.sum((y_assigned == 0) & (y_true_full[orig_idx] == 0)) 
+    fn = np.sum((y_assigned == 0) & (y_true_full[orig_idx] == 1))
+    tp = np.sum((y_assigned == 1) & (y_true_full[orig_idx] == 1))
+    fp = negatives - tn  # or np.sum((y_assigned == 1) & (y_true_full[orig_idx] == 0))
+    print(f"Computed confusion matrix: TP={tp}, TN={tn}, FP={fp}, FN={fn}")
 
-    n_true_neg_full = float(np.sum(y_true_full == 0))
-    n_neg_sel = int(np.sum(sel_neg))
-    n_pos_sel = int(np.sum(y_assigned == 1))
-
-    if n_neg_sel == 0:
+    if negatives_selected == 0:
         return dict(
             n_total=int(len(orig_idx)),
-            n_pos_sel=n_pos_sel,
-            n_neg_sel=0,
+            positives_selected=positives_selected,
+            negatives_selected=0,
             tn=0,
             fn=0,
             tn_rate=0.0,
             fn_rate=0.0,
-            tn_recall=0.0,
+            neg_recall=0.0,
+            mcc=0.0,
+            purity_gain=0.0,
+            f1_score=0.0,
         )
+    else :
 
-    neg_true = y_true_selected[sel_neg]
-    tn = int(np.sum(neg_true == 0))
-    fn = int(np.sum(neg_true == 1))
+        tn_rate = tn / (tn+fp)  # RN purity
+        fn_rate = fn / (fn+tp)  # RN contamination
+        tp_rate = tp / (tp+fn)
+        fp_rate = fp / (fp+tn)
+        neg_precision = tn / (tn + fn) if (tn + fn) > 0 else 0.0 
+        # How many of the total negatives did we find?
+        neg_recall = tn / (tn + fp)    
 
-    tn_rate = tn / float(n_neg_sel)                               # RN purity
-    fn_rate = fn / float(n_neg_sel)                               # RN contamination
-    tn_recall = tn / n_true_neg_full if n_true_neg_full else 0.0   # TN coverage
+        # 3. Advanced Metrics
+        mcc = calculate_mcc(tp, tn, fp, fn)
+        informedness = tn_rate + tp_rate - 1  # Also known as Youden's J statistic
+
+        # 4. Purity Gain (Assumes (tn+fp)/unlabeled_size is the baseline prevalence)
+        baseline_neg_prevalence = (tn + fp) / ulabled_size
+        purity_gain = (tn_rate / baseline_neg_prevalence) - 1 if baseline_neg_prevalence > 0 else 0.0
+
+        # 5. F1-Score (Standard version for the Positive class)
+        # If you want F1 for the negative class, use neg_precision and neg_recall
+        precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+        f1_score = 2 * (precision * tp_rate) / (precision + tp_rate) if (precision + tp_rate) > 0 else 0.0
+        if False:
+            print("y assigned: ",y_assigned.size)
+            print(f"Total samples in original dataset: {len(y_true_full)}")
+            print(f"origIdx size: {len(orig_idx)}  ")
+            print("Purity gain calculation details:")
+            print(f"  TN rate: {tn_rate}")
+            print(f"  FN rate: {fn_rate}")
+            print(f"  TP rate: {tp_rate}")
+            print(f"  FP rate: {fp_rate}")
+            print(f"  Neg recall: {neg_recall}")
+            print(f"  Purity gain: {purity_gain}")
+            print(f"  MCC: {mcc}")
+            print(f"  F1 score: {f1_score}")
+            print("----------------------------------")
 
     return dict(
         n_total=int(len(orig_idx)),
-        n_pos_sel=n_pos_sel,
-        n_neg_sel=n_neg_sel,
+        positives_selected=positives_selected,
+        negatives_selected=negatives_selected,
         tn=tn,
         fn=fn,
         tn_rate=float(tn_rate),
         fn_rate=float(fn_rate),
-        tn_recall=float(tn_recall),
+        neg_recall=float(neg_recall),
+        mcc=float(mcc),
+        purity_gain=float(purity_gain),
+        f1_score=float(f1_score),
+        informedness=float(informedness)
     )
 
 
@@ -277,7 +334,11 @@ def plot_fcgr_variant(rows: List[Dict[str, Any]], out_png: Path, title: str, var
     metrics = [
         ("tn_rate", "RN purity (tn_rate)"),
         ("fn_rate", "RN contamination (fn_rate)"),
-        ("tn_recall", "TN recall (tn_recall)"),
+        ("neg_recall", "Negative recall (neg_recall)"),
+        ("mcc", "MCC (mcc)"),
+        ("purity_gain", "Purity gain over random (purity_gain)"),
+        ("f1_score", "F1 score (f1_score)"),
+        ("informedness", "Informedness (informedness)"),
     ]
 
     n_rows = len(metrics)

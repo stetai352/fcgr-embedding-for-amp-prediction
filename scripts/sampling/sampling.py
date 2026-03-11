@@ -202,11 +202,11 @@ def average_params_from_store(
 # OUTPUT POLICY: one file per problem + sampler method.
 # Inside that file, you can write multiple encodings.
 # -------------------------------------------------
-def run_sampler_over_qn_levels(
+def run_sampler_over_hide_levels(
     sampler_ctor,
     h5_in: Path,
     h5_out: Path,
-    qn_levels: Optional[List[float]] = None,
+    hide_levels: Optional[List[float]] = None,
     optimize: bool = True,
     encoding: Union[str, List[str]] = "fcgr_raw",
     best_params_store: Optional[Path] = None,
@@ -237,8 +237,8 @@ def run_sampler_over_qn_levels(
     """
     h5_out.parent.mkdir(parents=True, exist_ok=True)
 
-    if qn_levels is None or len(qn_levels) == 0:
-        qn_levels = list(np.linspace(POS_HIDDEN_MIN, POS_HIDDEN_MAX, POS_HIDDEN_STEPS))
+    if hide_levels is None or len(hide_levels) == 0:
+        hide_levels = list(np.linspace(POS_HIDDEN_MIN, POS_HIDDEN_MAX, POS_HIDDEN_STEPS))
 
     enc_list = [encoding] if isinstance(encoding, str) else list(encoding)
 
@@ -283,14 +283,14 @@ def run_sampler_over_qn_levels(
             if avg_params_by_encoding.get("fcgr_norm"):
                 printv(f"[avg-params] {sampler_name} fcgr_norm -> {avg_params_by_encoding['fcgr_norm']}", "info")
 
-        for h in qn_levels:
+        for h in hide_levels:
             ph_tag = f"ph_{int(round(100*h)):02d}"
             grp_ph = ensure_group(hf_out, ph_tag)
 
             grp_ph.attrs["pos_hidden_target"] = float(h)
 
             sampler = sampler_ctor()
-            sampler.unlabeled_qn = float(h)
+            sampler.unlabeled_pos_hidden = float(h)
 
             for enc in enc_list:
                 enc_str = str(enc)
@@ -335,10 +335,11 @@ def run_sampler_over_qn_levels(
 class Sampler:
     name: str
     seed: int = 123
-    unlabeled_qn: float = 0.0
+    unlabeled_pos_hidden: float = 0.0
 
     true_pos: np.ndarray = field(default_factory=lambda: np.array([], dtype=np.int64))
     true_neg: np.ndarray = field(default_factory=lambda: np.array([], dtype=np.int64))
+    idx_U: np.ndarray = field(default_factory=lambda: np.array([], dtype=np.int64))
     idx_pos_keep: np.ndarray = field(default_factory=lambda: np.array([], dtype=np.int64))
     idx_neg_keep: np.ndarray = field(default_factory=lambda: np.array([], dtype=np.int64))
 
@@ -352,7 +353,7 @@ class Sampler:
         encoding: str = "fcgr_raw",
         best_params_store: Optional[Path] = None,
         reuse_best_params: bool = True,
-        optimize_fcgr_res: int = 128,
+        optimize_fcgr_res: int = 64,
         force_params_global: Optional[Dict[str, Any]] = None,  # <--- NEW
         store_X: bool = False,
         compress_X: bool = True,
@@ -389,7 +390,7 @@ class Sampler:
                 if best_params_store is None or not reuse_best_params:
                     return None
                 store = load_best_params(best_params_store)
-                key = _params_key(self.name, h5_in, encoding, float(self.unlabeled_qn), tag=tag)
+                key = _params_key(self.name, h5_in, encoding, float(self.unlabeled_pos_hidden), tag=tag)
                 rec = store.get(key, None)
                 if isinstance(rec, dict):
                     lp = rec.get("params", None)
@@ -401,7 +402,7 @@ class Sampler:
                 if best_params_store is None:
                     return
                 store = load_best_params(best_params_store)
-                key = _params_key(self.name, h5_in, encoding, float(self.unlabeled_qn), tag=tag)
+                key = _params_key(self.name, h5_in, encoding, float(self.unlabeled_pos_hidden), tag=tag)
                 store[key] = {
                     "params": params,
                     "saved_at": datetime.utcnow().isoformat() + "Z",
@@ -409,7 +410,7 @@ class Sampler:
                     "h5_in": str(h5_in),
                     "encoding": encoding,
                     "tag": tag,
-                    "pos_hidden": float(self.unlabeled_qn),
+                    "pos_hidden": float(self.unlabeled_pos_hidden),
                 }
                 save_best_params(best_params_store, store)
 
@@ -429,10 +430,10 @@ class Sampler:
                 self.true_pos = pos.copy()
                 self.true_neg = neg.copy()
 
-                pos_hidden = float(self.unlabeled_qn)
+                pos_hidden = float(self.unlabeled_pos_hidden)
                 if pos_hidden < POS_HIDDEN_MIN - 1e-12 or pos_hidden > POS_HIDDEN_MAX + 1e-12:
                     raise RuntimeError(
-                        f"pos_hidden (unlabeled_qn) must be in [{POS_HIDDEN_MIN}, {POS_HIDDEN_MAX}], got {pos_hidden}."
+                        f"pos_hidden (unlabeled_pos_hidden) must be in [{POS_HIDDEN_MIN}, {POS_HIDDEN_MAX}], got {pos_hidden}."
                     )
 
                 min_pos_in_P = max(20, int(round(0.10 * len(pos))))
@@ -447,23 +448,23 @@ class Sampler:
 
                 if n_pos_to_move > 0:
                     pos_selected = np.random.choice(len(pos), size=n_pos_to_move, replace=False)
-                    pos_moved = pos[pos_selected]
-                    idx_P = np.setdiff1d(pos, pos_moved)
-                    idx_U = np.concatenate([neg, pos_moved])
+                    self.pos_moved = pos[pos_selected]
+                    idx_P = np.setdiff1d(pos, self.pos_moved)
+                    self.idx_U = np.concatenate([neg, self.pos_moved])
                 else:
                     idx_P = pos
-                    idx_U = neg
+                    self.idx_U = neg
 
                 rs = np.random.RandomState(self.seed)
-                idx_U = rs.permutation(idx_U)
+                self.idx_U = rs.permutation(self.idx_U)
 
                 if len(idx_P) < min_pos_in_P:
                     raise RuntimeError(
                         f"After PU corruption, only {len(idx_P)} positives in P, but need at least {min_pos_in_P}."
                     )
 
-                positives_in_U = np.intersect1d(idx_U, self.true_pos)
-                real_pos_hidden = len(positives_in_U) / float(len(idx_U)) if len(idx_U) else 0.0
+                positives_in_U = np.intersect1d(self.idx_U, self.true_pos)
+                real_pos_hidden = len(positives_in_U) / float(len(self.idx_U)) if len(self.idx_U) else 0.0
                 printv(f"real pos_hidden in U = {real_pos_hidden:.4f}", "debug")
 
                 X_flat = get_X_flat(ds_name)
@@ -477,8 +478,8 @@ class Sampler:
                     model_name = f"{h5_in.stem}_nnpu_{extra_tag}_{ph_tag}.pt"
 
                     extra_kwargs = {
-                        "model_path_hint": out_dir / model_name,
-                        "cache_key": ("nnpu", str(h5_in), extra_tag, len(idx_P), len(idx_U), X_flat.shape[1]),
+                        "model_path_hint": None,
+                        "cache_key": ("nnpu", str(h5_in), extra_tag, len(idx_P), len(self.idx_U), X_flat.shape[1]),
                     }
 
                 best: Dict[str, Any] = {}
@@ -486,36 +487,36 @@ class Sampler:
                 # 1) NEW: global forced params (per sampler, per encoding) e.g. averaged from peptidereactor
                 if force_params_global is not None and isinstance(force_params_global, dict) and force_params_global:
                     self.last_best_params = dict(force_params_global)
-                    self.sample(X_flat, idx_P, idx_U, **force_params_global, **extra_kwargs)
+                    self.sample(X_flat, idx_P, self.idx_U, **force_params_global, **extra_kwargs)
 
                 # 2) forced params used for reuse-128-inside-same-file
                 elif force_params is not None and isinstance(force_params, dict) and force_params:
                     self.last_best_params = dict(force_params)
-                    self.sample(X_flat, idx_P, idx_U, **force_params, **extra_kwargs)
+                    self.sample(X_flat, idx_P, self.idx_U, **force_params, **extra_kwargs)
 
                 else:
                     # 3) load best from store (same-file, same-tag)
                     loaded = _maybe_load_best(extra_tag)
                     if loaded is not None:
                         self.last_best_params = dict(loaded)
-                        self.sample(X_flat, idx_P, idx_U, **loaded, **extra_kwargs)
+                        self.sample(X_flat, idx_P, self.idx_U, **loaded, **extra_kwargs)
                     else:
                         # 4) optimize or defaults
                         if do_optimize and hasattr(self, "param_space"):
                             best = self.optimize_bayesian(
                                 X_flat,
                                 idx_P,
-                                idx_U,
+                                self.idx_U,
                                 extra_sample_kwargs=extra_kwargs,
                                 n_trials_max=int(optuna_n_trials_max),
                                 n_jobs=int(optuna_n_jobs),
                             )
                             self.last_best_params = dict(best)
-                            self.sample(X_flat, idx_P, idx_U, **best, **extra_kwargs)
+                            self.sample(X_flat, idx_P, self.idx_U, **best, **extra_kwargs)
                             _maybe_save_best(extra_tag, best)
                         else:
                             self.last_best_params = {}
-                            self.sample(X_flat, idx_P, idx_U, **extra_kwargs)
+                            self.sample(X_flat, idx_P, self.idx_U, **extra_kwargs)
 
                 self._write_subset(
                     out_group=out_group,
@@ -620,7 +621,7 @@ class Sampler:
                     all_best[str(target_res)] = dict(best_opt) if isinstance(best_opt, dict) else {}
                 else:
                     printv(
-                        f"[{self.name}] FCGR {fcgr_variant}: res=128 not available; running without optimization.",
+                        f"[{self.name}] FCGR {fcgr_variant}: res={target_res} not available; running without optimization.",
                         "info",
                     )
 
@@ -638,7 +639,7 @@ class Sampler:
 
                     g = ensure_group(hf_out, grp_res)
                     printv(
-                        f"[{self.name}] FCGR {var}: res={res} reuse-params-from-128 (no optimize)",
+                        f"[{self.name}] FCGR {var}: res={res} reuse-params-from-{target_res} (no optimize)",
                         "info",
                     )
                     best = _run_one_dataset(
@@ -658,18 +659,26 @@ class Sampler:
     # metrics
     def metric(self) -> float:
         tn_rate, fn_rate, tn_recall = self.tn_fn_tnrecall()
+        # weights to adjust for the unblanced nature of the problem (small amount of positives are hidden in big U)
+        weight_fn = (self.unlabeled_pos_hidden+self.true_neg.size)/self.unlabeled_pos_hidden if self.unlabeled_pos_hidden > 0 else 1.0
+        weight_unlabeled = (self.unlabeled_pos_hidden+self.true_neg.size)/self.true_neg.size if self.true_neg.size > 0 else 1.0
         dx = fn_rate
         dy = 1.0 - tn_recall
-        return float(math.sqrt(dx * dx + dy * dy))
+        return float(math.sqrt(dx * dx * weight_fn + dy * dy*weight_unlabeled))
 
     def tn_fn_tnrecall(self) -> Tuple[float, float, float]:
         neg_sel = self.idx_neg_keep
+        unlabeled_size = self.idx_U.size
         if neg_sel.size == 0:
             return 0.0, 0.0, 0.0
         tn = np.intersect1d(neg_sel, self.true_neg)
         fn = np.intersect1d(neg_sel, self.true_pos)
-        tn_rate = len(tn) / float(len(neg_sel))
-        fn_rate = len(fn) / float(len(neg_sel))
+        dissmissed = np.setdiff1d(neg_sel, self.idx_U)
+        tp= np.intersect1d(dissmissed, self.true_pos)
+        fp= np.intersect1d(dissmissed, self.true_neg)
+        
+        tn_rate = len(tn) / (float(len(tn) + len(fp))) if (len(tn) + len(fp)) > 0 else 0.0
+        fn_rate = len(fn) / (float(len(fn) + len(tp))) if (len(fn) + len(tp)) > 0 else 0.0
         tn_recall = len(tn) / float(len(self.true_neg)) if len(self.true_neg) else 0.0
         return float(tn_rate), float(fn_rate), float(tn_recall)
 
@@ -704,7 +713,7 @@ class Sampler:
                     else:
                         params[k] = trial.suggest_float(k, float(lo), float(hi), step=10 ** (-dec_precision))
             try:
-                self.sample(X_flat, idx_P, idx_U, **params, **sk)
+                self.sample(X_flat, idx_P, self.idx_U, **params, **sk)
                 return self.metric()
             except Exception:
                 return float("inf")
@@ -790,7 +799,7 @@ class Sampler:
             )
 
         out_group.attrs["sampler"] = self.name
-        out_group.attrs["pos_hidden"] = float(self.unlabeled_qn)
+        out_group.attrs["pos_hidden"] = float(self.unlabeled_pos_hidden)
         tn_rate, fn_rate, tn_recall = self.tn_fn_tnrecall()
         out_group.attrs["encoding"] = encoding
         out_group.attrs["tn_rate"] = float(tn_rate)
@@ -832,24 +841,28 @@ class QRNSampler(Sampler):
     def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> None:
         self.q_rn = float(kw.get("q_rn", self.q_rn))
         self.idx_pos_keep = idx_P.copy()
-        scores = self.score_U(X_flat, idx_P, idx_U, **kw)
-        k = pick_k(self.q_rn, len(idx_U), self.rn_min)
-        self.idx_neg_keep = np.sort(idx_U[np.argsort(scores)[:k]])
+        scores = self.score_U(X_flat, idx_P, self.idx_U, **kw)
+        k = pick_k(self.q_rn, len(self.idx_U), self.rn_min)
+        random_tie_breakers = np.random.rand(len(scores))
+        indices = np.lexsort((random_tie_breakers, scores))
+        top_k_indices = indices[:k]
+        self.idx_neg_keep = np.sort(self.idx_U[top_k_indices])
+        
 
 
 # -------------------------------
 # Implementations
 # -------------------------------
 @dataclass
-class RandomSampler(Sampler):
+class RandomSampler(QRNSampler):
     name: str = "random"
     ratio_unlabeled: float = 0.5
 
     def sample(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> None:
         self.idx_pos_keep = idx_P.copy()
-        ru = clamp(float(self.ratio_unlabeled), 0.0, 1.0)
-        k = max(1, min(int(ru * len(idx_U)), len(idx_U)))
-        self.idx_neg_keep = np.sort(np.random.choice(idx_U, size=k, replace=False))
+        ru = clamp(float(self.q_rn), 0.0, 1.0)
+        k = max(1, min(int(ru * len(self.idx_U)), len(self.idx_U)))
+        self.idx_neg_keep = np.sort(np.random.choice(self.idx_U, size=k, replace=False))
 
 
 @dataclass
@@ -858,7 +871,7 @@ class CentroidSampler(QRNSampler):
 
     def score_U(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> np.ndarray:
         c = X_flat[idx_P].mean(axis=0)
-        d = X_flat[idx_U] - c
+        d = X_flat[self.idx_U] - c
         dist2 = np.einsum("ij,ij->i", d, d)
         return -dist2
 
@@ -907,7 +920,7 @@ class IsolationForestSampler(QRNSampler):
             n_jobs=1,
         )
         iso.fit(X_flat[idxP])
-        return iso.decision_function(X_flat[idx_U]).ravel()
+        return iso.decision_function(X_flat[self.idx_U]).ravel()
 
 
 @dataclass
@@ -939,7 +952,7 @@ class DecoySampler(QRNSampler):
     def _ensure_cached(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray) -> None:
         key = (
             len(idx_P),
-            len(idx_U),
+            len(self.idx_U),
             X_flat.shape[1],
             self.num_round,
             self.seed,
@@ -954,10 +967,10 @@ class DecoySampler(QRNSampler):
         random.seed(self.seed)
 
         idx_P_tr = self._subsample_idx(idx_P, int(self.max_train_P))
-        idx_U_pool = self._subsample_idx(idx_U, int(self.max_train_U))
+        self.idx_U_pool = self._subsample_idx(self.idx_U, int(self.max_train_U))
 
-        n_decoy = min(len(idx_P_tr) * 2, len(idx_U_pool))
-        decoy = np.random.choice(idx_U_pool, size=n_decoy, replace=False)
+        n_decoy = min(len(idx_P_tr) * 2, len(self.idx_U_pool))
+        decoy = np.random.choice(self.idx_U_pool, size=n_decoy, replace=False)
 
         train_idx = np.concatenate([idx_P_tr, decoy])
         y = np.concatenate([np.ones(len(idx_P_tr)), np.zeros(len(decoy))]).astype(np.int32)
@@ -1006,7 +1019,7 @@ class DecoySampler(QRNSampler):
         else:
             model = xgb.train(params, dtrain, num_boost_round=int(self.num_round), verbose_eval=False)
 
-        XU = X_flat[idx_U]
+        XU = X_flat[self.idx_U]
         if feat_idx is not None:
             XU = XU[:, feat_idx]
 
@@ -1022,9 +1035,9 @@ class DecoySampler(QRNSampler):
         self.rn_min = int(kw.get("rn_min", self.rn_min))
         self.idx_pos_keep = idx_P.copy()
 
-        self._ensure_cached(X_flat, idx_P, idx_U)
-        k = pick_k(self.q_rn, len(idx_U), self.rn_min)
-        self.idx_neg_keep = np.sort(idx_U[self._cached_order[:k]])
+        self._ensure_cached(X_flat, idx_P, self.idx_U)
+        k = pick_k(self.q_rn, len(self.idx_U), self.rn_min)
+        self.idx_neg_keep = np.sort(self.idx_U[self._cached_order[:k]])
 
 
 @dataclass
@@ -1054,7 +1067,7 @@ class SpySampler(QRNSampler):
     def _ensure_cached(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray) -> None:
         key = (
             len(idx_P),
-            len(idx_U),
+            len(self.idx_U),
             X_flat.shape[1],
             float(self.spy_ratio),
             int(self.num_round),
@@ -1072,7 +1085,7 @@ class SpySampler(QRNSampler):
             raise RuntimeError("[spy] Need at least 2 positives.")
 
         idx_P_tr = self._subsample_idx(idx_P, int(self.max_train_P))
-        idx_U_pool = self._subsample_idx(idx_U, int(self.max_train_U))
+        self.idx_U_pool = self._subsample_idx(self.idx_U, int(self.max_train_U))
 
         if len(idx_P_tr) < 2:
             raise RuntimeError("[spy] After subsampling, need at least 2 positives.")
@@ -1084,7 +1097,7 @@ class SpySampler(QRNSampler):
         spy_idx = idx_P_tr[spy_local]
         real_P = np.setdiff1d(idx_P_tr, spy_idx)
 
-        neg_pool = np.concatenate([idx_U_pool, spy_idx])
+        neg_pool = np.concatenate([self.idx_U_pool, spy_idx])
         train_idx = np.concatenate([real_P, neg_pool])
         y_train = np.concatenate(
             [np.ones(len(real_P), dtype=np.int32), np.zeros(len(neg_pool), dtype=np.int32)]
@@ -1110,7 +1123,7 @@ class SpySampler(QRNSampler):
 
         model = xgb.train(params=params, dtrain=dtrain, num_boost_round=int(self.num_round), verbose_eval=False)
 
-        scores_U = model.predict(xgb.DMatrix(X_flat[idx_U])).astype(np.float32)
+        scores_U = model.predict(xgb.DMatrix(X_flat[self.idx_U])).astype(np.float32)
         order = np.argsort(scores_U)
 
         self._cached_key = key
@@ -1118,7 +1131,7 @@ class SpySampler(QRNSampler):
         self._cached_order = order
 
     def score_U(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> np.ndarray:
-        self._ensure_cached(X_flat, idx_P, idx_U)
+        self._ensure_cached(X_flat, idx_P, self.idx_U)
         return self._cached_scores  # type: ignore
 
 
@@ -1187,7 +1200,7 @@ class ClassPosteriorSampler(QRNSampler):
 
     def _ensure_cached(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray) -> None:
         key = (
-            len(idx_P), len(idx_U), X_flat.shape[1],
+            len(idx_P), len(self.idx_U), X_flat.shape[1],
             float(self.C), str(self.solver), int(self.max_iter), float(self.tol),
             float(self.hold_out_ratio),
             int(self.max_train_P), int(self.max_train_U),
@@ -1200,14 +1213,14 @@ class ClassPosteriorSampler(QRNSampler):
         random.seed(self.seed)
 
         idx_P_tr = self._subsample_idx(idx_P, int(self.max_train_P))
-        idx_U_tr = self._subsample_idx(idx_U, int(self.max_train_U))
+        self.idx_U_tr = self._subsample_idx(self.idx_U, int(self.max_train_U))
 
         Xp = X_flat[idx_P_tr]
-        Xu = X_flat[idx_U_tr]
+        Xu = X_flat[self.idx_U_tr]
 
         clf, c_hat = self._fit_elkan_noto_lr(Xp=Xp, Xu=Xu)
 
-        p_s = clf.predict_proba(X_flat[idx_U])[:, 1].astype(np.float32)
+        p_s = clf.predict_proba(X_flat[self.idx_U])[:, 1].astype(np.float32)
         p_y = (p_s / c_hat).astype(np.float32)
         np.clip(p_y, 0.0, 1.0, out=p_y)
 
@@ -1216,7 +1229,7 @@ class ClassPosteriorSampler(QRNSampler):
         self._cached_order = np.argsort(p_y)
 
     def score_U(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> np.ndarray:
-        self._ensure_cached(X_flat, idx_P, idx_U)
+        self._ensure_cached(X_flat, idx_P, self.idx_U)
         return self._cached_scores  # type: ignore
 
 
@@ -1310,9 +1323,18 @@ def train_nnpu(
     model = MLP(X_P.shape[1], hidden_dim).to(device)
     opt = optim.Adam(model.parameters(), lr=lr)
     bce = nn.BCEWithLogitsLoss(reduction="none")
+    # 1. Generate a random permutation of indices
+    n_p = X_P.shape[0]
+    n_u = X_U.shape[0]
 
-    XP = torch.from_numpy(X_P).float().to(device)
-    XU = torch.from_numpy(X_U).float().to(device)
+    # Use a fixed seed for reproducibility during benchmarking
+    rs = np.random.RandomState(42) 
+    idx_p = rs.permutation(n_p)
+    idx_u = rs.permutation(n_u)
+
+    # 2. Apply permutation and move to device
+    XP = torch.from_numpy(X_P[idx_p]).float().to(device)
+    XU = torch.from_numpy(X_U[idx_u]).float().to(device)
 
     steps = max(len(XP), len(XU)) // batch_size + 1
     steps = min(steps, max_steps_per_epoch)
@@ -1383,7 +1405,7 @@ class NNPUSampler(QRNSampler):
         cache_key: Optional[Tuple[Any, ...]] = None,
     ) -> None:
         key = cache_key if cache_key is not None else (
-            len(idx_P), len(idx_U), X_flat.shape[1],
+            len(idx_P), len(self.idx_U), X_flat.shape[1],
             self.hidden_dim, self.epochs, self.batch_size, self.lr,
             self.max_steps_per_epoch, self.max_train_P, self.max_train_U
         )
@@ -1391,7 +1413,7 @@ class NNPUSampler(QRNSampler):
             return
 
         device = self._device()
-        X_P_full, X_U_full = X_flat[idx_P], X_flat[idx_U]
+        X_P_full, X_U_full = X_flat[idx_P], X_flat[self.idx_U]
 
         X_P = self._subsample(X_P_full, int(self.max_train_P))
         X_U = self._subsample(X_U_full, int(self.max_train_U))
@@ -1447,7 +1469,7 @@ class NNPUSampler(QRNSampler):
 
     def score_U(self, X_flat: np.ndarray, idx_P: np.ndarray, idx_U: np.ndarray, **kw) -> np.ndarray:
         self._ensure_cached(
-            X_flat, idx_P, idx_U,
+            X_flat, idx_P, self.idx_U,
             model_path_hint=kw.get("model_path_hint"),
             cache_key=kw.get("cache_key"),
         )
@@ -1515,11 +1537,11 @@ if __name__ == "__main__":
     encs = [e.strip() for e in str(args.encoding).split(",") if e.strip()]
     best_store = Path(args.best_params_store) if args.best_params_store else None
 
-    run_sampler_over_qn_levels(
+    run_sampler_over_hide_levels(
         sampler_ctor=sampler_ctor,
         h5_in=h5_in,
         h5_out=h5_out,
-        qn_levels=None,
+        hide_levels=None,
         optimize=bool(args.optimize),
         encoding=encs,
         best_params_store=best_store,
