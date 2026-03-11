@@ -7,7 +7,7 @@
 #   - When dataset == "amp", we DO NOT create/use an AMP best_params.json for averaging.
 #     Instead we point best_params_store to the PEPTIDEREACTOR best_params.json so the
 #     sampler code can compute "one average per sampler" from those runs.
-#   - AMP sampling defaults to ONE run only (qn_levels=[0.0]) unless your yaml explicitly sets unlabeled_qns.
+#   - AMP sampling defaults to ONE run only (hide_levels=[0.0]) unless your yaml explicitly sets unlabeled_qns.
 
 from pathlib import Path
 from typing import Any, Dict, List
@@ -18,7 +18,7 @@ from helpers.helpers import log_time, printv, progress_bar
 from preprocessing.generate_h5 import peptidereactor_to_h5, amp_to_h5
 from preprocessing.generate_enc import peptidereactor_to_enc_all
 
-from sampling.sampling import SAMPLERS, run_sampler_over_qn_levels
+from sampling.sampling import SAMPLERS, run_sampler_over_hide_levels
 
 
 # -----------------------------
@@ -175,13 +175,13 @@ def sample_data():
 
     # qn levels
     # CHANGE: AMP defaults to ONE run only unless YAML explicitly provides unlabeled_qns.
-    qn_levels = sampling_cfg.get("unlabeled_qns", None)
-    if qn_levels is None:
+    hide_levels = sampling_cfg.get("unlabeled_qns", None)
+    if hide_levels is None:
         if dataset == "amp":
-            qn_levels = [0.0]  # single run for AMP
+            hide_levels = [0.0]  # single run for AMP
         else:
-            qn_levels = [sampling_cfg.get("unlabeled_qn", 0.0)]
-    qn_levels = [float(h) for h in qn_levels]
+            hide_levels = [sampling_cfg.get("unlabeled_qn", 0.0)]
+    hide_levels = [float(h) for h in hide_levels]
 
     # methods
     methods = method_to_names(sampling_cfg.get("methods", None))
@@ -287,20 +287,20 @@ def sample_data():
 
             params = dict(per_method_params.get(name, {}))
             params.setdefault("seed", int(sampling_cfg.get("seed", 123)))
-            params.setdefault("unlabeled_qn", float(qn_levels[0] if qn_levels else 0.0))
+            params.setdefault("unlabeled_pos_hidden", float(hide_levels[0] if hide_levels else 0.0))
 
             sampler_ctor = (lambda p=params, n=name: SAMPLERS[n](**p))
 
             printv(
-                f"[{problem_name}] -> {name}  optimize={optimize_flag}  qn_levels={qn_levels}  encodings={encodings}  out={h5_out}",
+                f"[{problem_name}] -> {name}  optimize={optimize_flag}  hide_levels={hide_levels}  encodings={encodings}  out={h5_out}",
                 "info",
             )
 
-            run_sampler_over_qn_levels(
+            run_sampler_over_hide_levels(
                 sampler_ctor=sampler_ctor,
                 h5_in=h5_in,
                 h5_out=h5_out,
-                qn_levels=qn_levels,
+                hide_levels=hide_levels,
                 optimize=optimize_flag,
                 encoding=encodings,  # list supported
                 best_params_store=params_store,  # <--- key change for AMP

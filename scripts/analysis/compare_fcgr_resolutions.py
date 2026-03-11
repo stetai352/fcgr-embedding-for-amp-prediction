@@ -76,49 +76,77 @@ def compute_metrics(y_true_full: np.ndarray, orig_idx: np.ndarray, y_assigned: n
     """
     Evaluate RN subset (y_assigned==0) against original ground truth y (0/1).
     """
-    y_true_selected = y_true_full[orig_idx]
-    sel_neg = (y_assigned == 0)
-
-    n_true_neg_full = float(np.sum(y_true_full == 0))
-    n_neg_sel = int(np.sum(sel_neg))
-    n_pos_sel = int(np.sum(y_assigned == 1))
     
+    positives = np.sum(y_true_full == 1) # number of positives in the full original dataset
+    negatives = np.sum(y_true_full == 0) # number of negatives in the full original dataset
+    pos_in_unlabelded = np.sum(y_true_full[orig_idx] == 1) # number of positives in the unlabeled subset (orig_idx)
+    neg_remaining_in_unlabelded = np.sum(y_true_full[orig_idx] == 0) # number of negatives in the unlabeled subset (orig_idx)
+    negatives_selected = np.sum(y_assigned == 0) # number of samples assigned to the RN subset (y_assigned==0)
+    positives_selected = np.sum(y_assigned == 1) # number of samples assigned to the positive subset (y_assigned==1)
+    ulabled_size = negatives + pos_in_unlabelded
+    
+    tn = np.sum((y_assigned == 0) & (y_true_full[orig_idx] == 0)) 
+    fn = np.sum((y_assigned == 0) & (y_true_full[orig_idx] == 1))
+    tp = np.sum((y_assigned == 1) & (y_true_full[orig_idx] == 1))
+    fp = negatives - tn  # or np.sum((y_assigned == 1) & (y_true_full[orig_idx] == 0))
+    print(f"Computed confusion matrix: TP={tp}, TN={tn}, FP={fp}, FN={fn}")
 
-    if n_neg_sel == 0:
+    if negatives_selected == 0:
         return dict(
             n_total=int(len(orig_idx)),
-            n_pos_sel=n_pos_sel,
-            n_neg_sel=0,
+            positives_selected=positives_selected,
+            negatives_selected=0,
             tn=0,
             fn=0,
             tn_rate=0.0,
             fn_rate=0.0,
-            tn_recall=0.0,
+            neg_recall=0.0,
+            mcc=0.0,
+            purity_gain=0.0,
+            f1_score=0.0,
         )
+    else :
 
-    neg_true = y_true_selected[sel_neg]
-    tn = int(np.sum(neg_true == 0))
-    fn = int(np.sum(neg_true == 1))
-    tp = int(np.sum((y_assigned == 1) & (y_true_selected == 1))) 
-    fp = int(np.sum((y_assigned == 1) & (y_true_selected == 0)))
+        tn_rate = tn / (tn+fp)  # RN purity
+        fn_rate = fn / (fn+tp)  # RN contamination
+        tp_rate = tp / (tp+fn)
+        fp_rate = fp / (fp+tn)
+        neg_recall = tn / negatives   # TN coverage
+        # Using the Matthews Correlation Coefficient (MCC) because we have heavily imbalanced classes 
+        mcc = calculate_mcc(tp,tn, fp, fn)
+        purity_gain =(tn_rate / (negatives / ulabled_size)) -1
+        informedness = tn_rate + tp_rate - 1
+        #print (f"Purity gain calculation: tn_rate={tn_rate}, negatives={negatives}, unlabeled_size={ulabled_size}, purity_gain={purity_gain}")
+        f1_score = 2 * (tn_rate * neg_recall) / (tn_rate + neg_recall) if (tn_rate + neg_recall) > 0 else 0.0
+        
+        if False:
+            print("y assigned: ",y_assigned.size)
+            print(f"Total samples in original dataset: {len(y_true_full)}")
+            print(f"origIdx size: {len(orig_idx)}  ")
+            print("Purity gain calculation details:")
+            print(f"  TN rate: {tn_rate}")
+            print(f"  FN rate: {fn_rate}")
+            print(f"  TP rate: {tp_rate}")
+            print(f"  FP rate: {fp_rate}")
+            print(f"  Neg recall: {neg_recall}")
+            print(f"  Purity gain: {purity_gain}")
+            print(f"  MCC: {mcc}")
+            print(f"  F1 score: {f1_score}")
+            print("----------------------------------")
 
-    tn_rate = tn / float(n_neg_sel)                               # RN purity
-    fn_rate = fn / float(n_neg_sel)                               # RN contamination
-    tn_recall = tn / n_true_neg_full if n_true_neg_full else 0.0   # TN coverage
-    # Using the Matthews Correlation Coefficient (MCC) because we have heavily imbalanced classes 
-    mcc = calculate_mcc(tp, tn, fp, fn)
-    
-    
     return dict(
         n_total=int(len(orig_idx)),
-        n_pos_sel=n_pos_sel,
-        n_neg_sel=n_neg_sel,
+        positives_selected=positives_selected,
+        negatives_selected=negatives_selected,
         tn=tn,
         fn=fn,
         tn_rate=float(tn_rate),
         fn_rate=float(fn_rate),
-        tn_recall=float(tn_recall),
+        neg_recall=float(neg_recall),
         mcc=float(mcc),
+        purity_gain=float(purity_gain),
+        f1_score=float(f1_score),
+        informedness=float(informedness)
     )
 
 
@@ -298,8 +326,11 @@ def plot_fcgr_variant(rows: List[Dict[str, Any]], out_png: Path, title: str, var
     metrics = [
         ("tn_rate", "RN purity (tn_rate)"),
         ("fn_rate", "RN contamination (fn_rate)"),
-        ("tn_recall", "TN recall (tn_recall)"),
+        ("neg_recall", "Negative recall (neg_recall)"),
         ("mcc", "MCC (mcc)"),
+        ("purity_gain", "Purity gain over random (purity_gain)"),
+        ("f1_score", "F1 score (f1_score)"),
+        ("informedness", "Informedness (informedness)"),
     ]
 
     n_rows = len(metrics)
