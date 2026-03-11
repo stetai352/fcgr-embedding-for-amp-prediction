@@ -131,7 +131,6 @@ sampling:
     rn_min: 10
     max_train_P: 20000
 
-  # Parameters for nnPU
   paramNNPU:
     hidden_dim: 128
     lr: 0.0005
@@ -146,6 +145,7 @@ sampling:
     q_rn: 0.2
     rn_min: 10
     seed: 123
+    save_model: false
 
   # Spy sampler (XGBoost-based)
   paramSpy:

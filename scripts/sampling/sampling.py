@@ -473,6 +473,10 @@ class Sampler:
 
                 extra_kwargs: Dict[str, Any] = {}
                 if isinstance(self, NNPUSampler):
+                    out_dir = Path(hf_out.file.filename).parent
+                    ph_tag = f"ph_{int(round(self.unlabeled_qn * 100)):02d}"
+                    model_name = f"{h5_in.stem}_nnpu_{extra_tag}_{ph_tag}.pt"
+
                     extra_kwargs = {
                         "model_path_hint": None,
                         "cache_key": ("nnpu", str(h5_in), extra_tag, len(idx_P), len(self.idx_U), X_flat.shape[1]),
@@ -1374,6 +1378,9 @@ class NNPUSampler(QRNSampler):
     max_train_P: int = 5000
     max_train_U: int = 50000
 
+    save_model: bool = True   # <- NEW toggle
+    last_model_path: Optional[str] = None
+
     _cached_key: Optional[Tuple[Any, ...]] = None
     _cached_scores: Optional[np.ndarray] = None
     _cached_order: Optional[np.ndarray] = None
@@ -1433,6 +1440,27 @@ class NNPUSampler(QRNSampler):
             hidden_dim=int(self.hidden_dim),
             max_steps_per_epoch=int(self.max_steps_per_epoch),
         )
+
+        if self.save_model and model_path_hint is not None:
+            model_path_hint.parent.mkdir(parents=True, exist_ok=True)
+
+            torch.save(
+                {
+                    "state_dict": model.state_dict(),
+                    "input_dim": int(X_flat.shape[1]),
+                    "hidden_dim": int(self.hidden_dim),
+                    "pi": float(pi),
+                    "epochs": int(self.epochs),
+                    "batch_size": int(self.batch_size),
+                    "lr": float(self.lr),
+                    "seed": int(self.seed),
+                },
+                model_path_hint,
+            )
+
+            self.last_model_path = str(model_path_hint)
+        else:
+            self.last_model_path = None
 
         scores_fullU = nnpu_predict_proba(model, X_U_full, device=device)
         self._cached_key = key
