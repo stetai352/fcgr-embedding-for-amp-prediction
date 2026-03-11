@@ -53,7 +53,7 @@ viz:
   bins: 40
 
 logging:
-  verbosity: "debug"
+  verbosity: "info"
 
 training:
   train: false
@@ -86,7 +86,7 @@ sampling:
   # - Only optimize on FCGR resolution 128
   # - Run optimization separately for raw and normalized (because they are separate encodings)
   optimize_fcgr_res: 256
-  optimize_only_on_fcgr_res: true
+  optimize_only_on_fcgr_res: false
 
   # Optional global runtime knob: cap features (applies after flattening)
   # Useful if you have extremely large feature spaces; leave null to disable.

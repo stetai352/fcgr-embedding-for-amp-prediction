@@ -152,6 +152,7 @@ def resolve_best_params_store_for_sampling(cfg: Dict[str, Any], dataset: str, ou
 # sampling
 # -----------------------------
 @log_time("sampling")
+@log_time("sampling")
 def sample_data():
     sampling_cfg: Dict[str, Any] = config.get("sampling", {}) or {}
 
@@ -159,36 +160,29 @@ def sample_data():
     ds_paths = get_dataset_paths(config, dataset)
     paths_cfg = config.get("paths", {}) or {}
 
-    # INPUT ROOT
     in_root = Path(ds_paths.get("data", paths_cfg.get("data_dir", "./data")))
     if not in_root.exists():
         raise FileNotFoundError(f"Input root does not exist: {in_root}")
 
-    # OUTPUT ROOT (sampler outputs)
     dataset_out_root = Path(ds_paths.get("out", paths_cfg.get("out_dir", "./outputs")))
     dataset_out_root.mkdir(parents=True, exist_ok=True)
 
     out_subdir = str(sampling_cfg.get("out_subdir", "sampling")).strip() or "sampling"
 
-    # encodings
     encodings = enc_to_list(sampling_cfg.get("encodings", sampling_cfg.get("encoding", "fcgr_raw")))
 
-    # qn levels
-    # CHANGE: AMP defaults to ONE run only unless YAML explicitly provides unlabeled_qns.
     hide_levels = sampling_cfg.get("unlabeled_qns", None)
     if hide_levels is None:
         if dataset == "amp":
-            hide_levels = [0.0]  # single run for AMP
+            hide_levels = [0.0]
         else:
             hide_levels = [sampling_cfg.get("unlabeled_qn", 0.0)]
     hide_levels = [float(h) for h in hide_levels]
 
-    # methods
     methods = method_to_names(sampling_cfg.get("methods", None))
     if not methods:
         methods = method_to_names(sampling_cfg.get("method", "none"))
 
-    # which ones to optimize
     opt_methods = method_to_names(sampling_cfg.get("opt_methods", None))
     if not opt_methods:
         opt_methods = method_to_names(sampling_cfg.get("opt_method", "none"))
@@ -198,7 +192,6 @@ def sample_data():
         printv("Sampling disabled (no methods selected).", "warning")
         return
 
-    # discover input H5(s)
     if dataset == "amp":
         h5_name = config.get("runtime", {}).get("h5_name", "fcgr_kaos.h5")
         h5_in = in_root / h5_name
@@ -223,7 +216,6 @@ def sample_data():
     else:
         printv("Optimized methods: none", "info")
 
-    # per-method params from config
     per_method_params: Dict[str, Dict[str, Any]] = {
         "random": sampling_cfg.get("paramRandom", {}) or {},
         "decoy": sampling_cfg.get("paramDecoy", {}) or {},
@@ -236,7 +228,6 @@ def sample_data():
         "self_training": sampling_cfg.get("paramSelfTraining", {}) or {},
     }
 
-    # output/speed knobs
     store_X = bool(sampling_cfg.get("store_X", False))
     compress_X = bool(sampling_cfg.get("compress_X", True))
     compression = str(sampling_cfg.get("compression", "gzip"))
@@ -244,17 +235,18 @@ def sample_data():
     optuna_trials = int(sampling_cfg.get("optuna_trials", 60))
     optuna_jobs = int(sampling_cfg.get("optuna_jobs", 4))
 
-    # CHANGE: best-params store path
-    # - For AMP -> peptidereactor best_params.json
-    # - For peptidereactor -> peptidereactor best_params.json
+    optimize_fcgr_res = int(sampling_cfg.get("optimize_fcgr_res", 128))
+    optimize_only_on_fcgr_res = bool(sampling_cfg.get("optimize_only_on_fcgr_res", True))
+
     params_store = resolve_best_params_store_for_sampling(config, dataset, out_subdir)
     printv(f"Best-params store (for averaging/reuse): {params_store}", "info")
+    printv(f"FCGR optimize resolution: {optimize_fcgr_res}", "info")
+    printv(f"Optimize only one FCGR resolution: {optimize_only_on_fcgr_res}", "info")
 
     total_runs = len(h5_files) * len(methods)
     run_i = 0
 
     for h5_in in h5_files:
-        # problem name + output directory
         if dataset == "amp":
             problem_name = "amp"
         else:
@@ -274,10 +266,8 @@ def sample_data():
             run_i += 1
             progress_bar(run_i - 1, max(total_runs - 1, 0))
 
-            # CHANGE: for AMP you typically DO NOT optimize (no ground truth for corruption sweep use-case).
             optimize_flag = bool(name in opt_set) and (dataset != "amp")
 
-            # ONE OUTPUT FILE PER (problem, method)
             h5_out = out_dir / f"sampling_{name}.h5"
             done_marker = out_dir / f"sampling_{name}.DONE"
 
@@ -292,7 +282,11 @@ def sample_data():
             sampler_ctor = (lambda p=params, n=name: SAMPLERS[n](**p))
 
             printv(
-                f"[{problem_name}] -> {name}  optimize={optimize_flag}  hide_levels={hide_levels}  encodings={encodings}  out={h5_out}",
+                f"[{problem_name}] -> {name}  optimize={optimize_flag}  "
+                f"hide_levels={hide_levels}  encodings={encodings}  "
+                f"optimize_fcgr_res={optimize_fcgr_res}  "
+                f"optimize_each_fcgr_resolution={not optimize_only_on_fcgr_res}  "
+                f"out={h5_out}",
                 "info",
             )
 
@@ -302,9 +296,11 @@ def sample_data():
                 h5_out=h5_out,
                 hide_levels=hide_levels,
                 optimize=optimize_flag,
-                encoding=encodings,  # list supported
-                best_params_store=params_store,  # <--- key change for AMP
+                encoding=encodings,
+                best_params_store=params_store,
                 reuse_best_params=True,
+                optimize_fcgr_res=int(optimize_fcgr_res),
+                optimize_each_fcgr_resolution=not optimize_only_on_fcgr_res,
                 store_X=store_X,
                 compress_X=compress_X,
                 compression=compression,
@@ -316,7 +312,6 @@ def sample_data():
             done_marker.write_text("ok\n")
 
     printv("Sampling complete.", "info")
-
 
 # -----------------------------
 # preprocessing
