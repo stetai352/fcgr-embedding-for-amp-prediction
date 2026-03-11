@@ -111,14 +111,22 @@ def compute_metrics(y_true_full: np.ndarray, orig_idx: np.ndarray, y_assigned: n
         fn_rate = fn / (fn+tp)  # RN contamination
         tp_rate = tp / (tp+fn)
         fp_rate = fp / (fp+tn)
-        neg_recall = tn / negatives   # TN coverage
-        # Using the Matthews Correlation Coefficient (MCC) because we have heavily imbalanced classes 
-        mcc = calculate_mcc(tp,tn, fp, fn)
-        purity_gain =(tn_rate / (negatives / ulabled_size)) -1
-        informedness = tn_rate + tp_rate - 1
-        #print (f"Purity gain calculation: tn_rate={tn_rate}, negatives={negatives}, unlabeled_size={ulabled_size}, purity_gain={purity_gain}")
-        f1_score = 2 * (tn_rate * neg_recall) / (tn_rate + neg_recall) if (tn_rate + neg_recall) > 0 else 0.0
-        
+        neg_precision = tn / (tn + fn) if (tn + fn) > 0 else 0.0 
+        # How many of the total negatives did we find?
+        neg_recall = tn / (tn + fp)    
+
+        # 3. Advanced Metrics
+        mcc = calculate_mcc(tp, tn, fp, fn)
+        informedness = tn_rate + tp_rate - 1  # Also known as Youden's J statistic
+
+        # 4. Purity Gain (Assumes (tn+fp)/unlabeled_size is the baseline prevalence)
+        baseline_neg_prevalence = (tn + fp) / ulabled_size
+        purity_gain = (tn_rate / baseline_neg_prevalence) - 1 if baseline_neg_prevalence > 0 else 0.0
+
+        # 5. F1-Score (Standard version for the Positive class)
+        # If you want F1 for the negative class, use neg_precision and neg_recall
+        precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+        f1_score = 2 * (precision * tp_rate) / (precision + tp_rate) if (precision + tp_rate) > 0 else 0.0
         if False:
             print("y assigned: ",y_assigned.size)
             print(f"Total samples in original dataset: {len(y_true_full)}")
