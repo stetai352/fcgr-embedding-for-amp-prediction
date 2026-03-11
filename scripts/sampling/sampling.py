@@ -211,6 +211,8 @@ def run_sampler_over_hide_levels(
     encoding: Union[str, List[str]] = "fcgr_raw",
     best_params_store: Optional[Path] = None,
     reuse_best_params: bool = True,
+    optimize_fcgr_res: Optional[int] = None,
+    optimize_each_fcgr_resolution: bool = False,
     # output
     store_X: bool = False,
     compress_X: bool = True,
@@ -243,7 +245,6 @@ def run_sampler_over_hide_levels(
     enc_list = [encoding] if isinstance(encoding, str) else list(encoding)
 
     with h5py.File(h5_out, "a") as hf_out:
-        # file-level metadata (sampler fixed for this file by policy)
         sampler_name = sampler_ctor().name
         hf_out.attrs["source_h5"] = str(h5_in)
         hf_out.attrs["sampler"] = sampler_name
@@ -252,7 +253,6 @@ def run_sampler_over_hide_levels(
         hf_out.attrs["created_at"] = datetime.utcnow().isoformat() + "Z"
         hf_out.attrs["store_X"] = bool(store_X)
 
-        # track encodings touched in this file
         touched = set()
         if "encodings" in hf_out.attrs:
             try:
@@ -260,8 +260,6 @@ def run_sampler_over_hide_levels(
             except Exception:
                 touched = set()
 
-        # NEW: averaged params per encoding (per sampler)
-        # We average from tags produced during peptidereactor optimization (usually fcgr_128_*).
         avg_params_by_encoding: Dict[str, Dict[str, Any]] = {}
         if best_params_store is not None and best_params_store.exists():
             avg_params_by_encoding["fcgr_raw"] = average_params_from_store(
@@ -276,7 +274,6 @@ def run_sampler_over_hide_levels(
                 encoding="fcgr_norm",
                 tag_regex=r"fcgr_128_norm",
             )
-            # If you also want to average tuned params for ohe/kmer, add here similarly.
 
             if avg_params_by_encoding.get("fcgr_raw"):
                 printv(f"[avg-params] {sampler_name} fcgr_raw -> {avg_params_by_encoding['fcgr_raw']}", "info")
@@ -286,7 +283,6 @@ def run_sampler_over_hide_levels(
         for h in hide_levels:
             ph_tag = f"ph_{int(round(100*h)):02d}"
             grp_ph = ensure_group(hf_out, ph_tag)
-
             grp_ph.attrs["pos_hidden_target"] = float(h)
 
             sampler = sampler_ctor()
@@ -300,9 +296,11 @@ def run_sampler_over_hide_levels(
                     "info",
                 )
 
-                # NEW: force averaged params (per sampler, per encoding)
-                force_global = avg_params_by_encoding.get(enc_str, {})
-                force_global = force_global if isinstance(force_global, dict) and force_global else None
+                # Only use averaged params when we are NOT optimizing each FCGR resolution.
+                force_global = None
+                if not optimize_each_fcgr_resolution:
+                    force_global = avg_params_by_encoding.get(enc_str, {})
+                    force_global = force_global if isinstance(force_global, dict) and force_global else None
 
                 sampler.run_on_file(
                     h5_in=h5_in,
@@ -311,8 +309,13 @@ def run_sampler_over_hide_levels(
                     encoding=enc_str,
                     best_params_store=best_params_store,
                     reuse_best_params=reuse_best_params,
-                    optimize_fcgr_res=int(FCGR_OPTIMIZE_RES),
-                    force_params_global=force_global,  # <--- NEW
+                    optimize_fcgr_res=(
+                        int(optimize_fcgr_res)
+                        if optimize_fcgr_res is not None
+                        else int(FCGR_OPTIMIZE_RES)
+                    ),
+                    optimize_each_fcgr_resolution=bool(optimize_each_fcgr_resolution),
+                    force_params_global=force_global,
                     store_X=store_X,
                     compress_X=compress_X,
                     compression=compression,
@@ -326,8 +329,6 @@ def run_sampler_over_hide_levels(
             grp_ph.attrs["done_at"] = datetime.utcnow().isoformat() + "Z"
 
         hf_out.attrs["encodings"] = ",".join(sorted(touched))
-
-
 # -------------------------------
 # Base sampler
 # -------------------------------
@@ -346,23 +347,23 @@ class Sampler:
     last_best_params: Dict[str, Any] = field(default_factory=dict)
 
     def run_on_file(
-        self,
-        h5_in: Path,
-        hf_out: h5py.Group,
-        optimize: bool = False,
-        encoding: str = "fcgr_raw",
-        best_params_store: Optional[Path] = None,
-        reuse_best_params: bool = True,
-        optimize_fcgr_res: int = 64,
-        force_params_global: Optional[Dict[str, Any]] = None,  # <--- NEW
-        store_X: bool = False,
-        compress_X: bool = True,
-        compression: str = "gzip",
-        compression_opts: int = 4,
-        optuna_n_trials_max: int = 60,
-        optuna_n_jobs: int = 4,
-        # optional global speed control
-        max_features_global: Optional[int] = None,
+            self,
+            h5_in: Path,
+            hf_out: h5py.Group,
+            optimize: bool = False,
+            encoding: str = "fcgr_raw",
+            best_params_store: Optional[Path] = None,
+            reuse_best_params: bool = True,
+            optimize_fcgr_res: int = 64,
+            optimize_each_fcgr_resolution: bool = False,
+            force_params_global: Optional[Dict[str, Any]] = None,
+            store_X: bool = False,
+            compress_X: bool = True,
+            compression: str = "gzip",
+            compression_opts: int = 4,
+            optuna_n_trials_max: int = 60,
+            optuna_n_jobs: int = 4,
+            max_features_global: Optional[int] = None,
     ) -> Dict[str, Any]:
         random.seed(self.seed)
         np.random.seed(self.seed)
@@ -415,11 +416,11 @@ class Sampler:
                 save_best_params(best_params_store, store)
 
             def _run_one_dataset(
-                ds_name: str,
-                out_group: h5py.Group,
-                extra_tag: str,
-                do_optimize: bool,
-                force_params: Optional[Dict[str, Any]] = None,
+                    ds_name: str,
+                    out_group: h5py.Group,
+                    extra_tag: str,
+                    do_optimize: bool,
+                    force_params: Optional[Dict[str, Any]] = None,
             ) -> Dict[str, Any]:
                 N = int(hf[ds_name].shape[0])
                 pos = np.where(y == 1)[0]
@@ -474,34 +475,30 @@ class Sampler:
                 extra_kwargs: Dict[str, Any] = {}
                 if isinstance(self, NNPUSampler):
                     out_dir = Path(hf_out.file.filename).parent
-                    ph_tag = f"ph_{int(round(self.unlabeled_qn * 100)):02d}"
+                    ph_tag = f"ph_{int(round(self.unlabeled_pos_hidden * 100)):02d}"
                     model_name = f"{h5_in.stem}_nnpu_{extra_tag}_{ph_tag}.pt"
 
                     extra_kwargs = {
-                        "model_path_hint": None,
+                        "model_path_hint": (out_dir / model_name) if self.save_model else None,
                         "cache_key": ("nnpu", str(h5_in), extra_tag, len(idx_P), len(self.idx_U), X_flat.shape[1]),
                     }
 
                 best: Dict[str, Any] = {}
 
-                # 1) NEW: global forced params (per sampler, per encoding) e.g. averaged from peptidereactor
                 if force_params_global is not None and isinstance(force_params_global, dict) and force_params_global:
                     self.last_best_params = dict(force_params_global)
                     self.sample(X_flat, idx_P, self.idx_U, **force_params_global, **extra_kwargs)
 
-                # 2) forced params used for reuse-128-inside-same-file
                 elif force_params is not None and isinstance(force_params, dict) and force_params:
                     self.last_best_params = dict(force_params)
                     self.sample(X_flat, idx_P, self.idx_U, **force_params, **extra_kwargs)
 
                 else:
-                    # 3) load best from store (same-file, same-tag)
                     loaded = _maybe_load_best(extra_tag)
                     if loaded is not None:
                         self.last_best_params = dict(loaded)
                         self.sample(X_flat, idx_P, self.idx_U, **loaded, **extra_kwargs)
                     else:
-                        # 4) optimize or defaults
                         if do_optimize and hasattr(self, "param_space"):
                             best = self.optimize_bayesian(
                                 X_flat,
@@ -534,7 +531,6 @@ class Sampler:
 
             printv(f"Encoding: {encoding}", "info")
 
-            # OHE
             if encoding == "ohe":
                 grp_name = "ohe"
                 if grp_name in hf_out and group_done(hf_out[grp_name]):
@@ -545,7 +541,6 @@ class Sampler:
                 g.attrs["done"] = True
                 return best
 
-            # KMER
             if encoding.startswith("kmer_"):
                 grp_name = encoding
                 if grp_name in hf_out and group_done(hf_out[grp_name]):
@@ -559,7 +554,6 @@ class Sampler:
                 g.attrs["done"] = True
                 return best
 
-            # FCGR
             if encoding in ("fcgr", "fcgr_raw", "fcgr_norm"):
                 fcgr_variant = "raw" if encoding in ("fcgr", "fcgr_raw") else "norm"
 
@@ -573,11 +567,37 @@ class Sampler:
 
                 fcgr_sets.sort(key=lambda t: t[0])
                 res_list = [r for r, _, _ in fcgr_sets]
-
                 target_res = int(optimize_fcgr_res)
+
+                # Every resolution optimizes its own quantile/params
+                if bool(optimize_each_fcgr_resolution):
+                    all_best: Dict[str, Any] = {}
+                    for res, key, var in fcgr_sets:
+                        grp_name = f"res_{res}_{var}"
+                        tag_res = f"fcgr_{res}_{var}"
+
+                        if grp_name in hf_out and group_done(hf_out[grp_name]):
+                            printv(f"[resume-skip] FCGR {var} res={res} already done", "info")
+                            loaded = _maybe_load_best(tag_res)
+                            all_best[str(res)] = loaded if isinstance(loaded, dict) else {}
+                            continue
+
+                        g = ensure_group(hf_out, grp_name)
+                        printv(f"[{self.name}] FCGR {var}: optimizing res={res}", "info")
+                        best = _run_one_dataset(
+                            key,
+                            g,
+                            extra_tag=tag_res,
+                            do_optimize=bool(optimize),
+                        )
+                        g.attrs["done"] = True
+                        all_best[str(res)] = dict(best) if isinstance(best, dict) else {}
+
+                    return all_best
+
+                # Single optimization resolution; others reuse its params
                 do_any_opt = bool(optimize) and (target_res in res_list)
 
-                # if only one res -> run it (opt only if it's 128 and optimize True)
                 if len(fcgr_sets) == 1:
                     res, key, var = fcgr_sets[0]
                     grp_name = f"res_{res}_{var}"
@@ -590,7 +610,6 @@ class Sampler:
                     g.attrs["done"] = True
                     return best
 
-                # multi-res: run 128 once; reuse params for other res
                 all_best: Dict[str, Any] = {}
                 best_opt: Dict[str, Any] = {}
 
@@ -655,7 +674,6 @@ class Sampler:
                 return all_best
 
             raise ValueError(f"Unknown encoding: {encoding}")
-
     # metrics
     def metric(self) -> float:
         tn_rate, fn_rate, tn_recall = self.tn_fn_tnrecall()

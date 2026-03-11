@@ -485,7 +485,7 @@ def main() -> None:
     # ----------------------------
     OUT_ROOT = Path("outputs/peptidereactor/sampling")  # contains per-problem folders
     DATA_ROOT = Path("data")
-    OUT_DIR = Path("combined_reports_new")
+    OUT_DIR = Path("outputs/peptidereactor/analysis")
 
     PH_FILTER: Optional[set[int]] = None      # e.g. {0, 1, 5, 10} (these are ph_00..ph_10)
     RES_FILTER: Optional[set[int]] = None     # only applies to FCGR (e.g. {16, 32, 64, 128})
