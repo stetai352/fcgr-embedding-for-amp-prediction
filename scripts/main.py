@@ -8,6 +8,8 @@
 #     Instead we point best_params_store to the PEPTIDEREACTOR best_params.json so the
 #     sampler code can compute "one average per sampler" from those runs.
 #   - AMP sampling defaults to ONE run only (hide_levels=[0.0]) unless your yaml explicitly sets unlabeled_qns.
+#   - Sampling now supports multiple seeds (default: [123, 456, 789]) and passes them
+#     into run_sampler_over_hide_levels(..., seeds=seeds).
 
 from pathlib import Path
 from typing import Any, Dict, List
@@ -17,7 +19,7 @@ from helpers.helpers import log_time, printv, progress_bar
 
 from preprocessing.generate_h5 import peptidereactor_to_h5, amp_to_h5
 from preprocessing.generate_enc import peptidereactor_to_enc_all
-
+from dataclasses import fields
 from sampling.sampling import SAMPLERS, run_sampler_over_hide_levels
 
 
@@ -58,6 +60,22 @@ def method_to_names(methods: Any) -> List[str]:
         return list(SAMPLERS.keys())
     return [m.strip() for m in s.split(",") if m.strip()]
 
+def make_sampler_ctor(name: str, params: Dict[str, Any]):
+    """
+    Build a sampler constructor that:
+      - ignores unknown YAML keys
+      - accepts an optional seed override
+    """
+    cls = SAMPLERS[name]
+    valid = {f.name for f in fields(cls)}
+
+    def _ctor(seed: int | None = None):
+        final_params = {k: v for k, v in params.items() if k in valid}
+        if seed is not None and "seed" in valid:
+            final_params["seed"] = int(seed)
+        return cls(**final_params)
+
+    return _ctor
 
 def enc_to_list(enc: Any) -> List[str]:
     """
@@ -152,7 +170,6 @@ def resolve_best_params_store_for_sampling(cfg: Dict[str, Any], dataset: str, ou
 # sampling
 # -----------------------------
 @log_time("sampling")
-@log_time("sampling")
 def sample_data():
     sampling_cfg: Dict[str, Any] = config.get("sampling", {}) or {}
 
@@ -235,6 +252,10 @@ def sample_data():
     optuna_trials = int(sampling_cfg.get("optuna_trials", 60))
     optuna_jobs = int(sampling_cfg.get("optuna_jobs", 4))
 
+    # NEW: multi-seed support, defaults to 3 seeds
+    seeds = sampling_cfg.get("seeds", [123, 456, 789])
+    seeds = [int(s) for s in seeds]
+
     optimize_fcgr_res = int(sampling_cfg.get("optimize_fcgr_res", 128))
     optimize_only_on_fcgr_res = bool(sampling_cfg.get("optimize_only_on_fcgr_res", True))
 
@@ -242,6 +263,7 @@ def sample_data():
     printv(f"Best-params store (for averaging/reuse): {params_store}", "info")
     printv(f"FCGR optimize resolution: {optimize_fcgr_res}", "info")
     printv(f"Optimize only one FCGR resolution: {optimize_only_on_fcgr_res}", "info")
+    printv(f"Seeds: {seeds}", "info")
 
     total_runs = len(h5_files) * len(methods)
     run_i = 0
@@ -276,14 +298,14 @@ def sample_data():
                 continue
 
             params = dict(per_method_params.get(name, {}))
-            params.setdefault("seed", int(sampling_cfg.get("seed", 123)))
             params.setdefault("unlabeled_pos_hidden", float(hide_levels[0] if hide_levels else 0.0))
 
-            sampler_ctor = (lambda p=params, n=name: SAMPLERS[n](**p))
+            sampler_ctor = make_sampler_ctor(name, params)
 
             printv(
                 f"[{problem_name}] -> {name}  optimize={optimize_flag}  "
                 f"hide_levels={hide_levels}  encodings={encodings}  "
+                f"seeds={seeds}  "
                 f"optimize_fcgr_res={optimize_fcgr_res}  "
                 f"optimize_each_fcgr_resolution={not optimize_only_on_fcgr_res}  "
                 f"out={h5_out}",
@@ -301,6 +323,7 @@ def sample_data():
                 reuse_best_params=True,
                 optimize_fcgr_res=int(optimize_fcgr_res),
                 optimize_each_fcgr_resolution=not optimize_only_on_fcgr_res,
+                seeds=seeds,
                 store_X=store_X,
                 compress_X=compress_X,
                 compression=compression,
@@ -312,6 +335,7 @@ def sample_data():
             done_marker.write_text("ok\n")
 
     printv("Sampling complete.", "info")
+
 
 # -----------------------------
 # preprocessing
