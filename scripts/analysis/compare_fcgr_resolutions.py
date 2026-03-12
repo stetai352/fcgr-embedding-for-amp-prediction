@@ -357,6 +357,44 @@ def _legend_once(fig) -> None:
         fig.legend(handles, labels, loc="upper center", ncol=min(10, len(labels)), frameon=False)
 
 
+def _metric_ylim(
+    rows: List[Dict[str, Any]],
+    metric_key: str,
+    pad_frac: float = 0.05,
+) -> Optional[Tuple[float, float]]:
+    """
+    Compute a shared y-limit for one metric across all rows in a figure.
+    Adds a small padding so lines don't sit on the border.
+
+    This is used so metrics like MCC have the same scale between samplers,
+    making visual comparison fair.
+    """
+    vals = []
+    for r in rows:
+        v = r.get(metric_key)
+        if v is None:
+            continue
+        try:
+            vf = float(v)
+        except Exception:
+            continue
+        if np.isfinite(vf):
+            vals.append(vf)
+
+    if not vals:
+        return None
+
+    vmin = min(vals)
+    vmax = max(vals)
+
+    if vmin == vmax:
+        delta = 0.05 if vmin == 0 else abs(vmin) * 0.1
+        return (vmin - delta, vmax + delta)
+
+    pad = (vmax - vmin) * pad_frac
+    return (vmin - pad, vmax + pad)
+
+
 def plot_fcgr_variant(rows: List[Dict[str, Any]], out_png: Path, title: str, variant: str) -> None:
     """
     Separate image per FCGR variant ("raw" or "norm"):
@@ -366,6 +404,9 @@ def plot_fcgr_variant(rows: List[Dict[str, Any]], out_png: Path, title: str, var
       X axis  = resolution ticks
 
     Input rows are already averaged across seeds.
+
+    Important:
+      MCC now uses the same y-scale across all sampler columns in the figure.
     """
     out_png.parent.mkdir(parents=True, exist_ok=True)
     fam = f"fcgr_{variant}"
@@ -392,6 +433,15 @@ def plot_fcgr_variant(rows: List[Dict[str, Any]], out_png: Path, title: str, var
         ("informedness", "Informedness"),
     ]
 
+    # Shared limits across samplers for each metric in this figure.
+    # The important one for your use case is MCC.
+    shared_ylims: Dict[str, Optional[Tuple[float, float]]] = {}
+    for metric_key, _ in metrics:
+        if metric_key in ("neg_precision", "fn_rate", "neg_recall", "f1_score"):
+            shared_ylims[metric_key] = (0.0, 1.0)
+        else:
+            shared_ylims[metric_key] = _metric_ylim(rows_v, metric_key)
+
     n_rows = len(metrics)
     n_cols = max(1, len(samplers))
 
@@ -417,10 +467,9 @@ def plot_fcgr_variant(rows: List[Dict[str, Any]], out_png: Path, title: str, var
                 ys = [float(x[metric_key]) for x in rr]
                 ax.plot(xs, ys, marker="o", label=f"ph{ph:02d}")
 
-            if metric_key in ("mcc", "purity_gain", "informedness"):
-                pass
-            else:
-                ax.set_ylim(0, 1)
+            ylim = shared_ylims.get(metric_key)
+            if ylim is not None:
+                ax.set_ylim(*ylim)
 
             ax.grid(True, alpha=0.3)
             ax.set_xticks(x_ticks)
@@ -449,6 +498,9 @@ def plot_ohe_kmer(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None
       Lines   = ph
 
     Input rows are already averaged across seeds.
+
+    Important:
+      MCC now uses the same y-scale across all sampler columns in the figure.
     """
     out_png.parent.mkdir(parents=True, exist_ok=True)
 
@@ -491,6 +543,15 @@ def plot_ohe_kmer(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None
         ("informedness", "Informedness"),
     ]
 
+    # Shared limits across samplers for each metric in this figure.
+    # The important one for your use case is MCC.
+    shared_ylims: Dict[str, Optional[Tuple[float, float]]] = {}
+    for metric_key, _ in metrics:
+        if metric_key in ("neg_precision", "fn_rate", "neg_recall", "f1_score"):
+            shared_ylims[metric_key] = (0.0, 1.0)
+        else:
+            shared_ylims[metric_key] = _metric_ylim(rows_e, metric_key)
+
     n_rows = len(metrics)
     n_cols = max(1, len(samplers))
 
@@ -516,10 +577,9 @@ def plot_ohe_kmer(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None
                 ys = [float(x[metric_key]) for x in rr]
                 ax.plot(xs, ys, marker="o", label=f"ph{ph:02d}")
 
-            if metric_key in ("mcc", "purity_gain", "informedness"):
-                pass
-            else:
-                ax.set_ylim(0, 1)
+            ylim = shared_ylims.get(metric_key)
+            if ylim is not None:
+                ax.set_ylim(*ylim)
 
             ax.grid(True, alpha=0.3)
             ax.set_xticks(x_ticks)

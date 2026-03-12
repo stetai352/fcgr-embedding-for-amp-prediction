@@ -77,8 +77,8 @@ sampling:
 
   # NEW: run one or many methods (one output file per problem+method)
   # Supported methods (matching SAMPLERS registry): random, centroid, ocsvm, iforest, decoy, spy, class_posterior, nnpu
-  methods: [random, nnpu, iforest]
-  opt_methods: [random, nnpu, iforest]
+  methods: [random, nnpu, iforest, spy, class_posterior, decoy, ocsvm, centroid]
+  opt_methods: [random, nnpu, iforest, spy, class_posterior, decoy, ocsvm, centroid]
 
   # Output placement (under the active dataset output root)
   out_subdir: "sampling"
