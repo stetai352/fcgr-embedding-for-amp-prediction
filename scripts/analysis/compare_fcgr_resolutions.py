@@ -18,45 +18,57 @@ except ImportError:
 # ============================================================
 # IO helpers
 # ============================================================
-def load_original_y(h5_in: Path) -> np.ndarray:
-    with h5py.File(h5_in, "r") as hf:
-        if "y" not in hf:
-            raise KeyError(f"{h5_in} missing dataset 'y'")
-        y = np.asarray(hf["y"][:]).astype(np.int8)
+def iter_seed_ph_groups(hf: h5py.File) -> Iterable[Tuple[int, int, h5py.Group]]:
+    """
+    New layout:
+      /seed_123/ph_00/...
+      /seed_456/ph_00/...
+      /seed_789/ph_00/...
 
-    bad = set(np.unique(y)) - {0, 1}
-    if bad:
-        raise ValueError(f"Original y must be 0/1, got unique: {np.unique(y)}")
-    return y
+    Yields:
+      (seed, ph, ph_group)
+    """
+    for seed_key in hf.keys():
+        if not isinstance(seed_key, str):
+            continue
+        if not seed_key.startswith("seed_"):
+            continue
+        if not isinstance(hf[seed_key], h5py.Group):
+            continue
 
+        try:
+            seed = int(seed_key.split("_", 1)[1])
+        except Exception:
+            continue
 
-def iter_ph_groups(hf: h5py.File) -> Iterable[Tuple[int, h5py.Group]]:
-    # /ph_00, /ph_01, ...
-    for k in hf.keys():
-        if isinstance(k, str) and k.startswith("ph_") and isinstance(hf[k], h5py.Group):
+        seed_group = hf[seed_key]
+        for ph_key in seed_group.keys():
+            if not isinstance(ph_key, str):
+                continue
+            if not ph_key.startswith("ph_"):
+                continue
+            if not isinstance(seed_group[ph_key], h5py.Group):
+                continue
+
             try:
-                ph = int(k.split("_", 1)[1])
+                ph = int(ph_key.split("_", 1)[1])
             except Exception:
                 continue
-            yield ph, hf[k]
-            
-def calculate_mcc(tp, tn, fp, fn):
-    # Zähler: Die Differenz der Kreuzprodukte
+
+            yield seed, ph, seed_group[ph_key]
+
+
+def calculate_mcc(tp: int, tn: int, fp: int, fn: int) -> float:
     numerator = (tp * tn) - (fp * fn)
-    
-    # Nenner: Die Wurzel aus den Summen der Zeilen und Spalten
-    # Wir addieren 1e-12 (Epsilon), um eine Division durch Null zu verhindern
     denominator = math.sqrt((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn))
-    
     if denominator == 0:
         return 0.0
-        
     return numerator / denominator
 
 
 def load_indices(g: h5py.Group) -> Tuple[np.ndarray, np.ndarray]:
     """
-    New sampling output subgroups contain:
+    Sampling output subgroups contain:
       - orig_idx: indices in original file
       - y:       new labels (1 for kept positives, 0 for kept RN subset)
     """
@@ -72,94 +84,56 @@ def load_indices(g: h5py.Group) -> Tuple[np.ndarray, np.ndarray]:
 # ============================================================
 # Metrics
 # ============================================================
-def compute_metrics(y_true_full: np.ndarray, orig_idx: np.ndarray, y_assigned: np.ndarray) -> Dict[str, float]:
+def compute_metrics_from_group(g: h5py.Group, orig_idx: np.ndarray, y_assigned: np.ndarray) -> Dict[str, float]:
     """
-    Evaluate RN subset (y_assigned==0) against original ground truth y (0/1).
+    Read evaluation metrics directly from sampler output attrs.
+    Falls back to recomputing MCC from stored confusion counts.
     """
-    
-    positives = np.sum(y_true_full == 1) # number of positives in the full original dataset
-    negatives = np.sum(y_true_full == 0) # number of negatives in the full original dataset
-    pos_in_unlabelded = np.sum(y_true_full[orig_idx] == 1) # number of positives in the unlabeled subset (orig_idx)
-    neg_remaining_in_unlabelded = np.sum(y_true_full[orig_idx] == 0) # number of negatives in the unlabeled subset (orig_idx)
-    negatives_selected = np.sum(y_assigned == 0) # number of samples assigned to the RN subset (y_assigned==0)
-    positives_selected = np.sum(y_assigned == 1) # number of samples assigned to the positive subset (y_assigned==1)
-    ulabled_size = negatives + pos_in_unlabelded
-    
-    tn = np.sum((y_assigned == 0) & (y_true_full[orig_idx] == 0)) 
-    fn = np.sum((y_assigned == 0) & (y_true_full[orig_idx] == 1))
-    tp = np.sum((y_assigned == 1) & (y_true_full[orig_idx] == 1))
-    fp = negatives - tn  # or np.sum((y_assigned == 1) & (y_true_full[orig_idx] == 0))
-    print(f"Computed confusion matrix: TP={tp}, TN={tn}, FP={fp}, FN={fn}")
+    tp = int(g.attrs.get("tp_u", 0))
+    tn = int(g.attrs.get("tn_u", 0))
+    fp = int(g.attrs.get("fp_u", 0))
+    fn = int(g.attrs.get("fn_u", 0))
 
-    if negatives_selected == 0:
-        return dict(
-            n_total=int(len(orig_idx)),
-            positives_selected=positives_selected,
-            negatives_selected=0,
-            tn=0,
-            fn=0,
-            tn_rate=0.0,
-            fn_rate=0.0,
-            neg_recall=0.0,
-            mcc=0.0,
-            purity_gain=0.0,
-            f1_score=0.0,
-        )
-    else :
+    neg_precision = float(g.attrs.get("neg_precision", g.attrs.get("tn_rate", 0.0)))
+    fn_rate = float(g.attrs.get("fn_rate", 0.0))
+    neg_recall = float(g.attrs.get("neg_recall", g.attrs.get("tn_recall", 0.0)))
 
-        tn_rate = tn / (tn+fp)  # RN purity
-        fn_rate = fn / (fn+tp)  # RN contamination
-        tp_rate = tp / (tp+fn)
-        fp_rate = fp / (fp+tn)
-        neg_precision = tn / (tn + fn) if (tn + fn) > 0 else 0.0 
-        # How many of the total negatives did we find?
-        neg_recall = tn / (tn + fp)    
+    mcc = float(g.attrs.get("mcc_u", calculate_mcc(tp, tn, fp, fn)))
 
-        # 3. Advanced Metrics
-        mcc = calculate_mcc(tp, tn, fp, fn)
-        informedness = tn_rate + tp_rate - 1  # Also known as Youden's J statistic
+    tp_rate = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    tn_rate = tn / (tn + fp) if (tn + fp) > 0 else 0.0
+    informedness = tn_rate + tp_rate - 1.0
 
-        # 4. Purity Gain (Assumes (tn+fp)/unlabeled_size is the baseline prevalence)
-        baseline_neg_prevalence = (tn + fp) / ulabled_size
-        purity_gain = (tn_rate / baseline_neg_prevalence) - 1 if baseline_neg_prevalence > 0 else 0.0
+    baseline_neg_prevalence = (tn + fp) / float(tp + tn + fp + fn) if (tp + tn + fp + fn) > 0 else 0.0
+    purity_gain = (neg_precision / baseline_neg_prevalence) - 1.0 if baseline_neg_prevalence > 0 else 0.0
 
-        # 5. F1-Score (Standard version for the Positive class)
-        # If you want F1 for the negative class, use neg_precision and neg_recall
-        precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
-        f1_score = 2 * (precision * tp_rate) / (precision + tp_rate) if (precision + tp_rate) > 0 else 0.0
-        if False:
-            print("y assigned: ",y_assigned.size)
-            print(f"Total samples in original dataset: {len(y_true_full)}")
-            print(f"origIdx size: {len(orig_idx)}  ")
-            print("Purity gain calculation details:")
-            print(f"  TN rate: {tn_rate}")
-            print(f"  FN rate: {fn_rate}")
-            print(f"  TP rate: {tp_rate}")
-            print(f"  FP rate: {fp_rate}")
-            print(f"  Neg recall: {neg_recall}")
-            print(f"  Purity gain: {purity_gain}")
-            print(f"  MCC: {mcc}")
-            print(f"  F1 score: {f1_score}")
-            print("----------------------------------")
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    f1_score = 2.0 * (precision * tp_rate) / (precision + tp_rate) if (precision + tp_rate) > 0 else 0.0
+
+    positives_selected = int(np.sum(y_assigned == 1))
+    negatives_selected = int(np.sum(y_assigned == 0))
 
     return dict(
         n_total=int(len(orig_idx)),
         positives_selected=positives_selected,
         negatives_selected=negatives_selected,
+        tp=tp,
         tn=tn,
+        fp=fp,
         fn=fn,
-        tn_rate=float(tn_rate),
+        neg_precision=float(neg_precision),
         fn_rate=float(fn_rate),
         neg_recall=float(neg_recall),
+        tn_rate=float(tn_rate),   # compatibility alias
         mcc=float(mcc),
         purity_gain=float(purity_gain),
         f1_score=float(f1_score),
-        informedness=float(informedness)
+        informedness=float(informedness),
     )
 
 
 # ============================================================
-# Discovery (updated for NEW structure)
+# Discovery
 # ============================================================
 def find_problem_dirs(out_root: Path, data_root: Path) -> List[Path]:
     """
@@ -190,7 +164,6 @@ def original_path_for_problem(data_root: Path, problem: str) -> Path:
 def find_sampler_outputs(problem_dir: Path) -> List[Path]:
     """
     New policy: one file per problem + sampler: sampling_<sampler>.h5
-    We accept any H5 with that pattern.
     """
     return sorted(problem_dir.glob("sampling_*.h5"))
 
@@ -209,7 +182,7 @@ def sampler_from_file(h5_path: Path) -> str:
 
     name = h5_path.stem  # sampling_centroid
     if name.startswith("sampling_"):
-        return name[len("sampling_") :]
+        return name[len("sampling_"):]
     return name
 
 
@@ -257,7 +230,6 @@ def iter_encoding_subgroups(ph_group: h5py.Group) -> Iterable[Tuple[str, Optiona
         if not isinstance(ph_group[k], h5py.Group):
             continue
 
-        # ohe/kmer groups are directly under /ph_XX/<encoding>
         if k == "ohe":
             yield ("ohe", None, "ohe", ph_group[k])
             continue
@@ -266,7 +238,6 @@ def iter_encoding_subgroups(ph_group: h5py.Group) -> Iterable[Tuple[str, Optiona
             yield ("kmer", None, k, ph_group[k])
             continue
 
-        # fcgr groups are /ph_XX/res_<res>_<raw|norm>
         parsed = parse_fcgr_res_variant(k)
         if parsed is not None:
             res, var = parsed
@@ -274,8 +245,86 @@ def iter_encoding_subgroups(ph_group: h5py.Group) -> Iterable[Tuple[str, Optiona
             yield (fam, res, fam, ph_group[k])
             continue
 
-        # ignore unknown groups
-        continue
+
+# ============================================================
+# Aggregation over seeds
+# ============================================================
+def aggregate_rows_over_seeds(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Average all numeric fields across seeds for each:
+      (problem, orig_file, file, sampler, ph, encoding_family, encoding_label, res)
+
+    Adds:
+      - n_seeds
+      - seeds
+    """
+    if not rows:
+        return []
+
+    key_fields = [
+        "problem",
+        "orig_file",
+        "file",
+        "sampler",
+        "ph",
+        "encoding_family",
+        "encoding_label",
+        "res",
+    ]
+
+    numeric_fields = [
+        "n_total",
+        "positives_selected",
+        "negatives_selected",
+        "tp",
+        "tn",
+        "fp",
+        "fn",
+        "neg_precision",
+        "fn_rate",
+        "neg_recall",
+        "tn_rate",
+        "mcc",
+        "purity_gain",
+        "f1_score",
+        "informedness",
+    ]
+
+    buckets: Dict[Tuple[Any, ...], List[Dict[str, Any]]] = {}
+    for r in rows:
+        key = tuple(r.get(k) for k in key_fields)
+        buckets.setdefault(key, []).append(r)
+
+    out: List[Dict[str, Any]] = []
+    for key, rr in buckets.items():
+        base = {k: v for k, v in zip(key_fields, key)}
+
+        seeds = sorted(
+            int(x["seed"])
+            for x in rr
+            if "seed" in x and x["seed"] is not None
+        )
+
+        row_out: Dict[str, Any] = dict(base)
+        row_out["n_seeds"] = len(rr)
+        row_out["seeds"] = ",".join(str(s) for s in seeds)
+
+        for nf in numeric_fields:
+            vals = [float(x[nf]) for x in rr if x.get(nf) is not None]
+            row_out[nf] = float(np.mean(vals)) if vals else None
+
+        out.append(row_out)
+
+    out.sort(
+        key=lambda r: (
+            str(r["problem"]),
+            str(r["sampler"]),
+            int(r["ph"]),
+            str(r["encoding_family"]),
+            -1 if r["res"] is None else int(r["res"]),
+        )
+    )
+    return out
 
 
 # ============================================================
@@ -308,6 +357,44 @@ def _legend_once(fig) -> None:
         fig.legend(handles, labels, loc="upper center", ncol=min(10, len(labels)), frameon=False)
 
 
+def _metric_ylim(
+    rows: List[Dict[str, Any]],
+    metric_key: str,
+    pad_frac: float = 0.05,
+) -> Optional[Tuple[float, float]]:
+    """
+    Compute a shared y-limit for one metric across all rows in a figure.
+    Adds a small padding so lines don't sit on the border.
+
+    This is used so metrics like MCC have the same scale between samplers,
+    making visual comparison fair.
+    """
+    vals = []
+    for r in rows:
+        v = r.get(metric_key)
+        if v is None:
+            continue
+        try:
+            vf = float(v)
+        except Exception:
+            continue
+        if np.isfinite(vf):
+            vals.append(vf)
+
+    if not vals:
+        return None
+
+    vmin = min(vals)
+    vmax = max(vals)
+
+    if vmin == vmax:
+        delta = 0.05 if vmin == 0 else abs(vmin) * 0.1
+        return (vmin - delta, vmax + delta)
+
+    pad = (vmax - vmin) * pad_frac
+    return (vmin - pad, vmax + pad)
+
+
 def plot_fcgr_variant(rows: List[Dict[str, Any]], out_png: Path, title: str, variant: str) -> None:
     """
     Separate image per FCGR variant ("raw" or "norm"):
@@ -315,6 +402,11 @@ def plot_fcgr_variant(rows: List[Dict[str, Any]], out_png: Path, title: str, var
       Rows    = metrics
       Lines   = ph
       X axis  = resolution ticks
+
+    Input rows are already averaged across seeds.
+
+    Important:
+      MCC now uses the same y-scale across all sampler columns in the figure.
     """
     out_png.parent.mkdir(parents=True, exist_ok=True)
     fam = f"fcgr_{variant}"
@@ -332,14 +424,23 @@ def plot_fcgr_variant(rows: List[Dict[str, Any]], out_png: Path, title: str, var
     x_ticklabels = [str(r) for r in res_levels]
 
     metrics = [
-        ("tn_rate", "RN purity (tn_rate)"),
+        ("neg_precision", "RN purity (neg_precision)"),
         ("fn_rate", "RN contamination (fn_rate)"),
         ("neg_recall", "Negative recall (neg_recall)"),
         ("mcc", "MCC (mcc)"),
-        ("purity_gain", "Purity gain over random (purity_gain)"),
-        ("f1_score", "F1 score (f1_score)"),
-        ("informedness", "Informedness (informedness)"),
+        ("purity_gain", "Purity gain over baseline"),
+        ("f1_score", "F1 score"),
+        ("informedness", "Informedness"),
     ]
+
+    # Shared limits across samplers for each metric in this figure.
+    # The important one for your use case is MCC.
+    shared_ylims: Dict[str, Optional[Tuple[float, float]]] = {}
+    for metric_key, _ in metrics:
+        if metric_key in ("neg_precision", "fn_rate", "neg_recall", "f1_score"):
+            shared_ylims[metric_key] = (0.0, 1.0)
+        else:
+            shared_ylims[metric_key] = _metric_ylim(rows_v, metric_key)
 
     n_rows = len(metrics)
     n_cols = max(1, len(samplers))
@@ -366,7 +467,10 @@ def plot_fcgr_variant(rows: List[Dict[str, Any]], out_png: Path, title: str, var
                 ys = [float(x[metric_key]) for x in rr]
                 ax.plot(xs, ys, marker="o", label=f"ph{ph:02d}")
 
-            ax.set_ylim(0, 1)
+            ylim = shared_ylims.get(metric_key)
+            if ylim is not None:
+                ax.set_ylim(*ylim)
+
             ax.grid(True, alpha=0.3)
             ax.set_xticks(x_ticks)
             ax.set_xticklabels(x_ticklabels, rotation=0)
@@ -392,6 +496,11 @@ def plot_ohe_kmer(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None
       Columns = samplers
       Rows    = metrics
       Lines   = ph
+
+    Input rows are already averaged across seeds.
+
+    Important:
+      MCC now uses the same y-scale across all sampler columns in the figure.
     """
     out_png.parent.mkdir(parents=True, exist_ok=True)
 
@@ -402,7 +511,6 @@ def plot_ohe_kmer(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None
     samplers = sorted({r["sampler"] for r in rows_e})
     ph_levels = sorted({int(r["ph"]) for r in rows_e})
 
-    # order encodings: ohe first, then kmer_* by k
     enc_labels = sorted({r["encoding_label"] for r in rows_e})
     kmers = []
     for e in enc_labels:
@@ -412,11 +520,11 @@ def plot_ohe_kmer(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None
             except Exception:
                 kmers.append((10**9, e))
     kmers.sort(key=lambda t: t[0])
+
     ordered_enc = []
     if "ohe" in enc_labels:
         ordered_enc.append("ohe")
     ordered_enc.extend([e for _, e in kmers])
-    # include any weird encodings at the end
     for e in enc_labels:
         if e not in ordered_enc:
             ordered_enc.append(e)
@@ -426,10 +534,23 @@ def plot_ohe_kmer(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None
     x_ticklabels = ordered_enc
 
     metrics = [
-        ("tn_rate", "RN purity (tn_rate)"),
+        ("neg_precision", "RN purity (neg_precision)"),
         ("fn_rate", "RN contamination (fn_rate)"),
-        ("tn_recall", "TN recall (tn_recall)"),
+        ("neg_recall", "Negative recall (neg_recall)"),
+        ("mcc", "MCC (mcc)"),
+        ("purity_gain", "Purity gain"),
+        ("f1_score", "F1 score"),
+        ("informedness", "Informedness"),
     ]
+
+    # Shared limits across samplers for each metric in this figure.
+    # The important one for your use case is MCC.
+    shared_ylims: Dict[str, Optional[Tuple[float, float]]] = {}
+    for metric_key, _ in metrics:
+        if metric_key in ("neg_precision", "fn_rate", "neg_recall", "f1_score"):
+            shared_ylims[metric_key] = (0.0, 1.0)
+        else:
+            shared_ylims[metric_key] = _metric_ylim(rows_e, metric_key)
 
     n_rows = len(metrics)
     n_cols = max(1, len(samplers))
@@ -438,7 +559,6 @@ def plot_ohe_kmer(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None
     fig_h = max(8, 2.8 * n_rows)
     fig, axes = plt.subplots(n_rows, n_cols, figsize=(fig_w, fig_h), squeeze=False)
 
-    # bucket by (sampler, ph), sorted by encoding order
     bucket: Dict[Tuple[str, int], List[Dict[str, Any]]] = {}
     for r in rows_e:
         bucket.setdefault((r["sampler"], int(r["ph"])), []).append(r)
@@ -457,7 +577,10 @@ def plot_ohe_kmer(rows: List[Dict[str, Any]], out_png: Path, title: str) -> None
                 ys = [float(x[metric_key]) for x in rr]
                 ax.plot(xs, ys, marker="o", label=f"ph{ph:02d}")
 
-            ax.set_ylim(0, 1)
+            ylim = shared_ylims.get(metric_key)
+            if ylim is not None:
+                ax.set_ylim(*ylim)
+
             ax.grid(True, alpha=0.3)
             ax.set_xticks(x_ticks)
             ax.set_xticklabels(x_ticklabels, rotation=0)
@@ -483,12 +606,12 @@ def main() -> None:
     # ----------------------------
     # DEFAULT CONFIG (edit here)
     # ----------------------------
-    OUT_ROOT = Path("outputs/peptidereactor/sampling")  # contains per-problem folders
+    OUT_ROOT = Path("outputs/peptidereactor/sampling")
     DATA_ROOT = Path("data")
     OUT_DIR = Path("outputs/peptidereactor/analysis")
 
-    PH_FILTER: Optional[set[int]] = None      # e.g. {0, 1, 5, 10} (these are ph_00..ph_10)
-    RES_FILTER: Optional[set[int]] = None     # only applies to FCGR (e.g. {16, 32, 64, 128})
+    PH_FILTER: Optional[set[int]] = None
+    RES_FILTER: Optional[set[int]] = None
 
     # ----------------------------
     # Setup
@@ -508,22 +631,19 @@ def main() -> None:
         problem = problem_dir.name
         orig_h5 = original_path_for_problem(DATA_ROOT, problem)
 
-        # Load GT
-        y_true_full = load_original_y(orig_h5)
-
         sampler_files = find_sampler_outputs(problem_dir)
         if not sampler_files:
             print(f"[skip] {problem}: no sampler outputs (sampling_*.h5) found")
             continue
 
-        rows_problem: List[Dict[str, Any]] = []
+        rows_problem_per_seed: List[Dict[str, Any]] = []
 
         for h5_out in sampler_files:
             sampler_name = sampler_from_file(h5_out)
 
             try:
                 with h5py.File(h5_out, "r") as hf:
-                    for ph, ph_group in iter_ph_groups(hf):
+                    for seed, ph, ph_group in iter_seed_ph_groups(hf):
                         if PH_FILTER is not None and ph not in PH_FILTER:
                             continue
 
@@ -532,17 +652,18 @@ def main() -> None:
                                 continue
 
                             orig_idx, y_assigned = load_indices(subg)
-                            m = compute_metrics(y_true_full, orig_idx, y_assigned)
+                            m = compute_metrics_from_group(subg, orig_idx, y_assigned)
 
-                            rows_problem.append(
+                            rows_problem_per_seed.append(
                                 {
                                     "problem": problem,
                                     "orig_file": str(orig_h5),
                                     "file": h5_out.name,
                                     "sampler": sampler_name,
+                                    "seed": int(seed),
                                     "ph": int(ph),
-                                    "encoding_family": enc_fam,   # fcgr_raw / fcgr_norm / ohe / kmer
-                                    "encoding_label": enc_label,  # fcgr_raw / fcgr_norm / ohe / kmer_2 / ...
+                                    "encoding_family": enc_fam,
+                                    "encoding_label": enc_label,
                                     "res": (int(res) if res is not None else None),
                                     **m,
                                 }
@@ -551,35 +672,34 @@ def main() -> None:
                 print(f"[warn] {problem}: failed reading {h5_out.name}: {e}")
                 continue
 
-        if not rows_problem:
+        if not rows_problem_per_seed:
             print(f"[skip] {problem}: no rows produced")
             continue
 
-        # CSV per problem
+        rows_problem = aggregate_rows_over_seeds(rows_problem_per_seed)
+
         out_csv = OUT_DIR / f"{problem}_sampling_report.csv"
         save_csv(rows_problem, out_csv)
         print(f"[ok] {problem}: wrote {out_csv}")
 
-        # Images (requested split)
         plot_fcgr_variant(
             rows_problem,
             OUT_DIR / f"{problem}_fcgr_raw_metrics.png",
-            title=f"{problem} — FCGR RAW sampling quality vs resolution",
+            title=f"{problem} — FCGR RAW sampling quality vs resolution (avg over seeds)",
             variant="raw",
         )
         plot_fcgr_variant(
             rows_problem,
             OUT_DIR / f"{problem}_fcgr_norm_metrics.png",
-            title=f"{problem} — FCGR NORM sampling quality vs resolution",
+            title=f"{problem} — FCGR NORM sampling quality vs resolution (avg over seeds)",
             variant="norm",
         )
         plot_ohe_kmer(
             rows_problem,
             OUT_DIR / f"{problem}_ohe_kmer_metrics.png",
-            title=f"{problem} — OHE + KMER sampling quality",
+            title=f"{problem} — OHE + KMER sampling quality (avg over seeds)",
         )
 
-        # helpful logs (only if those plots exist)
         if any(r.get("encoding_family") == "fcgr_raw" for r in rows_problem):
             print(f"[ok] {problem}: wrote {OUT_DIR / f'{problem}_fcgr_raw_metrics.png'}")
         if any(r.get("encoding_family") == "fcgr_norm" for r in rows_problem):

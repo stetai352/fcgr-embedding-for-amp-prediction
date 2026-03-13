@@ -62,7 +62,8 @@ training:
 
 sampling:
   sample: true
-  resample: true 
+  resample: true
+
   # NEW: list encodings to run (recommended)
   # Supported: fcgr_raw, fcgr_norm, ohe, kmer_2, kmer_3
   encodings: ["fcgr_raw", "fcgr_norm"]
@@ -76,8 +77,9 @@ sampling:
 
   # NEW: run one or many methods (one output file per problem+method)
   # Supported methods (matching SAMPLERS registry): random, centroid, ocsvm, iforest, decoy, spy, class_posterior, nnpu
-  methods: [random, nnpu, iforest] # ["decoy", "spy", "class_posterior", "centroid", "iforest", "ocsvm", "nnpu", "random"]
-  opt_methods: [random, nnpu, iforest]
+  methods: [random, nnpu, iforest, spy, class_posterior, decoy, ocsvm, centroid]
+  opt_methods: [random, nnpu, iforest, spy, class_posterior, decoy, ocsvm, centroid]
+
   # Output placement (under the active dataset output root)
   out_subdir: "sampling"
   analysis_out_subdir: "analysis"
@@ -88,13 +90,17 @@ sampling:
   optimize_fcgr_res: 256
   optimize_only_on_fcgr_res: false
 
+  # Run 5 seeds instead of 3
+  seeds: [123, 456, 789, 101112, 131415]
+
   # Optional global runtime knob: cap features (applies after flattening)
   # Useful if you have extremely large feature spaces; leave null to disable.
   max_features_global: null
 
   # Parameters for RandomSampler
   paramRandom:
-    ratio_unlabeled: 0.5
+    q_rn: 0.5
+    rn_min: 10
 
   # Parameters for DecoySampler (XGBoost-based)
   paramDecoy:
