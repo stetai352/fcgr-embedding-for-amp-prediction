@@ -12,7 +12,8 @@
 #     into run_sampler_over_hide_levels(..., seeds=seeds).
 
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
+from dataclasses import fields
 
 from helpers.config_loader import load_config, get_config
 from helpers.helpers import log_time, printv, progress_bar
@@ -69,7 +70,7 @@ def make_sampler_ctor(name: str, params: Dict[str, Any]):
     cls = SAMPLERS[name]
     valid = {f.name for f in fields(cls)}
 
-    def _ctor(seed: int | None = None):
+    def _ctor(seed: Optional[int] = None):
         final_params = {k: v for k, v in params.items() if k in valid}
         if seed is not None and "seed" in valid:
             final_params["seed"] = int(seed)

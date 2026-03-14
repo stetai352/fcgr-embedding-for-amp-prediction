@@ -34,7 +34,7 @@ from helpers.helpers import printv
 # -------------------------------
 Q_MIN, Q_MAX, Q_STEP = 0.5, 1.00, 0.05
 
-POS_HIDDEN_MIN, POS_HIDDEN_MAX = 0.0, 0.10
+POS_HIDDEN_MIN, POS_HIDDEN_MAX = 0.0, 0.15
 POS_HIDDEN_STEPS = 11  # 0.00 .. 0.10
 
 # HARD POLICY: optimize only on 128 (if available)
