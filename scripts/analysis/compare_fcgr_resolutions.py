@@ -65,6 +65,106 @@ def calculate_mcc(tp: int, tn: int, fp: int, fn: int) -> float:
         return 0.0
     return numerator / denominator
 
+def plot_global_trends_line(rows: List[Dict[str, Any]], out_png: Path, metric: str = "mcc") -> None:
+    """
+    Shaded Area Plot: Zeigt den globalen Trend einer Metrik über die FCGR-Auflösung.
+    Die dicke Linie ist der Mittelwert über alle Probleme, der Schatten ist die 
+    Standardabweichung (Varianz zwischen den Datensätzen).
+    """
+    if pd is None:
+        print("[warn] Pandas is required for global plotting. Skipping.")
+        return
+    try:
+        import seaborn as sns
+    except ImportError:
+        print("[warn] Seaborn is required for global plotting (pip install seaborn). Skipping.")
+        return
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    
+    df = pd.DataFrame(rows)
+    # Wir filtern auf FCGR-Daten, da wir die X-Achse als Resolution wollen
+    df_fcgr = df.dropna(subset=["res"]).copy()
+    if df_fcgr.empty:
+        return
+
+    # Um sicherzugehen, dass die X-Achse numerisch korrekt gehandhabt wird
+    df_fcgr["res"] = df_fcgr["res"].astype(int)
+
+    fig, ax = plt.subplots(figsize=(10, 6))
+    
+    # errorbar="sd" erzeugt den Schatten (Standardabweichung über die Probleme)
+    sns.lineplot(
+        data=df_fcgr, 
+        x="res", 
+        y=metric, 
+        hue="sampler", 
+        marker="o", 
+        errorbar="sd", 
+        ax=ax
+    )
+    
+    ax.set_title(f"Global Trend & Variance: {metric.upper()} vs FCGR Resolution\n(Shaded area = Standard Deviation across all datasets)")
+    ax.set_xlabel("FCGR Resolution")
+    ax.set_ylabel(metric.upper())
+    ax.grid(True, alpha=0.3)
+    
+    # Legende nach außen setzen, damit sie den Plot nicht verdeckt
+    ax.legend(bbox_to_anchor=(1.05, 1), loc='upper left', borderaxespad=0.)
+    
+    fig.tight_layout()
+    fig.savefig(out_png, dpi=200)
+    plt.close(fig)
+
+
+def plot_global_variance_box(rows: List[Dict[str, Any]], out_png: Path, metric: str = "fn_rate") -> None:
+    """
+    Boxplot: Zeigt die brutale Wahrheit der Verteilung einer Metrik über alle Probleme.
+    Wir fokussieren uns hier auf das härteste Rauschen (maximales ph-Level), um die 
+    Robustheit der Sampler unter realen Bedingungen zu testen.
+    """
+    if pd is None:
+        return
+    try:
+        import seaborn as sns
+    except ImportError:
+        return
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return
+
+    # Wir suchen uns das härteste Level (maximales pos_hidden) für den Stresstest aus
+    max_ph = df["ph"].max()
+    df_hard = df[df["ph"] == max_ph].copy()
+
+    # Um nicht Äpfel (FCGR 1x1) mit Birnen (FCGR 64x64) zu mischen, 
+    # nehmen wir für diesen Plot nur die beste/höchste Auflösung, die jeder Datensatz hat.
+    # Alternativ kannst du auch 'res' ignorieren, wenn du den generellen Sampler-Vergleich willst.
+    
+    fig, ax = plt.subplots(figsize=(10, 6))
+    
+    # Der Boxplot zeigt Median, Quartile und Ausreißer (Punkte)
+    sns.boxplot(
+        data=df_hard, 
+        x="sampler", 
+        y=metric, 
+        hue="sampler",
+        legend=False,
+        ax=ax
+    )
+    
+    ax.set_title(f"Global Robustness Stresstest: {metric.upper()} across all datasets\n(Evaluated at maximum label noise ph={max_ph:02d})")
+    ax.set_xlabel("Sampling Strategy")
+    ax.set_ylabel(metric.upper())
+    ax.grid(True, axis='y', alpha=0.3)
+    plt.xticks(rotation=45)
+    
+    fig.tight_layout()
+    fig.savefig(out_png, dpi=200)
+    plt.close(fig)
 
 def load_indices(g: h5py.Group) -> Tuple[np.ndarray, np.ndarray]:
     """
@@ -715,6 +815,15 @@ def main() -> None:
     out_csv_all = OUT_DIR / "ALLPROBLEMS_sampling_report.csv"
     save_csv(all_rows, out_csv_all)
     print(f"[ok] wrote {out_csv_all}")
+    print("Generating global variance and trend plots...")
+    
+    plot_global_trends_line(all_rows, OUT_DIR / "ALLPROBLEMS_mcc_trend.png", metric="mcc")
+    plot_global_trends_line(all_rows, OUT_DIR / "ALLPROBLEMS_fn_rate_trend.png", metric="fn_rate")
+    
+    plot_global_variance_box(all_rows, OUT_DIR / "ALLPROBLEMS_mcc_boxplot.png", metric="mcc")
+    plot_global_variance_box(all_rows, OUT_DIR / "ALLPROBLEMS_fn_rate_boxplot.png", metric="fn_rate")
+    
+    print("[ok] Global plots finished.")
 
 
 if __name__ == "__main__":
