@@ -65,56 +65,68 @@ def calculate_mcc(tp: int, tn: int, fp: int, fn: int) -> float:
         return 0.0
     return numerator / denominator
 
-def plot_global_trends_line(rows: List[Dict[str, Any]], out_png: Path, metric: str = "mcc") -> None:
+def plot_global_trends_faceted_by_ph(rows: List[Dict[str, Any]], out_dir: Path, metric: str = "mcc") -> None:
     """
-    Shaded Area Plot: Zeigt den globalen Trend einer Metrik über die FCGR-Auflösung.
-    Die dicke Linie ist der Mittelwert über alle Probleme, der Schatten ist die 
-    Standardabweichung (Varianz zwischen den Datensätzen).
+    Erstellt pro Purity-Level (ph) ein eigenes Bild.
+    In jedem Bild bekommt jeder Sampler seinen GANZ EIGENEN Subplot.
+    So überlappen sich die Konfidenz-Schatten nicht und die Varianz wird brutal ehrlich sichtbar.
     """
     if pd is None:
-        print("[warn] Pandas is required for global plotting. Skipping.")
         return
     try:
         import seaborn as sns
     except ImportError:
-        print("[warn] Seaborn is required for global plotting (pip install seaborn). Skipping.")
         return
 
-    out_png.parent.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     
     df = pd.DataFrame(rows)
-    # Wir filtern auf FCGR-Daten, da wir die X-Achse als Resolution wollen
     df_fcgr = df.dropna(subset=["res"]).copy()
     if df_fcgr.empty:
         return
 
-    # Um sicherzugehen, dass die X-Achse numerisch korrekt gehandhabt wird
     df_fcgr["res"] = df_fcgr["res"].astype(int)
-
-    fig, ax = plt.subplots(figsize=(10, 6))
     
-    # errorbar="sd" erzeugt den Schatten (Standardabweichung über die Probleme)
-    sns.lineplot(
-        data=df_fcgr, 
-        x="res", 
-        y=metric, 
-        hue="sampler", 
-        marker="o", 
-        errorbar="sd", 
-        ax=ax
-    )
+    # Finde alle einzigartigen Hide-Levels (ph)
+    ph_levels = sorted(df_fcgr["ph"].unique())
     
-    ax.set_title(f"Global Trend & Variance: {metric.upper()} vs FCGR Resolution\n(Shaded area = Standard Deviation across all datasets)")
-    ax.set_xlabel("FCGR Resolution")
-    ax.set_ylabel(metric.upper())
-    ax.grid(True, alpha=0.3)
-    
-    # Legende nach außen setzen, damit sie den Plot nicht verdeckt
-    ax.legend(bbox_to_anchor=(1.05, 1), loc='upper left', borderaxespad=0.)
-    
-    fig.tight_layout()
-    fig.savefig(out_png, dpi=200)
-    plt.close(fig)
+    for ph in ph_levels:
+        df_ph = df_fcgr[df_fcgr["ph"] == ph].copy()
+        
+        # relplot baut uns automatisch ein Gitter: pro Sampler ein Graph (col="sampler")
+        # col_wrap=4 bedeutet: nach 4 Graphen bricht er in die nächste Zeile um.
+        g = sns.relplot(
+            data=df_ph,
+            x="res",
+            y=metric,
+            col="sampler",
+            col_wrap=4,
+            kind="line",
+            marker="o",
+            errorbar="sd",   # Der Schatten: Standardabweichung über die Probleme
+            height=3.5,      # Höhe jedes einzelnen kleinen Graphen
+            aspect=1.2,      # Breite/Höhe-Verhältnis
+            facet_kws={'sharey': True} # Gleiche Y-Achse für alle, damit man fair vergleichen kann!
+        )
+        
+        g.fig.suptitle(f"Global {metric.upper()} Trends & Variance at Label Noise (ph={ph:02d})\n(Shaded area = SD across datasets)", y=1.05)
+        g.set_axis_labels("FCGR Resolution", metric.upper())
+        g.set_titles("{col_name}") # Macht den Titel der kleinen Graphen sauber (nur den Sampler-Namen)
+        
+        # Ein bisschen Kosmetik: Grid in jedem kleinen Graphen anmachen
+        for ax in g.axes.flatten():
+            ax.grid(True, alpha=0.3)
+            # Falls wir MCC plotten, fixieren wir die y-Achse, damit es nicht springt
+            if metric == "mcc":
+                ax.set_ylim(-0.1, 1.05)
+            elif metric == "fn_rate":
+                ax.set_ylim(-0.05, 1.05)
+                
+        # Speichern: Für jedes ph-Level eine eigene Datei!
+        out_png = out_dir / f"ALLPROBLEMS_{metric}_trend_ph{ph:02d}.png"
+        g.savefig(out_png, dpi=200, bbox_inches='tight')
+        plt.close(g.fig)
+        print(f"[ok] Wrote faceted trend plot for ph={ph:02d} -> {out_png.name}")
 
 
 def plot_global_variance_box(rows: List[Dict[str, Any]], out_png: Path, metric: str = "fn_rate") -> None:
@@ -817,8 +829,8 @@ def main() -> None:
     print(f"[ok] wrote {out_csv_all}")
     print("Generating global variance and trend plots...")
     
-    plot_global_trends_line(all_rows, OUT_DIR / "ALLPROBLEMS_mcc_trend.png", metric="mcc")
-    plot_global_trends_line(all_rows, OUT_DIR / "ALLPROBLEMS_fn_rate_trend.png", metric="fn_rate")
+    plot_global_trends_faceted_by_ph(all_rows, OUT_DIR, metric="mcc")
+    plot_global_trends_faceted_by_ph(all_rows, OUT_DIR, metric="fn_rate")
     
     plot_global_variance_box(all_rows, OUT_DIR / "ALLPROBLEMS_mcc_boxplot.png", metric="mcc")
     plot_global_variance_box(all_rows, OUT_DIR / "ALLPROBLEMS_fn_rate_boxplot.png", metric="fn_rate")
