@@ -178,6 +178,73 @@ def plot_global_variance_box(rows: List[Dict[str, Any]], out_png: Path, metric: 
     fig.savefig(out_png, dpi=200)
     plt.close(fig)
 
+def plot_global_variance_violin_by_ph(rows: List[Dict[str, Any]], out_dir: Path, metric: str = "mcc") -> None:
+    """
+    Violinplot pro Purity-Level (ph): Zeigt die Dichte und Verteilung der Metrik über alle Probleme.
+    Hier treten alle Sampler im direkten Vergleich gegeneinander an.
+    """
+    if pd is None:
+        return
+    try:
+        import seaborn as sns
+    except ImportError:
+        return
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    
+    df = pd.DataFrame(rows)
+    df_fcgr = df.dropna(subset=["res"]).copy()
+    if df_fcgr.empty:
+        return
+
+    df_fcgr["res"] = df_fcgr["res"].astype(int)
+    ph_levels = sorted(df_fcgr["ph"].unique())
+    
+    for ph in ph_levels:
+        df_ph = df_fcgr[df_fcgr["ph"] == ph].copy()
+        
+        # METHODISCHER SCHUTZSCHILD: 
+        # Wir wollen nur die Varianz ZWISCHEN den Datensätzen sehen.
+        # Wenn wir 1x1 und 64x64 mischen, wird die Violine durch die schlechten 
+        # Auflösungen künstlich verzerrt. Daher nehmen wir pro Problem & Sampler 
+        # nur die höchste verfügbare Auflösung (Stärkster vs. Stärkster).
+        idx = df_ph.groupby(['problem', 'sampler'])['res'].idxmax()
+        df_ph_best_res = df_ph.loc[idx]
+        
+        fig, ax = plt.subplots(figsize=(12, 6))
+        
+        # cut=0 verhindert, dass Seaborn die Violine über die echten Datenpunkte hinaus 
+        # ins Unmögliche (z.B. < 0 oder > 1) extrapoliert.
+        sns.violinplot(
+            data=df_ph_best_res, 
+            x="sampler", 
+            y=metric, 
+            hue="sampler",
+            inner="box",  # Zeigt einen Mini-Boxplot im Bauch der Violine
+            cut=0,
+            density_norm="width", # Alle Violinen gleich breit machen
+            legend=False,
+            ax=ax
+        )
+        
+        ax.set_title(f"Global Density Distribution: {metric.upper()} across datasets at Label Noise (ph={ph:02d})\n(Evaluated on the highest available FCGR resolution per problem)")
+        ax.set_xlabel("Sampling Strategy")
+        ax.set_ylabel(metric.upper())
+        ax.grid(True, axis='y', alpha=0.3)
+        plt.xticks(rotation=45)
+        
+        # Y-Achse fixieren, damit man nicht beim Durchklicken der Bilder seekrank wird
+        if metric == "mcc":
+            ax.set_ylim(-0.1, 1.05)
+        elif metric in ("fn_rate", "tn_rate"):
+            ax.set_ylim(-0.05, 1.05)
+            
+        fig.tight_layout()
+        out_png = out_dir / f"ALLPROBLEMS_{metric}_violin_ph{ph:02d}.png"
+        fig.savefig(out_png, dpi=200)
+        plt.close(fig)
+        print(f"[ok] Wrote violin plot for ph={ph:02d} -> {out_png.name}")
+
 def load_indices(g: h5py.Group) -> Tuple[np.ndarray, np.ndarray]:
     """
     Sampling output subgroups contain:
@@ -834,6 +901,9 @@ def main() -> None:
     
     plot_global_variance_box(all_rows, OUT_DIR / "ALLPROBLEMS_mcc_boxplot.png", metric="mcc")
     plot_global_variance_box(all_rows, OUT_DIR / "ALLPROBLEMS_fn_rate_boxplot.png", metric="fn_rate")
+
+    plot_global_variance_violin_by_ph(all_rows, OUT_DIR, "mcc")
+    plot_global_variance_violin_by_ph(all_rows, OUT_DIR, "fn_rate")
     
     print("[ok] Global plots finished.")
 
