@@ -12,7 +12,7 @@ from sklearn.decomposition import PCA
 DATA_ROOT = Path("data/peptidereactor")
 OUT_DIR = Path("outputs/peptidereactor/analysis/pca_analysis")
 
-FCGR_RESOLUTIONS = [5, 8, 16, 64]
+FCGR_RESOLUTIONS = [5, 8, 16, 64, 128]
 COMPARE_NON_FCGR = [("X_kmer_2", "X_ohe")]
 
 def extract_and_flatten(hf: h5py.File, dataset_name: str) -> np.ndarray:
@@ -130,6 +130,122 @@ def plot_fcgr_loadings(
     fig.savefig(out_path, dpi=200, bbox_inches='tight')
     plt.close(fig)
 
+def plot_non_fcgr_loadings(
+    pca_left, title_left: str,
+    pca_right, title_right: str,
+    out_path: Path,
+    main_title: str
+):
+    """
+    Intelligently reshapes and plots PCA loadings for OHE and K-mer encodings.
+    """
+    if pca_left is None and pca_right is None:
+        return
+
+    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+    pcas = [pca_left, pca_right]
+    titles = [title_left, title_right]
+    
+    for row, (pca_obj, title) in enumerate(zip(pcas, titles)):
+        for col in range(2): # col 0 = PC1, col 1 = PC2
+            ax = axes[row, col]
+            if pca_obj is None:
+                ax.text(0.5, 0.5, "Missing", ha='center', va='center')
+                ax.axis('off')
+                continue
+                
+            weights = pca_obj.components_[col]
+            n_features = len(weights)
+            
+            # --- The Magic Reshaping Logic ---
+            heatmap_data = None
+            ylabel = ""
+            xlabel = ""
+            
+            if "ohe" in title.lower() and n_features % 20 == 0:
+                # OHE: Reshape to (20 Amino Acids, Sequence Length)
+                seq_len = n_features // 20
+                heatmap_data = weights.reshape(seq_len, 20).T
+                ylabel = "Amino Acid (Alphabet Index)"
+                xlabel = "Sequence Position"
+            
+            elif "kmer_2" in title.lower() and n_features == 400:
+                # KMER_2: Reshape to 20x20 grid
+                heatmap_data = weights.reshape(20, 20)
+                ylabel = "First Amino Acid"
+                xlabel = "Second Amino Acid"
+                
+            else:
+                # Fallback for weird sizes (like kmer_3 = 8000) -> 1D strip
+                heatmap_data = weights.reshape(1, -1)
+                ylabel = "1D Vector"
+                xlabel = "Feature Index"
+
+            # Plotting
+            vmax = np.max(np.abs(heatmap_data))
+            sns.heatmap(
+                heatmap_data, 
+                cmap="RdBu_r", 
+                center=0, 
+                vmax=vmax, vmin=-vmax,
+                cbar_kws={"label": "Feature Weight"},
+                xticklabels=False if "1D" in ylabel else True, 
+                yticklabels=False if "1D" in ylabel else True,
+                ax=ax
+            )
+            ax.set_title(f"{title} - PC{col+1} Loadings")
+            ax.set_ylabel(ylabel)
+            ax.set_xlabel(xlabel)
+
+    fig.suptitle(main_title, fontsize=16, y=1.02)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=200, bbox_inches='tight')
+    plt.close(fig)
+
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+
+def plot_lda_density(
+    X: np.ndarray, 
+    y: np.ndarray, 
+    title: str, 
+    out_path: Path
+):
+    """
+    Runs a 2-class LDA (which outputs a 1D projection) and plots the density 
+    distributions of the two classes to show linear separability.
+    """
+    if X is None:
+        return
+        
+    # LDA fit and transform (Reduces X to a single 1D array)
+    lda = LinearDiscriminantAnalysis()
+    X_lda = lda.fit_transform(X, y).ravel() # .ravel() flattens it to 1D
+    
+    # Calculate how well the LDA separates the classes (accuracy on its own training data)
+    score = lda.score(X, y)
+    
+    fig, ax = plt.subplots(figsize=(8, 5))
+    
+    # Split the 1D projections back into Positive and Negative classes for plotting
+    X_pos = X_lda[y == 1]
+    X_neg = X_lda[y == 0]
+    
+    # Plot overlapping density curves
+    sns.kdeplot(X_pos, fill=True, color="#e74c3c", label="AMP (Positive)", alpha=0.5, ax=ax)
+    sns.kdeplot(X_neg, fill=True, color="#34495e", label="Non-AMP (Negative)", alpha=0.5, ax=ax)
+    
+    ax.set_title(f"{title}\n(LDA Training Accuracy: {score*100:.1f}%)")
+    ax.set_xlabel("LDA Discriminant Axis (1D Projection)")
+    ax.set_ylabel("Density")
+    ax.legend()
+    ax.grid(True, alpha=0.3)
+    
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=200, bbox_inches='tight')
+    plt.close(fig)
+    print(f"[ok] Saved LDA plot: {out_path.name}")
+
 def main():
     if not DATA_ROOT.exists():
         print(f"Error: {DATA_ROOT} not found.")
@@ -186,6 +302,17 @@ def main():
                     out_problem_dir / f"HEATMAP_{problem}_FCGR_{res}.png",
                     f"PCA Loadings (Eigenvectors): What drives the variance? ({res}x{res})"
                 )
+                plot_lda_density(
+                    X_raw, y, 
+                    f"LDA: Raw FCGR ({res}x{res}) for {problem}", 
+                    out_problem_dir / f"LDA_{problem}_FCGR_{res}_raw.png"
+                )
+                
+                plot_lda_density(
+                    X_norm, y, 
+                    f"LDA: Normalized FCGR ({res}x{res}) for {problem}", 
+                    out_problem_dir / f"LDA_{problem}_FCGR_{res}_norm.png"
+                )
                 
             # 2. Plot OHE vs Kmer
             for name_left, name_right in COMPARE_NON_FCGR:
@@ -196,10 +323,10 @@ def main():
                     print(f"[skip] {name_left} and {name_right} missing for {problem}.")
                     continue
                 
-                # Unpack the tuple to get both the PCA object and the coordinates
                 pca_l, X_pca_l = run_pca(X_l) if X_l is not None else (None, None)
                 pca_r, X_pca_r = run_pca(X_r) if X_r is not None else (None, None)
                     
+                # The Scatter Plot
                 plot_side_by_side(
                     pca_l, X_pca_l, name_left,
                     pca_r, X_pca_r, name_right,
@@ -207,6 +334,15 @@ def main():
                     out_problem_dir / f"PCA_{problem}_{name_left}_vs_{name_right}.png",
                     f"PCA: {name_left} vs {name_right} for {problem}"
                 )
+                
+                # The Heatmap (Your brilliant idea)
+                plot_non_fcgr_loadings(
+                    pca_l, name_left,
+                    pca_r, name_right,
+                    out_problem_dir / f"HEATMAP_{problem}_{name_left}_vs_{name_right}.png",
+                    f"PCA Loadings: Feature importance for {name_left} and {name_right}"
+                )
+                
 
 if __name__ == "__main__":
     main()

@@ -5,16 +5,11 @@ import yaml
 from Bio import SeqIO 
 import re 
 import os
-from utils import load_config
 
-config_path = "config.yaml"
-
- 
-config = load_config(config_path)
-_max = config['viz']['max']
-_min = config['viz']['min']
-fasta_file =config['viz']['input_file']
-output_file = os.path.join(config['viz']['output'], config['viz']['key'] + ".png")
+_max = 400
+_min = 0
+fasta_file = "data/amp/positive.fasta"
+output_file = "outputs/amp/analysis/length_viz/positive_len.png"
 
 print(f"Lade FASTA-Datei: {fasta_file}")
 
@@ -55,7 +50,7 @@ bins = min(int(max_laenge), 40) # Amount bins
 
 hist_plot = sns.histplot(data=df, x='laenge', bins=bins, kde=True, color='green') 
 
-plt.title(f'Längenverteilung der {config['viz']['key']} Peptide (Länge 1 ab {_min} AA bis {_max} AA)', fontsize=16)
+plt.title(f'Längenverteilung der Peptide (Länge 1 ab {_min} AA bis {_max} AA)', fontsize=16)
 plt.xlabel('Sequenzlänge (Anzahl Aminosäuren)', fontsize=12)
 plt.ylabel('Anzahl (Frequenz)', fontsize=12)
 plt.xlim(_min, _max)
