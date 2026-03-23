@@ -416,9 +416,14 @@ def plot_resolution_trajectories(rows: List[Dict[str, Any]], out_dir: Path, metr
         elif metric == "fn_rate":
             ax.set_ylim(-0.05, 1.05)
 
-        # Legend cleanup
         handles, labels = ax.get_legend_handles_labels()
-        ax.legend(handles=handles, labels=['Raw Counts', 'Normalized Frequencies'], 
+        
+        # Wir bauen ein Mapping, damit die Namen IMMER zu den echten Labels passen,
+        # egal in welcher Reihenfolge Seaborn sie ausspuckt.
+        label_map = {"fcgr_raw": "Raw Counts", "fcgr_norm": "Normalized Frequencies"}
+        new_labels = [label_map.get(l, l) for l in labels]
+        
+        ax.legend(handles=handles, labels=new_labels, 
                   title="FCGR Type", loc='best', frameon=True)
         
         sns.despine()
@@ -504,11 +509,13 @@ def plot_combined_resolution_trajectories(rows: List[Dict[str, Any]], out_dir: P
 
     # Clean up the legend
     if g._legend:
-        g._legend.set_title("FCGR Type")
-        # Rename the default labels
-        new_labels = ['Raw Counts', 'Normalized Frequencies']
-        for t, l in zip(g._legend.texts, new_labels):
-            t.set_text(l)
+            g._legend.set_title("FCGR Type")
+            # Wir mappen die echten Labels basierend auf ihren tatsächlichen Namen!
+            for text in g._legend.texts:
+                if text.get_text() == "fcgr_raw":
+                    text.set_text("Raw Counts")
+                elif text.get_text() == "fcgr_norm":
+                    text.set_text("Normalized Frequencies")
 
     # Save it
     out_png = out_dir / f"ALLPROBLEMS_combined_trajectory_{metric}_ph{target_ph:02d}.png"
