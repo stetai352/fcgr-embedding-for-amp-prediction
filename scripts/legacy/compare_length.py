@@ -4,7 +4,6 @@ import seaborn as sns
 from Bio import SeqIO
 import os
 import sys
-from utils import load_config
 
 def load_and_filter_fasta(filepath):
     laengen = []
@@ -25,17 +24,12 @@ def load_and_filter_fasta(filepath):
     
     return laengen
 
-config = load_config("sample_config.yaml")
-if config is None:
-    sys.exit(1)
+pos_fasta_path = "data/amp/positive.fasta"
+unl_fasta_path = "data/amp/unlabeled.fasta"
+output_dir = "outputs/amp/analysis"
 
-# Lade Pfade aus der Config
-pos_fasta_path = config['filter']['output'] + "positive_filtered.fasta"
-unl_fasta_path = config['filter']['output'] + "unlabled_filtered.fasta"
-output_dir = config['viz']['output']
-
-MIN_LENGTH = config['viz']['min']
-MAX_LENGTH = config['viz']['max']
+MIN_LENGTH = 0
+MAX_LENGTH = 200
 output_filename = f"comparison_length-{MAX_LENGTH}AA.png"
 full_output_path = os.path.join(output_dir, output_filename)
 
@@ -59,32 +53,33 @@ print(df_combined.groupby('Datentyp')['laenge'].describe())
 print(f"\nErstelle Vergleichs-Histogramm und speichere es als {full_output_path}...")
 
 sns.set_style("whitegrid")
-plt.figure(figsize=(12, 7))
 
-# Amount of bins
-bins = min(int(MAX_LENGTH), 40)
+df_plot = df_combined[df_combined['laenge'] <= MAX_LENGTH].copy()
+
+plt.figure(figsize=(12, 7))
 
 # Erstelle den Plot
 # WICHTIG: stat="density" normalisiert jeden Graphen, sodass die Fläche 1 ist.
 #          Das macht sie vergleichbar, unabhängig von der Sample-Größe.
 # common_norm=False stellt sicher, dass jeder für sich normalisiert wird.
 sns.histplot(
-    data=df_combined, 
+    data=df_plot, 
     x="laenge", 
-    hue="Datentyp",     # Erstellt zwei Graphen (Positiv vs. Unlabeled)
-    bins=bins,
-    kde=True,           # Fügt die geglättete Linie hinzu
-    #stat="density",     # Normalisiert beide Graphen!
-    common_norm=False,  # Wichtig für 'stat="density"'
-    element="step",     # Ästhetik: Zeigt Linien statt Balken (alternativ: "bars")
-    fill=True,          # Füllt die Flächen
-    alpha=0.4           # Setzt die Transparenz
+    hue="Datentyp",
+    bins=range(MIN_LENGTH, MAX_LENGTH + 2), # Exact bins for every integer
+    kde=True,
+    kde_kws={'bw_adjust': 0.5},             # Makes the line follow the data more closely
+    stat="count",                         # Normalizes the Y-axis
+    common_norm=False,
+    element="step",
+    fill=True,
+    alpha=0.4
 )
 
 plt.title(f'Vergleich der Längenverteilung (Gefiltert {MIN_LENGTH}-{MAX_LENGTH} AA)', fontsize=16)
 plt.xlabel('Sequenzlänge (Anzahl Aminosäuren)', fontsize=12)
 plt.ylabel('Anzahl Peptide', fontsize=12)
 plt.xlim(MIN_LENGTH, MAX_LENGTH)
-
+os.makedirs("outputs/amp/analysis", exist_ok=True)
 plt.savefig(full_output_path, dpi=150)
 print("Plot erfolgreich gespeichert.")
