@@ -245,6 +245,278 @@ def plot_global_variance_violin_by_ph(rows: List[Dict[str, Any]], out_dir: Path,
         plt.close(fig)
         print(f"[ok] Wrote violin plot for ph={ph:02d} -> {out_png.name}")
 
+def plot_master_encoding_comparison(rows: List[Dict[str, Any]], out_dir: Path, metric: str = "mcc", target_ph: int = 4) -> None:
+    """
+    Generates the 'Master Comparison' grouped bar chart for a specific noise level.
+    It automatically averages across all datasets (problems) and displays the variance.
+    """
+    if pd is None:
+        return
+    try:
+        import seaborn as sns
+    except ImportError:
+        return
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return
+
+    # Filter for the specific noise level (ph=4 corresponds to ph_04)
+    df_ph = df[df["ph"] == target_ph].copy()
+
+    # We need to map the different encoding variants into a single "Unified_Encoding" column
+    # so that seaborn can group them as adjacent bars.
+    def get_unified_encoding(row):
+        if row["encoding_family"] == "fcgr_raw" and row["res"] == 64:
+            return "fcgr_raw (64x64)"
+        elif row["encoding_family"] == "fcgr_norm" and row["res"] == 64:
+            return "fcgr_norm (64x64)"
+        elif row["encoding_family"] == "ohe":
+            return "OHE"
+        elif row["encoding_family"] == "kmer" and row["encoding_label"] == "kmer_2":
+            return "2-mer"
+        return None
+
+    df_ph["Unified_Encoding"] = df_ph.apply(get_unified_encoding, axis=1)
+    
+    # Drop rows that aren't part of our 4 target encodings
+    df_plot = df_ph.dropna(subset=["Unified_Encoding"]).copy()
+
+    # Sort the samplers so the plot tells a logical story (supervised to unsupervised to baseline)
+    sampler_order = ['nnpu', 'decoy', 'spy', 'class_posterior', 'iforest', 'ocsvm', 'centroid', 'random']
+    sampler_order = [s for s in sampler_order if s in df_plot["sampler"].unique()]
+    
+    encoding_order = ["fcgr_raw (64x64)", "fcgr_norm (64x64)", "2-mer", "OHE"]
+    palette = {
+        "fcgr_raw (64x64)": "#1f77b4", # Blue
+        "fcgr_norm (64x64)": "#d62728", # Red
+        "2-mer": "#7f7f7f",             # Grey
+        "OHE": "#2ca02c"                # Green
+    }
+
+    
+
+    fig, ax = plt.subplots(figsize=(14, 7))
+    
+    # Seaborn barplot automatically calculates the mean across all 'problem' rows 
+    # and generates the error bar (standard deviation)
+    sns.barplot(
+        data=df_plot,
+        x="sampler",
+        y=metric,
+        hue="Unified_Encoding",
+        order=sampler_order,
+        hue_order=encoding_order,
+        palette=palette,
+        errorbar="sd", # Use standard deviation for error bars to match your other plots
+        capsize=0.05,
+        err_kws={'linewidth': 1.5},
+        ax=ax,
+        edgecolor='black',
+        linewidth=1
+    )
+
+    ax.set_title(f"Encoding Efficacy Across Sampling Strategies ($p_h = 0.{target_ph:02d}$)\n(Averaged across all datasets)", 
+                 fontsize=16, fontweight='bold', pad=15)
+    ax.set_xlabel("Sampling Strategy", fontsize=14, fontweight='bold')
+    ax.set_ylabel(f"Average {metric.upper()}", fontsize=14, fontweight='bold')
+    
+    # Force y-axis limit for MCC so it is easily readable
+    if metric == "mcc":
+        ax.set_ylim(-0.05, 1.0)
+    elif metric == "fn_rate":
+        ax.set_ylim(-0.05, 1.0)
+
+    # Move legend outside the plot area
+    plt.legend(title="Feature Encoding", bbox_to_anchor=(1.02, 1), loc='upper left', frameon=False)
+    sns.despine()
+
+    fig.tight_layout()
+    out_png = out_dir / f"ALLPROBLEMS_master_comparison_{metric}_ph{target_ph:02d}.png"
+    fig.savefig(out_png, dpi=300)
+    plt.close(fig)
+    print(f"[ok] Wrote master comparison plot -> {out_png.name}")
+
+
+def plot_resolution_trajectories(rows: List[Dict[str, Any]], out_dir: Path, metric: str = "mcc", target_ph: int = 4) -> None:
+    """
+    Generates an individual resolution trajectory plot for each sampler.
+    Compares fcgr_raw vs fcgr_norm with Resolution on the X-axis.
+    """
+    if pd is None:
+        return
+    try:
+        import seaborn as sns
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return
+
+    # 1. Filter for the specific noise level (e.g., ph_04)
+    df_ph = df[df["ph"] == target_ph].copy()
+
+    # 2. Kick out OHE and K-mer immediately. We only want FCGRs.
+    df_fcgr = df_ph[df_ph["encoding_family"].isin(["fcgr_raw", "fcgr_norm"])].copy()
+    
+    if df_fcgr.empty:
+        print("[warn] No FCGR data found for trajectory plots.")
+        return
+
+    # Ensure resolutions are integers for proper sorting on the X-axis
+    df_fcgr["res"] = df_fcgr["res"].astype(int)
+    
+    # Define color palette: Blue for Raw, Red for Norm
+    palette = {"fcgr_raw": "#1f77b4", "fcgr_norm": "#d62728"}
+    
+    samplers = df_fcgr["sampler"].unique()
+
+    # 3. Loop through each sampler and create its own plot
+    for sampler in samplers:
+        df_sampler = df_fcgr[df_fcgr["sampler"] == sampler]
+        
+        # Set academic theme
+        sns.set_theme(style="whitegrid", context="paper", font_scale=1.5)
+        fig, ax = plt.subplots(figsize=(10, 6))
+        
+        # Draw the line plot. 
+        # errorbar="sd" draws the shaded standard deviation band!
+        sns.lineplot(
+            data=df_sampler,
+            x="res",
+            y=metric,
+            hue="encoding_family",
+            palette=palette,
+            marker="o", # Puts a dot at every resolution point
+            markersize=8,
+            linewidth=2.5,
+            errorbar="sd", 
+            ax=ax
+        )
+        
+        # Formatting
+        ax.set_title(f"Resolution Trajectory: {sampler.upper()} ($p_h = 0.{target_ph:02d}$)", 
+                     fontsize=16, fontweight='bold', pad=15)
+        ax.set_xlabel("FCGR Resolution ($N \\times N$)", fontsize=14, fontweight='bold')
+        ax.set_ylabel(f"Average {metric.upper()}", fontsize=14, fontweight='bold')
+        
+        # Make the X-axis treat resolutions as categorical so they space out evenly 
+        # (Otherwise 256 and 512 squish the lower resolutions together)
+        ax.set_xscale('log', base=2)
+        res_values = sorted(df_sampler["res"].unique())
+        ax.set_xticks(res_values)
+        ax.set_xticklabels([str(r) for r in res_values])
+        
+        if metric == "mcc":
+            ax.set_ylim(-0.05, 1.05)
+        elif metric == "fn_rate":
+            ax.set_ylim(-0.05, 1.05)
+
+        # Legend cleanup
+        handles, labels = ax.get_legend_handles_labels()
+        ax.legend(handles=handles, labels=['Raw Counts', 'Normalized Frequencies'], 
+                  title="FCGR Type", loc='best', frameon=True)
+        
+        sns.despine()
+        fig.tight_layout()
+        
+        # Save the plot
+        out_png = out_dir / f"trajectory_{sampler}_{metric}_ph{target_ph:02d}.png"
+        fig.savefig(out_png, dpi=300)
+        plt.close(fig)
+        
+    print(f"[ok] Wrote {len(samplers)} resolution trajectory plots for metric '{metric}'.")
+
+def plot_combined_resolution_trajectories(rows: List[Dict[str, Any]], out_dir: Path, metric: str = "mcc", target_ph: int = 4) -> None:
+    """
+    Generates a single 2x4 grid image containing the resolution trajectories 
+    for all samplers, comparing fcgr_raw vs fcgr_norm.
+    """
+    if pd is None:
+        return
+    try:
+        import seaborn as sns
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return
+
+    # 1. Filter for the specific noise level (e.g., ph_04)
+    df_ph = df[df["ph"] == target_ph].copy()
+
+    # 2. Keep only FCGRs
+    df_fcgr = df_ph[df_ph["encoding_family"].isin(["fcgr_raw", "fcgr_norm"])].copy()
+    
+    if df_fcgr.empty:
+        print("[warn] No FCGR data found for combined trajectory plot.")
+        return
+
+    # 3. Treat resolution as categorical string to space out X-axis evenly
+    # (Otherwise 128, 256, 512 squish all the lower numbers together)
+    df_fcgr["res"] = df_fcgr["res"].astype(int)
+    df_fcgr = df_fcgr.sort_values(by="res")
+    df_fcgr["res_str"] = df_fcgr["res"].astype(str)
+    
+    # 4. Set academic theme and colors
+    sns.set_theme(style="whitegrid", context="paper", font_scale=1.2)
+    palette = {"fcgr_raw": "#1f77b4", "fcgr_norm": "#d62728"} # Blue = Raw, Red = Norm
+
+    # 5. Draw the FacetGrid
+    # col_wrap=4 ensures a 2x4 grid for our 8 samplers
+    g = sns.relplot(
+        data=df_fcgr,
+        x="res_str",
+        y=metric,
+        hue="encoding_family",
+        col="sampler",
+        col_wrap=4,
+        kind="line",
+        marker="o",
+        markersize=6,
+        linewidth=2,
+        errorbar="sd", # Shaded standard deviation area across datasets
+        palette=palette,
+        height=3.5,
+        aspect=1.2,
+        facet_kws={'sharey': True, 'sharex': True} # Lock axes for fair comparison!
+    )
+
+    # 6. Formatting
+    g.fig.suptitle(f"Resolution Trajectories: FCGR Raw vs. Norm ($p_h = 0.{target_ph:02d}$)\n(Shaded area = SD across datasets)", 
+                   y=1.05, fontsize=16, fontweight='bold')
+    g.set_axis_labels("FCGR Resolution", metric.upper())
+    g.set_titles("{col_name}") # Clean subplot titles
+
+    # Force standard Y-axis limits for specific metrics
+    if metric in ["mcc", "fn_rate", "f1_score"]:
+        for ax in g.axes.flatten():
+            ax.set_ylim(-0.05, 1.05)
+            # Add a slight grid to each subplot
+            ax.grid(True, alpha=0.4)
+
+    # Clean up the legend
+    if g._legend:
+        g._legend.set_title("FCGR Type")
+        # Rename the default labels
+        new_labels = ['Raw Counts', 'Normalized Frequencies']
+        for t, l in zip(g._legend.texts, new_labels):
+            t.set_text(l)
+
+    # Save it
+    out_png = out_dir / f"ALLPROBLEMS_combined_trajectory_{metric}_ph{target_ph:02d}.png"
+    g.savefig(out_png, dpi=300, bbox_inches='tight')
+    plt.close(g.fig)
+    print(f"[ok] Wrote combined trajectory plot -> {out_png.name}")
+
+
 def load_indices(g: h5py.Group) -> Tuple[np.ndarray, np.ndarray]:
     """
     Sampling output subgroups contain:
@@ -904,6 +1176,18 @@ def main() -> None:
 
     plot_global_variance_violin_by_ph(all_rows, OUT_DIR, "mcc")
     plot_global_variance_violin_by_ph(all_rows, OUT_DIR, "fn_rate")
+
+    print("Generating Master Encoding Comparison plots...")
+    plot_master_encoding_comparison(all_rows, OUT_DIR, metric="mcc", target_ph=4)
+    plot_master_encoding_comparison(all_rows, OUT_DIR, metric="fn_rate", target_ph=4)
+
+    print("Generating Resolution Trajectory plots...")
+    plot_resolution_trajectories(all_rows, OUT_DIR, metric="mcc", target_ph=4)
+    plot_resolution_trajectories(all_rows, OUT_DIR, metric="fn_rate", target_ph=4)
+
+    print("Generating Combined Resolution Trajectory plots...")
+    plot_combined_resolution_trajectories(all_rows, OUT_DIR, metric="mcc", target_ph=4)
+    plot_combined_resolution_trajectories(all_rows, OUT_DIR, metric="fn_rate", target_ph=4)
     
     print("[ok] Global plots finished.")
 

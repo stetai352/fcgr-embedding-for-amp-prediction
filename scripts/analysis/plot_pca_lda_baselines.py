@@ -12,7 +12,7 @@ from sklearn.decomposition import PCA
 DATA_ROOT = Path("data/peptidereactor")
 OUT_DIR = Path("outputs/peptidereactor/analysis/pca_analysis")
 
-FCGR_RESOLUTIONS = [5, 8, 16, 64, 128]
+FCGR_RESOLUTIONS = [5, 8, 16, 64, 128, 256, 512]
 COMPARE_NON_FCGR = [("X_kmer_2", "X_ohe")]
 
 def extract_and_flatten(hf: h5py.File, dataset_name: str) -> np.ndarray:
