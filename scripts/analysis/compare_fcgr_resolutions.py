@@ -1136,25 +1136,25 @@ def main() -> None:
 
         rows_problem = aggregate_rows_over_seeds(rows_problem_per_seed)
 
-        out_csv = OUT_DIR / f"{problem}_sampling_report.csv"
+        out_csv = OUT_DIR / f"detailed/{problem}/{problem}_sampling_report.csv"
         save_csv(rows_problem, out_csv)
         print(f"[ok] {problem}: wrote {out_csv}")
 
         plot_fcgr_variant(
             rows_problem,
-            OUT_DIR / f"{problem}_fcgr_raw_metrics.png",
+            OUT_DIR / f"detailed/{problem}/{problem}_fcgr_raw_metrics.png",
             title=f"{problem} — FCGR RAW sampling quality vs resolution (avg over seeds)",
             variant="raw",
         )
         plot_fcgr_variant(
             rows_problem,
-            OUT_DIR / f"{problem}_fcgr_norm_metrics.png",
+            OUT_DIR / f"detailed/{problem}/{problem}_fcgr_norm_metrics.png",
             title=f"{problem} — FCGR NORM sampling quality vs resolution (avg over seeds)",
             variant="norm",
         )
         plot_ohe_kmer(
             rows_problem,
-            OUT_DIR / f"{problem}_ohe_kmer_metrics.png",
+            OUT_DIR / f"detailed/{problem}/{problem}_ohe_kmer_metrics.png",
             title=f"{problem} — OHE + KMER sampling quality (avg over seeds)",
         )
 
@@ -1172,29 +1172,33 @@ def main() -> None:
 
     out_csv_all = OUT_DIR / "ALLPROBLEMS_sampling_report.csv"
     save_csv(all_rows, out_csv_all)
+    hiv_rows = [row for row in all_rows if "hiv" in str(row.get("problem", "")).lower()]
+    nonhiv_rows = [row for row in all_rows if "hiv" not in str(row.get("problem", "")).lower()]
     print(f"[ok] wrote {out_csv_all}")
     print("Generating global variance and trend plots...")
     
-    plot_global_trends_faceted_by_ph(all_rows, OUT_DIR, metric="mcc")
-    plot_global_trends_faceted_by_ph(all_rows, OUT_DIR, metric="fn_rate")
+    plot_global_trends_faceted_by_ph(all_rows, OUT_DIR / "global", metric="mcc")
+    plot_global_trends_faceted_by_ph(all_rows, OUT_DIR / "global", metric="fn_rate")
     
-    plot_global_variance_box(all_rows, OUT_DIR / "ALLPROBLEMS_mcc_boxplot.png", metric="mcc")
-    plot_global_variance_box(all_rows, OUT_DIR / "ALLPROBLEMS_fn_rate_boxplot.png", metric="fn_rate")
+    plot_global_variance_box(all_rows, OUT_DIR / "global/ALLPROBLEMS_mcc_boxplot.png", metric="mcc")
+    plot_global_variance_box(all_rows, OUT_DIR / "global/ALLPROBLEMS_fn_rate_boxplot.png", metric="fn_rate")
 
-    plot_global_variance_violin_by_ph(all_rows, OUT_DIR, "mcc")
-    plot_global_variance_violin_by_ph(all_rows, OUT_DIR, "fn_rate")
+    plot_global_variance_violin_by_ph(all_rows, OUT_DIR / "global", "mcc")
+    plot_global_variance_violin_by_ph(all_rows, OUT_DIR / "global", "fn_rate")
 
     print("Generating Master Encoding Comparison plots...")
     plot_master_encoding_comparison(all_rows, OUT_DIR, metric="mcc", target_ph=4)
     plot_master_encoding_comparison(all_rows, OUT_DIR, metric="fn_rate", target_ph=4)
 
     print("Generating Resolution Trajectory plots...")
-    plot_resolution_trajectories(all_rows, OUT_DIR, metric="mcc", target_ph=4)
-    plot_resolution_trajectories(all_rows, OUT_DIR, metric="fn_rate", target_ph=4)
+    plot_resolution_trajectories(all_rows, OUT_DIR / "detailed", metric="mcc", target_ph=4)
+    plot_resolution_trajectories(all_rows, OUT_DIR / "detailed", metric="fn_rate", target_ph=4)
 
     print("Generating Combined Resolution Trajectory plots...")
     plot_combined_resolution_trajectories(all_rows, OUT_DIR, metric="mcc", target_ph=4)
     plot_combined_resolution_trajectories(all_rows, OUT_DIR, metric="fn_rate", target_ph=4)
+    plot_combined_resolution_trajectories(hiv_rows, OUT_DIR/"hiv_only", metric="mcc", target_ph=4)
+    plot_combined_resolution_trajectories(nonhiv_rows, OUT_DIR/"nonhiv_only", metric="mcc", target_ph=4)
     
     print("[ok] Global plots finished.")
 
