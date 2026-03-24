@@ -14,6 +14,18 @@ outputs/peptidereactor/*/*.pt
 outputs/peptidereactor/analysis/*/*
 */.DS_Store
 .DS_Store
+*.aux
+*.xml
+*.toc
+*.gz
+*.fls
+*.log
+*.bcf
+*.bll
+*.out
+*.bbl
+*.blg
+*.fdb_latexmk
 
 
 # outputs / reports

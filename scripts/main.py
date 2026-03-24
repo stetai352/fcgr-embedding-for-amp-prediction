@@ -294,9 +294,9 @@ def sample_data():
             h5_out = out_dir / f"sampling_{name}.h5"
             done_marker = out_dir / f"sampling_{name}.DONE"
 
-            if done_marker.exists():
-                printv(f"[resume-skip] {problem_name} / {name} already done (.DONE exists)", "info")
-                continue
+            # if done_marker.exists():
+            #     printv(f"[resume-skip] {problem_name} / {name} already done (.DONE exists)", "info")
+            #     continue
 
             params = dict(per_method_params.get(name, {}))
             params.setdefault("unlabeled_pos_hidden", float(hide_levels[0] if hide_levels else 0.0))

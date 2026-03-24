@@ -57,6 +57,205 @@ def iter_seed_ph_groups(hf: h5py.File) -> Iterable[Tuple[int, int, h5py.Group]]:
 
             yield seed, ph, seed_group[ph_key]
 
+# Average rows across problems AND ph levels to create a single summary row per: (sampler, encoding_family, encoding_label, res)
+def aggregate_over_problems(
+    rows: List[Dict[str, Any]],
+    problem_filter: Optional[callable] = None,
+) -> List[Dict[str, Any]]:
+    """"
+    Final grouping:
+      sampler, encoding_family, encoding_label, res
+    """
+
+    if problem_filter is not None:
+        rows = [r for r in rows if problem_filter(r["problem"])]
+
+    if not rows:
+        return []
+
+    key_fields = [
+        "sampler",
+        "encoding_family",
+        "encoding_label",
+        "res",
+    ]
+
+    numeric_fields = [
+        "n_total",
+        "positives_selected",
+        "negatives_selected",
+        "tp",
+        "tn",
+        "fp",
+        "fn",
+        "neg_precision",
+        "fn_rate",
+        "neg_recall",
+        "tn_rate",
+        "mcc",
+        "purity_gain",
+        "f1_score",
+        "informedness",
+    ]
+
+    buckets = {}
+    for r in rows:
+        key = tuple(r.get(k) for k in key_fields)
+        buckets.setdefault(key, []).append(r)
+
+    out = []
+    for key, rr in buckets.items():
+        row_out = {k: v for k, v in zip(key_fields, key)}
+
+        row_out["n_problems"] = len({x["problem"] for x in rr})
+        row_out["n_ph"] = len({x["ph"] for x in rr})
+
+        for nf in numeric_fields:
+            vals = [float(x[nf]) for x in rr if x.get(nf) is not None]
+            row_out[nf] = float(np.mean(vals)) if vals else None
+
+        # dummy ph so plotting code doesn't break
+        row_out["ph"] = None 
+
+        out.append(row_out)
+
+    return out
+
+# Average rows across problems but keep ph levels separate
+def aggregate_over_problems_keep_ph(
+    rows: List[Dict[str, Any]],
+    problem_filter=None,
+):
+
+    if problem_filter is not None:
+        rows = [r for r in rows if problem_filter(r["problem"])]
+
+    key_fields = [
+        "sampler",
+        "ph",
+        "encoding_family",
+        "encoding_label",
+        "res",
+    ]
+
+    numeric_fields = [
+        "n_total",
+        "positives_selected",
+        "negatives_selected",
+        "tp",
+        "tn",
+        "fp",
+        "fn",
+        "neg_precision",
+        "fn_rate",
+        "neg_recall",
+        "tn_rate",
+        "mcc",
+        "purity_gain",
+        "f1_score",
+        "informedness",
+    ]
+
+    buckets = {}
+    for r in rows:
+        key = tuple(r.get(k) for k in key_fields)
+        buckets.setdefault(key, []).append(r)
+
+    out = []
+    for key, rr in buckets.items():
+        row_out = {k: v for k, v in zip(key_fields, key)}
+
+        row_out["n_problems"] = len({x["problem"] for x in rr})
+
+        for nf in numeric_fields:
+            vals = [float(x[nf]) for x in rr if x.get(nf) is not None]
+            row_out[nf] = float(np.mean(vals)) if vals else None
+
+        out.append(row_out)
+
+    return out
+
+def plot_global_comparison_fcgr(all_sets, out_png: Path, title: str, variant: str):
+    """
+    Plot ALL vs HIV vs NON_HIV in one figure.
+    """
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+
+    fam = f"fcgr_{variant}"
+
+    rows = []
+    for name, rr in all_sets.items():
+        for r in rr:
+            if r.get("encoding_family") == fam and r.get("res") is not None:
+                rows.append({**r, "group": name})
+
+    if not rows:
+        return
+
+    samplers = sorted({r["sampler"] for r in rows})
+    ph_levels = sorted({int(r["ph"]) for r in rows})
+    res_levels = sorted({int(r["res"]) for r in rows})
+    groups = ["ALL", "HIV", "NON_HIV"]
+
+    x_pos = {res: i for i, res in enumerate(res_levels)}
+    x_ticks = list(range(len(res_levels)))
+    x_ticklabels = [str(r) for r in res_levels]
+
+    metrics = [
+        ("neg_precision", "RN purity (neg_precision)"),
+        ("fn_rate", "RN contamination (fn_rate)"),
+        ("neg_recall", "Negative recall (neg_recall)"),
+        ("mcc", "MCC (mcc)"),
+        ("purity_gain", "Purity gain over baseline"),
+        ("f1_score", "F1 score"),
+        ("informedness", "Informedness"),
+    ]
+
+    n_rows = len(metrics)
+    n_cols = len(samplers)
+
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(4 * n_cols, 3 * n_rows), squeeze=False)
+
+    for col, sampler in enumerate(samplers):
+        for row_i, (metric_key, metric_label) in enumerate(metrics):
+            ax = axes[row_i][col]
+
+            for group in groups:
+                rr = [
+                    r for r in rows
+                    if r["sampler"] == sampler and r["group"] == group
+                ]
+
+                for ph in ph_levels:
+                    rr_ph = [r for r in rr if r["ph"] == ph]
+                    rr_ph = sorted(rr_ph, key=lambda x: x["res"])
+
+                    if not rr_ph:
+                        continue
+
+                    xs = [x_pos[int(x["res"])] for x in rr_ph]
+                    ys = [float(x[metric_key]) for x in rr_ph]
+                    if ph is None:
+                        label_str = f"{group} (avg ph)"
+                    else:
+                        label_str = f"{group} ph{int(ph):02d}"
+
+                    ax.plot(xs, ys, marker="o", label=label_str)
+
+            ax.set_xticks(x_ticks)
+            ax.set_xticklabels(x_ticklabels)
+            ax.grid(True, alpha=0.3)
+
+            if row_i == 0:
+                ax.set_title(sampler)
+            if col == 0:
+                ax.set_ylabel(metric_label)
+
+    _legend_once(fig)
+    fig.suptitle(title)
+    fig.tight_layout()
+    fig.savefig(out_png, dpi=200)
+    plt.close(fig)
 
 def calculate_mcc(tp: int, tn: int, fp: int, fn: int) -> float:
     numerator = (tp * tn) - (fp * fn)
@@ -708,14 +907,9 @@ def iter_encoding_subgroups(ph_group: h5py.Group) -> Iterable[Tuple[str, Optiona
 # Aggregation over seeds
 # ============================================================
 def aggregate_rows_over_seeds(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """
-    Average all numeric fields across seeds for each:
-      (problem, orig_file, file, sampler, ph, encoding_family, encoding_label, res)
+    
+    #Average all numeric fields across seeds for each: (problem, orig_file, file, sampler, ph, encoding_family, encoding_label, res)
 
-    Adds:
-      - n_seeds
-      - seeds
-    """
     if not rows:
         return []
 
@@ -1064,6 +1258,7 @@ def main() -> None:
     # ----------------------------
     # DEFAULT CONFIG (edit here)
     # ----------------------------
+    
     OUT_ROOT = Path("outputs/peptidereactor/sampling")
     DATA_ROOT = Path("data")
     OUT_DIR = Path("outputs/peptidereactor/analysis")
@@ -1075,6 +1270,9 @@ def main() -> None:
     # Setup
     # ----------------------------
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    
+    def is_hiv_problem(problem_name: str) -> bool:
+        return "hiv" in problem_name.lower()
 
     problem_dirs = find_problem_dirs(OUT_ROOT, DATA_ROOT)
     if not problem_dirs:
@@ -1201,6 +1399,87 @@ def main() -> None:
     plot_combined_resolution_trajectories(nonhiv_rows, OUT_DIR/"nonhiv_only", metric="mcc", target_ph=4)
     
     print("[ok] Global plots finished.")
+
+    # creating global reports comparing HIV vs NON_HIV problems, averaged across all seeds and problems in each category
+    global_sets = {
+        "ALL": lambda p: True,
+        "HIV": lambda p: is_hiv_problem(p),
+        "NON_HIV": lambda p: not is_hiv_problem(p),
+    }
+    rows_all = aggregate_over_problems(all_rows, lambda p: True)
+    rows_hiv = aggregate_over_problems(all_rows, is_hiv_problem)
+    rows_non = aggregate_over_problems(all_rows, lambda p: not is_hiv_problem(p))
+
+    all_sets = {
+        "ALL": rows_all,
+        "HIV": rows_hiv,
+        "NON_HIV": rows_non,
+    }
+
+    plot_global_comparison_fcgr(
+        all_sets,
+        OUT_DIR / "GLOBAL_COMPARISON_fcgr_raw.png",
+        "Global comparison — FCGR RAW",
+        "raw",
+    )
+
+    plot_global_comparison_fcgr(
+        all_sets,
+        OUT_DIR / "GLOBAL_COMPARISON_fcgr_norm.png",
+        "Global comparison — FCGR NORM",
+        "norm",
+    )
+    
+    # now also comparing ph levels 
+
+    rows_all_ph = aggregate_over_problems_keep_ph(all_rows, lambda p: True)
+    rows_hiv_ph = aggregate_over_problems_keep_ph(all_rows, is_hiv_problem)
+    rows_non_ph = aggregate_over_problems_keep_ph(all_rows, lambda p: not is_hiv_problem(p))
+
+    plot_fcgr_variant(
+        rows_all_ph,
+        OUT_DIR / "ALL_PROBLEMS_PH_fcgr_raw.png",
+        "All problems — FCGR RAW (avg over problems, PH comparison)",
+        "raw",
+    )
+
+    plot_fcgr_variant(
+        rows_hiv_ph,
+        OUT_DIR / "HIV_PROBLEMS_PH_fcgr_raw.png",
+        "HIV problems — FCGR RAW (avg over problems, PH comparison)",
+        "raw",
+    )
+
+    plot_fcgr_variant(
+        rows_non_ph,
+        OUT_DIR / "NON_HIV_PROBLEMS_PH_fcgr_raw.png",
+        "Non-HIV problems — FCGR RAW (avg over problems, PH comparison)",
+        "raw",
+    )
+
+    plot_fcgr_variant(
+        rows_all_ph,
+        OUT_DIR / "ALL_PROBLEMS_PH_fcgr_norm.png",
+        "All problems — FCGR NORM (avg over problems, PH comparison)",
+        "norm",
+    )
+
+    plot_fcgr_variant(
+        rows_hiv_ph,
+        OUT_DIR / "HIV_PROBLEMS_PH_fcgr_norm.png",
+        "HIV problems — FCGR NORM (avg over problems, PH comparison)",
+        "norm",
+    )
+
+    plot_fcgr_variant(
+        rows_non_ph,
+        OUT_DIR / "NON_HIV_PROBLEMS_PH_fcgr_norm.png",
+        "Non-HIV problems — FCGR NORM (avg over problems, PH comparison)",
+        "norm",
+    )
+    
+
+    print(f"[ok] wrote global report")
 
 
 if __name__ == "__main__":

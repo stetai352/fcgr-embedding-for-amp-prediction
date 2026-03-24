@@ -1,0 +1,156 @@
+\chapter{Basics} \label{ch:Basics}
+% In diesem Kapitel werden alle relevanten Hintergrundinformationen transportiert.
+% Es werden alle sp¨ater verwendete Methoden und alle Formeln, die sp¨ater
+% Anwendung finden, erkl¨art. In diesem Teil sollte alles stehen, was der/die
+% Leser*in an Grundwissen ben¨otigt um den folgenden Teil nachvollziehen zu
+% k¨onnen. Als Ausgangslage darf dazu der Wissensstand eines/einer Studierenden
+% angenommen werden, die die Vorlesung Mustererkennung/Computervision
+% geh¨ort hat.
+
+
+
+This chapter introduces the theoretical foundations and background concepts
+required to understand the subsequent methodology and experiments. It covers
+the biological context of antimicrobial peptides, the machine learning setting
+of positive-unlabeled learning, sequence encoding techniques with a focus on
+Frequency Chaos Game Representation (FCGR), and fundamental evaluation concepts.
+The assumed background corresponds to that of a student familiar with basic
+machine learning and pattern recognition.
+
+\section{Antimicrobial Peptides}
+
+Antimicrobial peptides (AMPs) are short protein sequences that form a key part of
+the innate immune system. They typically consist of 5--100 amino acids and act by
+interacting with microbial membranes or intracellular targets. Despite their
+functional diversity, AMPs share several common properties, such as enrichment
+of positively charged residues, amphipathic structures, and specific length
+distributions.
+
+From a computational perspective, AMPs form a challenging classification
+problem. While experimentally validated AMPs can be reliably labeled as positive,
+the absence of antimicrobial annotations does not imply inactivity. As a result,
+AMP datasets are inherently incomplete and affected by labeling uncertainty,
+which motivates learning paradigms beyond standard supervised classification.
+
+\section{Sequence Classification in Bioinformatics}
+
+Protein sequence classification aims to assign functional labels to amino acid
+sequences based solely on their symbolic representation. Since machine learning
+models require numerical input, sequences must first be transformed into fixed-
+dimensional feature representations.
+
+Common approaches include:
+\begin{itemize}
+    \item Position-based encodings (e.g.\ One-Hot Encoding)
+    \item Composition-based encodings (amino acid frequencies)
+    \item Physicochemical feature vectors
+    \item Image-based encodings such as Chaos Game Representation
+\end{itemize}
+
+Each encoding introduces inductive biases and trades off locality, global
+structure, and interpretability. In this work, we focus on encodings that preserve
+both local and global sequence patterns while remaining compatible with standard
+machine learning models.
+
+\section{Positive-Unlabeled Learning}
+
+\subsection{Problem Definition}
+
+In classical binary classification, a dataset consists of labeled positive and
+negative examples. In contrast, positive-unlabeled (PU) learning assumes access
+to a set of labeled positives $P$ and a large unlabeled set $U$, which contains an
+unknown mixture of positive and negative samples.
+
+Formally, let $X$ denote the input space and $Y \in \{0,1\}$ the true label. In PU
+learning, the observed label $S \in \{0,1\}$ indicates whether a sample is labeled,
+with
+\[
+P(S=1 \mid Y=1) = c,\quad P(S=1 \mid Y=0) = 0,
+\]
+where $c$ denotes the probability that a positive sample is labeled. All negative
+samples are unlabeled by definition.
+
+\subsection{Challenges}
+
+The main challenges in PU learning are:
+\begin{itemize}
+    \item The absence of verified negative labels
+    \item Unknown class prior $\pi = P(Y=1)$
+    \item Sensitivity to sampling and threshold parameters
+\end{itemize}
+
+Naively treating unlabeled samples as negative introduces bias, while discarding
+them wastes information. PU learning methods aim to overcome this by estimating
+class priors, identifying reliable negatives, or optimizing loss functions under
+label uncertainty.
+
+\section{Negative Sampling Strategies}
+
+Negative sampling refers to the construction of a surrogate negative dataset from
+unlabeled data. Common strategies include:
+
+\begin{itemize}
+    \item \textbf{Random sampling:} selecting unlabeled samples uniformly
+    \item \textbf{Confidence-based sampling:} labeling samples as negative if a
+    classifier assigns sufficiently low positive probability
+    \item \textbf{Outlier detection:} identifying samples far from the positive
+    distribution
+    \item \textbf{Synthetic sampling:} generating artificial negatives using
+    interpolation methods such as SMOTE
+\end{itemize}
+
+Each strategy implicitly defines a notion of similarity or dissimilarity to the
+positive class. The quality of the generated negative samples directly influences
+subsequent training and evaluation, making parameter selection a central concern.
+
+\section{Chaos Game Representation}
+
+\subsection{Chaos Game Representation (CGR)}
+
+Chaos Game Representation (CGR) maps symbolic sequences to points in a geometric
+space by iteratively moving towards symbol-specific anchor points. For biological
+sequences, this produces fractal-like structures that encode both local and
+global sequence properties.
+
+Originally developed for DNA sequences, CGR has been extended to protein
+sequences by arranging amino acids on regular polygons.
+
+\subsection{Frequency Chaos Game Representation (FCGR)}
+
+Frequency Chaos Game Representation (FCGR) discretizes the CGR point cloud into a
+fixed-resolution grid and counts point frequencies per cell. The result is a
+matrix $M \in \mathbb{R}^{r \times r}$, where $r$ denotes the resolution.
+
+FCGR offers several advantages:
+\begin{itemize}
+    \item Fixed-size representation independent of sequence length
+    \item Compatibility with image-based and vector-based models
+    \item Preservation of multi-scale sequence patterns
+\end{itemize}
+
+In this work, FCGR matrices are flattened for classical machine learning models,
+but can equivalently be treated as images for convolutional architectures.
+
+\section{Class Imbalance and Evaluation Metrics}
+
+Finally, we would like to evaluate our results using the following metrics.
+\begin{itemize}
+    \item True Positive Rate (TPR) and False Positive Rate (FPR)
+    \item Precision and Recall
+    \item Receiver Operating Characteristic (ROC) curves
+    \item Area Under the ROC Curve (AUC)
+\end{itemize}
+
+However, this is not easy to do in our use-case. AMP datasets are often described as imbalanced because there are no verified negative samples. Demonstrating that a peptide has no antimicrobial activity would require testing it against all relevant organisms, strains, concentrations, and conditions, which is an unrealistic experimental requirement. As a result, sequences not labeled as AMPs should be regarded as unlabeled rather than true negatives.
+
+This setting is therefore better treated as a positive–unlabeled (PU) learning problem instead of a standard binary classification task. Evaluation metrics that assume reliable negative labels must be interpreted carefully. For instance, the False Positive Rate relies on the presence of confirmed negatives, and ROC curves and AUC values assume a clearly defined negative class; if the unlabeled set contains undiscovered AMPs, these measures can give an overly optimistic impression of performance. Precision is also influenced by the unknown number of hidden positives.
+
+Consequently, reported performance reflects how well the model distinguishes labeled AMPs from unlabeled sequences, not how well it separates active from definitively inactive peptides. Validation should therefore include controlled benchmark datasets where negatives are defined based on standardized experimental assays, while acknowledging that such labels remain context-dependent rather than absolute proof of non-effectiveness.
+
+\section{Summary}
+
+This chapter introduced the biological background of antimicrobial peptides, the
+machine learning framework of positive-unlabeled learning, and the encoding and
+sampling concepts used throughout this work. Together, these foundations enable
+a systematic investigation of negative sample generation and parameter selection
+under labeling uncertainty, which is addressed in the following chapters.
