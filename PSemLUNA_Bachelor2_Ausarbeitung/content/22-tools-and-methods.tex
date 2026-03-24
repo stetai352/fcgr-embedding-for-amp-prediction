@@ -1,0 +1,448 @@
+\chapter{Tools and Methods} \label{ch:tools_and_methods}
+
+
+
+\section{Tools}\label{tools}
+% Es bietet sich auch hier an in tabellarischer Form alle verwendeten Materialien
+% zu listen, also Software, Pakete (mit Versionsnummer), Datenbanken bzw.
+% vorhandene Datens¨atze, ggf. auch Hardwarekomponenten sollten diese f¨ur
+% die Arbeit relevant sein. Trotzdem sollte die Tabelle auch im Fließtext
+% erkl¨art werden. Genutzte Datens¨atze sollten kurz beschrieben und ggfs. f¨ur
+% die Bearbeitung wichtige Eigenschaften dargestellt werden.
+
+This section describes the software tools, libraries, datasets, and execution
+environment used throughout this project. The goal is to ensure full
+reproducibility of all experiments related to positive--unlabeled (PU) learning,
+negative sampling strategies, optimization procedures, and encoding comparisons.
+All core components are implemented in Python and operate on a unified
+\texttt{HDF5}-based data format.
+
+\subsection{Software and Libraries}
+
+Table~\ref{tab:tools_software} summarizes the main software components used in the
+project. Standard scientific Python libraries are employed for numerical
+computations and data handling, while machine learning libraries provide
+implementations of PU-learning baselines, outlier detection methods, and neural
+models. Feature encodings (FCGR and One-Hot) are generated directly in Python.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{0.24\linewidth} p{0.18\linewidth} p{0.50\linewidth}}
+\hline
+\textbf{Tool / Package} & \textbf{Version} & \textbf{Purpose in this work} \\
+\hline
+Python & 3.x & Main implementation language for preprocessing, sampling, training, and evaluation \\
+\texttt{numpy} & $\geq$1.24 & Numerical operations, array processing, FCGR matrix handling \\
+\texttt{pandas} & $\geq$2.0 & Tabular data handling, experiment logs, metadata management \\
+\texttt{h5py} & $\geq$3.0 & Storage of datasets in \texttt{.h5} format (\texttt{X}, \texttt{X\_ohe}, \texttt{y}, \texttt{seqs}) \\
+\texttt{scikit-learn} & $\geq$1.3 & Baseline models (SVM, One-Class SVM, Isolation Forest), metrics, preprocessing \\
+\texttt{xgboost} & $\geq$2.0 & PU scoring and selection of reliable negatives via quantile-based thresholds \\
+\texttt{PyTorch} & $\geq$2.0 & Neural models and nnPU-based optimization experiments \\
+\texttt{imbalanced-learn} & $\geq$0.10 & Balancing strategies such as \texttt{SMOTE} in feature space \\
+\texttt{optuna} & (optional) & Bayesian hyperparameter optimization and parameter sensitivity analysis \\
+\texttt{matplotlib} & $\geq$3.5 & Visualization of score distributions, optimizer behavior, and variance analyses \\
+\texttt{seaborn} & (optional) & Statistical visualization of distributions and comparisons \\
+\texttt{tqdm} & (optional) & Progress monitoring for long-running preprocessing steps \\
+\hline
+\end{tabular}
+\caption{Software and libraries used in the project. Exact versions are fixed via
+\texttt{requirements.txt} to ensure reproducibility.}
+\label{tab:tools_software}
+\end{table}
+
+\subsection{FCGR and Encoding Implementations}
+
+All sequence encodings are generated directly in Python. In particular, we use a
+custom Python implementation inspired by the FCGR-KAOS approach, adapted to our
+data structures and experimental requirements. This implementation computes
+Frequency Chaos Game Representation (FCGR) matrices directly from peptide
+sequences and stores them in \texttt{HDF5} containers for efficient downstream
+processing.
+
+In addition to FCGR, One-Hot Encoding (OHE) representations are generated to
+evaluate the transferability of sampling and optimization strategies across
+different feature spaces.
+
+\subsection{Codebase and Core Scripts}
+
+The experimental pipeline is organized into modular scripts, each responsible
+for a well-defined processing step:
+
+\begin{itemize}
+    \item \texttt{build\_fcgr\_h5\_kaos.py}: Python implementation of FCGR generation
+    (KAOS-style) and construction of unified \texttt{HDF5} datasets.
+    \item \texttt{generate\_ohe.py}: Creation of One-Hot Encoding representations
+    stored alongside FCGR features.
+    \item \texttt{sampling.py}: Implementation and comparison of negative sampling
+    strategies, including PU-based and outlier-based approaches.
+    \item \texttt{pu\_on\_h5.py}: Reference pipeline for PU learning on \texttt{HDF5}
+    datasets using model confidence scores.
+    \item \texttt{smote.py}: Synthetic oversampling (SMOTE) applied to flattened
+    FCGR matrices to improve class balance.
+    \item \texttt{compare\_sampling.py}: Quantitative comparison of sampling
+    strategies across parameter settings.
+    \item \texttt{analyse\_h5.py}: Analysis utilities for inspecting datasets,
+    score distributions, and intermediate results.
+    \item \texttt{compare\_length.py}: Investigation of length bias and its effect
+    on feature distributions and model behavior.
+    \item \texttt{elkan\_noto\_pi.py}: Estimation of the class prior $\pi$ following
+    the Elkan--Noto method.
+    \item \texttt{elkan\_noto\_visualization.py}: Visualization of Elkan--Noto
+    estimates and their sensitivity to hidden positive fractions.
+\end{itemize}
+
+\subsection{Datasets}
+
+The project operates on peptide sequence datasets originating from curated
+biological databases. Since verified negative examples (non-AMPs) are largely unavailable in a real-world discovery context,negative samples are generated using Positive-Unlabeled (PU) learning techniques and complementary sampling strategies.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{p{0.32\linewidth} p{0.60\linewidth}}
+\hline
+\textbf{Dataset / Source} & \textbf{Description and usage} \\
+\hline
+COMPASS (AMP) & Positive primary samples: experimentally validated antimicrobial peptides. \\
+UniProtKB/Swiss-Prot (reviewed) & Unlabeled primary pool: reviewed protein sequences excluding AMP-related keywords, used as unlabeled set ($U$) for PU learning. \\
+Peptidereactor \cite{PeptideReactorData} & Benchmarking sandbox: 29 curated, fully labeled binary datasets used to establish a gound truth for evaluating PU sampling strategies\\
+Internal HDF5 artifacts & Unified storage of features (FCGR, OHE, k-mers), labels, sequences and metadata across all experiments. \\
+\hline
+\end{tabular}
+\caption{Datasets and internal data representations used in this work.}
+\label{tab:tools_datasets}
+\end{table}
+
+\subsection{Execution Environment}
+Computationally intensive steps including FCGR construction, repeated hyperparameter optimization via Optuna (interleaved grid search and interval nesting), and training of PU models on high-dimensional feature representations, where done on the PALMA II cluster of the university of Münster. GPU acceleration is optional and
+primarily used for PyTorch-based nnPU models, while most baseline experiments
+(XGBoost, SVMs, Isolation Forests) are executed efficiently on CPU.
+
+
+\section{Methods} \label{methods}
+% Der Methodenteil der Arbeit sollte Folgendes genau beschreiben:
+% • Was wurde gemacht? Hier muss die Theorie hinter den verwendeten
+% Methoden erkl¨art werden. Die Methoden sind die Algorithmen usw.,
+% die f¨ur die Erstellung der Ergbnisse, also zur Beatwortung einer Forschungsfrage
+% benutzt wurden.
+% • Wie wurde vorgegangen um die Aufgabenstellung zu bearbeiten?
+% Folgende Dinge sind ggfs. auch interessant, in unserem Falle aber vermutlich
+% weniger umfangreich:
+% • Wie wurde eine bestimmte Software implementiert? (Wie ist diese
+% aufgebaut?) Das ist nur interessant, wenn es Besonderheiten bei der
+% Implementierun gab wie z.B. Laufzeitverbesserungen durch Restrukturierung
+% eines Algorithmus.
+% • Welche Software-Pakete kamen wo zum Einsatz?
+
+
+
+This section describes the methodological approach used to address the problem of
+negative sample generation and parameter selection in Positive-Unlabeled (PU)
+learning for antimicrobial peptide (AMP) prediction. The objective is to
+identify robust sampling strategies and optimization parameters that can be
+transferred to real-world AMP datasets, where reliable negative labels are not
+available.
+
+\subsection{Overall Workflow}
+
+The project followed an iterative, data-driven workflow consisting of four main
+phases:
+
+\begin{enumerate}
+    \item Dataset Integration: Establishment of the dual-dataset architecture (benchmark suite and a real-world discovery pool)
+    \item Sequence Preprocessing and feature analysis: Rigorous data hygiene, encodings and baseline dimensionality reduction
+    \item Benchmarking and Sampling: Evaluation of PU sampling strategies against a known ground truth
+    \item Transfer and Application: Extrapolation of the most robust sampling algorithms and hyperparameters to the primary dataset
+\end{enumerate}
+
+This dual-architecture approach allowed us to first validate the PU-learning assumptions in a controlled environment with known ground truth, before transferring it to the unlabeled reality of our primary biological database.
+
+\subsection{Dataset Collection}
+
+As a starting point, we introduced the COMPASS dataset, consisting of a collection from AMP-related datasets from curated biological
+sources. Experimentally validated antimicrobial peptides were treated as the
+positive class, while UniProtKB/Swiss-Prot (reviewed) served as a large unlabeled peptide databases. Already AMP-classified peptides were removed with the key: NOT (keyword:KW-0078) AND (reviewed:true) NOT(keyword:KW-0211).
+
+To empirically validate the sampling strategies, during the later stages of the project, an additional dataset (Peptidereactor). Comprising about 50 fully labeled AMP related classification tasks, of which we decided to integrate 29 suiting datasets in our project. This dataset collection enabled controlled experiments in which PU-learning assumptions could be tested against ground truth labels, evaluating their robustness against various metrics before being applied to the primary dataset.
+
+\subsection{Preprocessing and Label Extraction}
+
+All peptide sequences in our primary dataset underwent a standardized preprocessing pipeline prior to
+feature extraction. This included:
+
+\begin{itemize}
+    \item Removal of invalid characters: Sequences containing ambiguous or unidentified amino acid symbols (e.g. 'X', 'Y') were excluded
+    \item Length filtering:  A strict upper bound of 100 amino acids was applied, isolating the peptides from larger proteins
+    \item Deduplication: Removal of identical sequences within and across datasets
+\end{itemize}
+
+For AMP datasets, antimicrobial activity labels were extracted based on database
+annotations and keyword filtering. Sequences without reliable antimicrobial
+annotations were treated as unlabeled, reflecting the typical PU-learning
+setting encountered in real AMP prediction tasks.
+Furthermore, standard redundancy reduction (clustering by sequence similarity) was explicitly omitted from the pipeline. Highly homologous sequences were retained across the datasets -  specifically regarding the preservation of "hard negatives" - are elaborated upon in the discussion \todo{Add reference}
+
+\subsection{Feature Encoding}
+
+Each peptide sequence was transformed into numerical representations suitable
+for machine learning. The primary encoding used throughout the project is the
+Frequency Chaos Game Representation (FCGR), computed using a custom Python
+implementation adapted from the FCGR-KAOS approach. FCGR encodes sequence
+composition and local $k-mer$ patterns into fixed-size fractal matrices(e.g. 8x8, 64x64), enabling direct
+application of standard classifiers and dimensionality reduction strategies.
+
+Crucially, to address the inherent length variability of the peptide sequences - especially in the AMP dataset, both raw frequency counts and normalized FCGR matrices were generated. By applying L1 normalization (constraining the sum of the matrix to 1), the FCGR matrix is mathematically decoupled from the peptide length.
+Let $C$ be a raw FCGR matrix of dimension $2^k \times 2^k$ where $k$ is the k-mer length, with each element $c_{i,j}$ being an absolute count for a specific k-mner. The L1 normalized matrix $\hat{C}$ is computed by dividing each element by the total sum of all k-mer counts within the sequence. To prevent division-by-zero errors, an practically zero epsilon term ($\epsilon = 10^{-12}$) was introduced to the denominator:
+\begin{equation}
+    \hat{c}_{i,j} ) \frac{c_{i,j}}{\max\left(\sum_{m=1}^{2^k} \sum_{n=1}^{2^k} c_{m,n}, \epsilon\right)}
+\end{equation}
+This transformation strictly constrains the sum of the matrix to 1 = $\|\hat{C}\|_1$, effectively converting absolute counts into relative frequencies, forming a density map. This ensures classifiers to true biological variance, rather than sorting sequences by their physical size. 
+
+For baseline comparison and transferability analysis, One-Hot Encoding (OHE) and flat k-mer frequency vectors were also
+generated for selected experiments. All encodings were subsequently stored in a unified 
+\texttt{HDF5} format to ensure high-performance I/O operations as well as consistency across sampling and evaluation steps.
+\begin{comment}
+
+
+\subsection{Early Sampling and Classification Experiments}
+
+Initial experiments focused on exploring the behavior of different sampling and
+classification strategies under PU conditions. Several approaches were evaluated,
+including:
+
+\begin{itemize}
+    \item PU-learning methods based on classifier confidence scores
+    \item Quantile-based selection of reliable negatives
+    \item Outlier-detection-based approaches
+    \item Class balancing techniques such as SMOTE
+\end{itemize}
+
+These early experiments served to identify failure modes, sensitivity to
+hyperparameters, and systematic biases (e.g.\ length bias) inherent to AMP
+datasets. They also motivated the need for a more principled parameter analysis.
+\end{comment}
+
+\subsection{Simulation of the PU Environment}
+To rigorously evaluate Positive-Unlabeled (PU) sampling strategies, the fully labeled $Peptidereactor$ \cite{PeptideReactorData} datasets were systematically modified to simulate the conditions of real-world, unverified biological databases. In the primary AMP dataset, the true proportion of hidden AMPs residing within the unlabeled pool, the class prior $\pi$, is unknown. Estimations following the method by Elkan and Noto \cite{Elkan2008} suggest a highly imbalanced distribution, with hidden positives accounting for approximately 2\%--3\% of the unlabeled set\todo{real elkan noto result}. To reflect this biological realtiy, we focused on exclusively plausible contamination range(e.g. $p_h<0.15$, rather then blindly stress testing. 
+The simulation was achieved through the introduction of a mathematical "Hide-Level" parameter ($p_{h}$). The $p_h$ parameter dictates the exact proportion of true positive samples that have their labels stripped and subsequently injected into the negative pool to act as hidden decoys.
+
+Let $P_{true}$ represent the set of all experimentally validated positive samples, and $N_{true}$ represent the set of all true negative samples in a given benchmark dataset. The Unlabeled set is constructed by combining all true negatives with a specific subset of masked positives ($P_{hidden} \subset P_{true}$), such that $U = N_{true} \cup P_hidden$.
+
+To precisely achieve the contamination level $p_h$, the exact number of positive samples to be moved into to $U$ is mathematically described as:
+\begin{equation}
+    |P_{hidden}| = \left\lfloor \frac{p_h}{\max(1 - p_h, \epsilon)} \cdot |N_{true}| \right\rceil
+\end{equation}
+where $\epsilon = 10^{-12}$ prevents division-by-zero.
+To prevent the collapse of the remaining Positive set ($P$), the algorithm guarantees that a minimum number of positives defined as $\max(20, \lfloor 0.10 \cdot |P_{true}| \rceil)$, always remains in $P$ to provide the classifiers with a stable initial decision boundary.
+
+By iteratively evaluating the sampling models across the target spectrum, the pipeline precisely identifies which algorithms strategy performs best and stay robust across all $p_h$ values.
+\begin{comment}
+\subsection{Controlled Validation Using Labeled Data}
+
+To disentangle dataset-specific effects from methodological artifacts, the
+Peptidereactor dataset was used as a controlled benchmark with known positive and
+negative labels. Artificial PU scenarios were created by hiding a fraction of
+positive labels and treating them as unlabeled.
+
+This setup enabled direct evaluation of sampling strategies and optimization
+parameters by comparing generated negative samples against the true labels. In
+particular, we analyzed:3
+
+\begin{itemize}
+    \item Stability of optimizer-selected parameters
+    \item Sensitivity to class prior assumptions
+    \item Transferability of parameters across datasets and encodings
+    \item Agreement between PU-based estimates (e.g.\ Elkan--Noto) and ground truth
+\end{itemize}
+
+Insights gained from this controlled setting were then used to guide parameter
+choices for the real AMP datasets, where ground truth negatives are unavailable.
+
+\end{comment}
+
+
+\subsection{Positive-Unlabeled Sampling Strategies}\label{sec:sampling_strategies}
+
+\todo{papers for all the strategies}
+
+A central component of this work is the generation of a surrogate reliable negative set (RN)
+from unlabeled data under PU assumptions. Rather than relying on a single heuristic, multiple algorithmic stategies were implemented. Despite their algorithmic differences, all sampling
+methods produce \emph{reliable negatives} (RN) by ranking unlabeled samples
+according to a method-specific score and selecting the most negative-like subset.
+Most strategies follow a shared quantile-selection scheme: each unlabeled sample $\mathbf{x}\in U$ is assigned a method specific negative-likelihood score $s(\mathbf{x})$. Samples are subsequently ranked and a threshold is applied to select the most negative subset.
+Let $q_rn \in (0,1)$ represent the selection quantile. The number of selected RN $k$ is mathematically defined as:
+\begin{equation}
+k = \max\left(k_{min}, \lceil q_{rn} \cdot |U| \rceil\right)
+\end{equation}
+where $k_{min}$ is a strictly enforced lower bound to prevent degenerate, empty selections on very sparse datasets. 
+
+The specific scoring algorithms $s(\mathbf{x})$ for each implemented strategy are defined as follows:
+Each method outputs a new dataset consisting of the
+remaining labeled positives $P$ and the selected reliable negatives $RN\subset U$
+stored in a unified \texttt{HDF5} format.
+
+\subsubsection{Random Unlabeled Sampling (\texttt{random})}
+As a fundamental baseline, negatives are sampled uniformly at random from the unlabeled pool without scoring:
+\[
+RN \sim \text{Uniform}(U).
+\]
+This approach does not attempt to resolve label noise and serves purely as a statistical control to measure the difficulty of the baseline classification task.
+
+\subsubsection{Centroid Distance Sampling (\texttt{centroid})}
+This geometric strategy assumes that true positives form a dense cluster in feature space. The spacial centroid $c$ of the positive set is calculated as:
+\begin{equation}
+\mathbf{c} = \frac{1}{|P|} \sum_{x \in P} x
+\end{equation}
+Each unlabeled sample is scored based on its squared Euclidean distance
+$d^2(\mathbf{x},\mathbf{c})$ form the centroid. Samples far away from the positive centroid are
+assumed to be more likely negative. In our implementation, the score is defined
+as $s(\mathbf{x})=-d^2(\mathbf{x},\mathbf{c})$ so that \emph{lower} scores correspond
+to larger distances and thus more negative-like candidates.
+
+\subsubsection{One-Class SVM Outlier Sampling (\texttt{ocsvm})}
+One-Class SVM is trained on exclusively on $P$ utilizing a linear kernel. While non-linear kernels are standard in lower-dimensional tasks, a linear kernal was selected to combat the curse of dimensionality inherent to the FCGR matrix. At higher resolutions the feature space becomes exceptionally sparse and data points are highly likely to be linearly seperable. So, applying an RBF kernel risks a severe overfitting. Unlabeled samples are scored via the decision function:
+\begin{equation}
+    s(\mathbf{x}) = f_{\text{OCSVM}}(\mathbf{x})
+\end{equation}
+
+Lower values indicate that a sequence lays far outside the AMP sturctural domain..
+
+\subsubsection{Isolation Forest Outlier Sampling (\texttt{iforest})}
+Isolation Forest isolates anomalies via randomized partitioning trees following the premise that outliers are "few and different". Trained exclusively on $P$, unlabeled samples with low anomaly scores are treated as
+negative-like. We use the model decision function:
+\begin{equation}
+    s(\mathbf{x})=f_{\text{IF}}(\mathbf{x})
+\end{equation}
+where lower values indicate stronger
+outlier evidence relative to the positive distribution.
+\todo{ what about introducing a deeper look into the function }
+\subsubsection{Decoy-Based PU Sampling with Gradient Boosting (\texttt{decoy})}
+The decoy stategy circumvents the absence of negatives by establishing a proxy supervised learning task. Given that the class prior is biologically assumed to be rather small, a random subset of sequences sampled from $U$ will mostly consist of true negatives. 
+
+These sampled sequences act as "decoys". The algorithm dynamically samples a decoy set $D \subset U$ such that its size is capped at exactly twice the size of the positive training set $|D| = \min(2|P|, |U|)$. A gradient
+boosted tree classifier (XGBoost) is trained to separate $P$ from the decoys,
+and then applied to score \emph{all} unlabeled samples:
+\begin{equation}
+    s(\mathbf{x}) = p_{\theta}(y=1\mid \mathbf{x})
+\end{equation}
+
+where lower predicted positive probability indicates more negative-like samples.
+
+\subsubsection{Spy Technique (\texttt{spy})}
+The Spy method is a foundational Positive-Unlabeled learning methodology. The strategy introduces a small fraction of labeled positives as \emph{spies}
+into the unlabeled set($P_{spy} \subset P$, dictated by the hyperparameter $r_{spy}$) . A classifier is trained to separate the remaining
+positives from $\tilde{U}=U\cup P_{spies}$ treated as negative for training.
+After training, the model produces scores for all unlabeled samples. The presence
+of spies provides a reference distribution that can guide thresholding and
+selection of reliable negatives by drawing a highly conservative decision boundary. In our implementation, XGBoost is used for
+scoring. After the training the model outputs a probability score $s(x) = p(y=1|x)$ for all instances in $U$ to guide the final quantile-based extraction.
+
+\subsubsection{Class Posterior PU Sampling (Weighted Elkan--Noto) (\texttt{class\_posterior})}
+This approach uses a PU-learning classifier to estimate posterior probabilities
+for unlabeled samples. A Logistic Regression classifier (Weighted Elkan-Noto) is trained to discriminate between a subsampled set of known positives $P$ and unlabeled $U$. To estimate the label frequency constant $c = P(s=1|y=1)$, while a predefined fraction of the positive set is held out during training. The scaling constant $\hat{c}$ is computed as the mean predicted probability of these excluded positives. Each unlabeled sample gets scored by scaling its prediction 
+\begin{equation}
+    s(x) = \min(p(s=1|x) / \hat{c}, 1.0)
+\end{equation}
+Reliable negatives are selected as those with the lowest positive posterior
+probability.
+% Did we even use that shit?
+\begin{comment}
+\subsubsection{Self-Training with Iterative RN Refinement (\texttt{self\_training})}
+Self-training iteratively refines a reliable negative set. It starts from an
+initial RN seed generated by a chosen base sampler (e.g.\ \texttt{decoy},
+\texttt{centroid}, \texttt{iforest}, \texttt{ocsvm}, or \texttt{nnpu}). A classifier
+(XGBoost) is then trained on $P$ vs.\ current $RN$ and used to score $U$. The next
+RN set is formed by selecting the lowest-scoring fraction of $U$. This procedure
+is repeated for \texttt{max\_iter} iterations or until convergence (no change in
+RN). In order to make optimization over $q_{\mathrm{rn}}$ efficient, the iterative
+scoring stage uses fixed refresh parameters (\texttt{q\_refresh},
+\texttt{rn\_min\_refresh}) and caches the resulting full-$U$ scores.
+\end{comment}
+
+\subsubsection{Non-Negative PU Learning (\texttt{nnpu})}
+Non-negative PU learning (nnPU) directly optimizes a PyTorch-based Multi-Layer Perceptron (MLP) under PU risk,
+avoiding negative risk values by using a non-negative truncation in the custom loss function:
+\begin{equation}
+\mathcal{L} = \mathcal{L}{pos} + \max(0, \mathcal{L}{neg})
+\end{equation}
+where $\pi=P(Y=1)$ (the class prior) scales the contribution of positive and
+unlabeled terms. If $\pi$ is not provided, we estimate it using a lightweight
+Elkan-Noto estimator by training a discriminator between $P$ and $U$ and
+computing $\hat{\pi}\approx \hat{\mu}/\hat{c}$ from predicted probabilities.
+To keep runtime bounded, training uses hard caps on steps per epoch and optional
+subsampling (\texttt{max\_train\_P}, \texttt{max\_train\_U}). After training, the
+MLP scores the full unlabeled pool via sigmoid output $s(\mathbf{x})=p_{\theta}(y=1\mid\mathbf{x})$,
+and reliable negatives are selected as those with the lowest positive probability.
+
+
+
+\subsubsection{Standardized Output Format and Reproducibility}
+To ensure rigorous repuducibility, all sampling strategies output the new dataset in a unified \texttt{HDF5} format. Each file containing the selected
+subset of samples (kept positives and selected reliable negatives), along with experimental metadata. This metadata consists of the exact algorithm configuration such as the applied feature encoding, the contamination hide level $p_h$ and the final hyperparameters selected by the Bayesian optimizer. This standardized interface ensures experimental reproducibility across random seeds, establishes the foundation of hyperparameter tuning and eliminates I/O bottlenecks.
+
+\subsection{Hyperparameter Optimization \texttt{Bayesian Optimizer}}
+
+\todo{figure and optimization}
+
+The PU sampling performance heavily relies on the algorithmic specific parameters (e.g. $q_rn$ the selection quantile), a systematic hyperparameter tuning pipeline was implemented.
+
+A Bayesian optimization was deployed via the Optuna framework to efficiently navigate through the hyperparameter search space. In detail the Tree-structured Parazen Estimator (TPE) algorithm was utilized. TPE builds a probabilistic model of the objective function and dynamically selects hyperparameter combinations that maximize the expected performance, leading to convergence in a constraint number of trails. To ensure robustness against random initialization artifacts the optimization and sampling steps were executed on multiple random seeds.
+
+Within the controlled Peptidereactor simulation, the true identities of the hidden postives injected into the unlabled pool $U$ are tracked. While these labels are hidden from the sampling algorithms during the training and scoring process, the Optuna evaluator uses them to calculate the objective function. The optimizer is configured to maximize the Mattews Correlation Coefficient (MCC):
+\begin{equation}
+    \text{MCC}_U = \frac{TP \cdot TN - FP \cdot FN}{\sqrt{(TP+FP)(TP+FN)(TN+FP)(TN+FN)}}
+\end{equation}
+where True Negatives ($TN$) represent the successfully extracted non-AMPs and the False Negatives ($FN$) represent the hidden AMPs accidentally captured by the sampler.($TP$) are AMPs from the positive set correctly left in the unlabeled set and ($FP$) are those non-AMPs the sampler failed to classify as non-Amps  The optimal quantile $q_rn$ gets identified by maximizing $MCC_U$. The objective is to extract negatives while avoiding to extract samples from the positive distribution. 
+
+To rigorously evaluate the sensitivity of the algorithms to spatial dimensionality, the hyperparameter optimization was performed independently across all encodings and resolutions. While the pipeline also supports resolution-anchoring as a efficient strategy where the optimization is run on the highest resolution and the results are transferred to the lower dimensions. 
+However, the concept of parameter transferability remains essential for the primary biological dataset. Due to a missing ground truth, hyperparameter optimization is fundamentally impassible in that domain. Therefore, the objective is to transfer the selected parameters to the AMP dataset.
+
+\subsection{Evaluation Metrics}
+
+\todo{papers for the metrics}
+
+To evaluate the performance of PU sampling strategies, binary classification metrics were deployed. For the following formulations, the confusion matrix elements are defined strictly within the context of the unlabeled pool U:
+\begin{itemize}
+    \item True Negatives ($TN$): Hidden true non-AMPs correctly extracted as $RN$
+    \item False Negatives ($FN$): Hidden true AMPs incrorrectly extracted as $RN$
+    \item True Positives ($TP$): Hidden true AMPs correctly rejected as $RN$
+    \item False Positives ($FP$): Hidden true non-AMPs incorrectly rejected as $RN$
+\end{itemize}
+To quantify the samplers performance, the following evaluation metrics were calculated:
+\subsubsection{Negative Precision (\texttt{Purity})}
+Measures the absolute cleanliness of the extracted negative set by quantifying the fraction of samples that are true non-AMPs:
+\begin{equation}
+    Precision_{neg} = \frac{TN}{TN + FN}
+\end{equation}
+\subsubsection{Negative Recall (\texttt{Specificity})}
+Measures the samplers extraction yield by quantifying the fraction of all available true negatives within $U$ that were successfully extracted.
+\begin{equation}
+    Recall_{neg} = \frac{TN}{TN + FP}
+\end{equation}
+\subsubsection{Matthews Correlation Coefficient (\texttt{MCC})}
+Because biological datasets are heavily imbalanced, MCC serves as the primary optimizer objective. It strictly requires the model to perform well on all four quadrants of the confusion matrix. Yielding a value $MCC \in (-1,1)$ disagreement(-1) and agreement(1).
+\begin{equation}
+    MCC = \frac{TP \cdot TN - FP \cdot FN}{\sqrt{(TP+FP)(TP+FN)(TN+FP)(TN+FN)}}
+\end{equation}
+\subsubsection{F1 Score}
+Calculated as the harmonic mean of (postive) precision and (positive) recall. The F1 score ensures that the sampler does not just achieve high negative purity simply by rejecting the majority of the dataset.
+\begin{equation}
+F1 = 2 \cdot \frac{Precision_{pos} \cdot Recall_{pos}}{Precision_{pos} + Recall_{pos}}
+\end{equation}
+\subsubsection{Infromedness (\texttt{Youden's J Statistic})}
+Calculates a way of quantifying the probability of an informed decision. This metric is robust against extreme class imbalance biases. An informedness of 0 indicated the sampler is performing no better than random guessing.
+\begin{equation}
+    Informedness = Recall_{pos} + Recall_{neg} - 1
+\end{equation}
+\subsection{Purity Gain}
+Purity Gain measures the proportional improvement in Negative Precision achieved by the sampler compared to a completely random selection from the unlabeled pool.
+First, the baseline negative prevalence of the unverified dataset is defined as:
+\begin{equation}
+    Prevalence_{neg} = \frac{TN + FP}{TP + TN + FP +FN}
+\end{equation}
+The Purity Gain is then calculated as the ratio of the achieved precision to this baseline:
+\begin{equation}
+    Purity Gain = \frac{Precision_{neg}}{Prevalence_{neg}} - 1 
+\end{equation}
+A Purity Gain of 0 indicates that the sampling strategy performs no better than uniformly random sampling. Values above 0 quantify the relative improvement in isolating true negatives.

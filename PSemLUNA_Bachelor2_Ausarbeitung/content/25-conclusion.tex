@@ -1,0 +1,14 @@
+\chapter{Outlook} \label{ch:outlook}
+% How research could be continued
+
+The framework developed in this work enables the integration of new sampling strategies with minimal effort, making it well suited for further experimentation. Consequently, exploring additional sampling approaches may yield valuable insights and potentially improve performance on similar PU-learning problems.
+
+Another promising direction for future research is to analyze the reasons behind the observed performance differences across the considered problems. In particular, it would be worthwhile to examine whether these variations stem from the sampling strategies used during the creation of the original datasets or from inherent properties of the problems themselves.
+
+Due to time constraints, this study did not investigate how changes in the nnPU model configuration, such as the number of layers, nodes, or other architectural parameters, interact with the encoding resolution. It is plausible that higher resolutions require different network architectures, or conversely, that certain model configurations perform more effectively at lower resolutions. Although such experiments are computationally expensive, as the nnPU model must be retrained for each configuration, they could be implemented relatively easily by extending the optimization procedure to include nnPU hyperparameters.
+
+Future research should also investigate the practical interpretation and application of these results. Depending on the specific use case, the relative importance of false positives versus false negatives may vary significantly, potentially necessitating the use of alternative optimization metrics that could lead to different experimental outcomes. For instance, certain sampling strategies may be better suited for high sensitivity to retrieve all potential AMPs, whereas others might be optimized for high specificity to minimize the inclusion of false positives.
+
+To greatly improve the runtime we only optimized the parameters for a single resolution. However this resolution was not chosen per sampling strategy but rather globally. As our research suggests different sampling strategies perform best at different resolutions, optimizing each strategy separately with a seperate resolution could yield better results. This would require a more extensive optimization process. If more parameters were to be optimized, this could improve the performance of the sampling strategies with a relatively small computational cost. 
+
+Finally, future work could further examine the similarity between problems in order to better understand and ensure the transferability of sampling strategies and model configurations across different datasets. Our research and experiments yielded no success in the limited time we assigned to investigating. This may help determine under which conditions insights obtained from one problem can be reliably applied to others.  

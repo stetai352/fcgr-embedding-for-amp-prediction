@@ -1,0 +1,103 @@
+\chapter{Introduction} \label{ch:Introduction}
+% Why is this topic relevant?
+% What is the current state of the research?
+% What is the concrete task/question?
+% What specifically is being done to solve the task?
+
+
+
+Antimicrobial peptides (AMPs) are a central component of the innate immune system
+and play a key role in defending organisms against bacterial, fungal, and viral
+pathogens. Due to the rapid increase of antibiotic-resistant bacteria, AMPs have
+gained significant attention as promising alternatives to conventional
+antibiotics. However, the experimental identification and validation of AMPs is
+costly, time-consuming, and cannot scale to the rapidly growing amount of
+available protein sequence data. As a result, computational approaches for AMP
+prediction have become an essential research direction.
+
+\section{Computational Prediction of Antimicrobial Peptides}
+
+Early computational methods for AMP prediction focused on identifying
+characteristic sequence patterns, amino acid compositions, and physicochemical
+properties. Classical machine learning models such as support vector machines,
+artificial neural networks, and quantitative scoring matrices were shown to
+achieve reasonable performance when distinguishing antimicrobial from
+non-antimicrobial peptides
+\todo{fix incorrect citation} 
+A central limitation already
+identified in early work is the lack of reliable negative examples: while
+positive AMP annotations are experimentally curated, peptides that are not
+annotated as antimicrobial cannot be assumed to be truly inactive. This creates
+a fundamental labeling uncertainty that persists in modern AMP datasets.
+
+Most AMP prediction approaches therefore rely on heuristically generated negative
+datasets, for example by sampling peptides from unrelated proteins or random
+sequences. While effective in practice, this strategy introduces unknown biases
+and makes it difficult to assess whether observed performance gains are due to
+better models or more favorable negative samples.
+
+\section{Sequence Encoding and FCGR}
+
+A key component of any machine learning pipeline for biological sequences is the
+choice of representation. Traditional encodings such as one-hot vectors, amino
+acid composition, or physicochemical descriptors either ignore local structure or
+require extensive feature engineering.
+
+Chaos Game Representation (CGR) and its frequency-based extension (FCGR) provide a
+conceptually different approach by embedding symbolic sequences into structured
+two-dimensional images. Originally developed for genomic sequences, FCGR has been
+successfully adapted to protein sequences using polygon-based constructions and
+$n$-flakes, enabling well-structured representations even for large alphabets.
+Recent work has demonstrated that FCGR-based encodings capture biologically
+relevant patterns and achieve strong performance across a variety of protein
+classification tasks, including drug resistance prediction, when combined with
+classical machine learning models and deep neural networks \todo{correct sauce ??} \cite{deep_lchel_2020}.
+
+These findings motivate the use of FCGArgumentationR as a primary encoding for AMP prediction,
+as it provides a fixed-size, information-rich representation that is compatible
+with both shallow and deep learning models.
+
+\section{Labeling Uncertainty and Positive--Unlabeled Learning}
+
+Despite advances in encoding and modeling, AMP prediction remains fundamentally
+challenged by labeling uncertainty. In realistic settings, only a subset of
+peptides is experimentally verified as antimicrobial, while the vast majority of
+sequences are unlabeled. Treating unlabeled data as negative introduces systematic
+errors, whereas discarding it wastes valuable information.
+
+This setting naturally leads to positive-unlabeled (PU) learning, where the goal
+is to learn from labeled positive examples and a large pool of unlabeled data.
+PU-learning methods attempt to infer reliable negative samples, estimate class
+priors, or directly optimize classifiers under label uncertainty. However, these
+methods introduce additional hyperparameters and design choices whose effects are
+difficult to evaluate in real AMP datasets due to the absence of ground truth
+negatives.
+
+\section{Objective and Contribution of This Work}
+
+The focus of this work is not the development of a novel classifier, but the
+systematic investigation of negative sample generation and parameter selection
+under PU-learning assumptions for AMP prediction. Following the scope of
+\emph{Group 2: Labeling Uncertainties} in the project seminar \todo{fix incorrect citation},
+we address the following questions:
+
+\begin{itemize}
+    \item How do different sampling strategies influence the construction of
+    negative datasets under PU assumptions?
+    \item How stable and transferable are optimizer-selected parameters across
+    datasets and encodings?
+    \item Can labeled datasets with known ground truth be used to guide parameter
+    choices for real AMP datasets where true negatives are unknown?
+    \item{Is FCGR a suitable embedding for sampling strategies}
+\end{itemize}
+
+To answer these questions, we first apply and analyze sampling and classification
+strategies on AMP datasets under realistic PU conditions. We then introduce an
+additional peptide dataset with known positive and negative labels, allowing us
+to simulate PU scenarios by hiding positives in the negative set and directly evaluate sampling quality
+against ground truth. Insights gained from this controlled setting are finally
+used to have informed choices on  parameters, embeddings and sampling strategies for the real AMP problem.
+
+The ultimate goal is to construct negative datasets that are as unbiased and
+realistic as possible, providing a robust foundation for downstream AMP
+classification and comparative evaluation.

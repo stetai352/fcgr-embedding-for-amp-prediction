@@ -1,0 +1,197 @@
+\chapter{Experiments} \label{ch:experiments}
+% Hier werden die experimentellen Setups, wie z.B. genutze Hyperparameter
+% dokumentiert. Dazu werden die Ergebnisse pr¨asentiert, z.B. in Form von
+% Graphen und Tabellen. Die Ergebnisse sollten so detailliert wie m¨oglich im
+% Text beschrieben werden, verwendete Tabellen und Abbildungen ebenfalls.
+% Die Ergebnisse werden jedoch noch nicht interpretiert.
+
+% \section{Draft: Intermediate Stages to Mention}
+
+% - Wir haben uns für die Python Implementierung am FCGR-Package (zitiere "Deep learning on chaos game representation for proteins: Hannah F Löchel, Dominic Eger, Theodor Sperlea, Dominik Heider") orientiert, das ursprünglich in R geschrieben wurde. Neu geschrieben, um mehr Kontrolle zu haben
+
+% - Mit Datensammlung beginnen
+%     - In Preprocessing stage:
+%         - Sammlung der Datenpunkte aus verschiedenen Datenbanken ()
+\todo{list sources}
+%         - Datenbereinigung durch Aussortierung von ungültigen Datenpunkten (bspw. undefinierte Sequenzen von Aminosäuren)
+%         - Entfernung von Duplikaten aus der Zusammenstellung der Datenbänke
+%         - Längennormalisierung: 
+%     - Erste Testläufe auf dem AMP-Datensatz
+%         - Trugen verschiedene Sampling-Methoden zusammen, die wir anwenden wollten.
+%         - FCGR-Berechnung mithilfe unserer Python-Implementation des FCGR-package
+%     - LDA und PCA zur Visualisierung der signifikanten Dimensionen im FCGR Embedding und erster Einordnung des Datensatzes
+
+% - Vergleichbarkeit
+%     - Ziel: Framework zur Erstellung einer Benchmark, anhand derer verschiedene Samplingmethoden bewertet werden können.
+%     - Keine Ground Truth vorhanden, da keine Information über wahre negative Werte existiert. Datensatz besteht nur aus positiven Datenpunkten, da nur bestätigte positive Wirkung in der Datenbank aufgenommen werden kann. Für negative Datenpunkte müsste man für die Peptide empirisch die nicht-Wirksamkeit für alle Mikroben prüfen, was keine realistische Aufgabe ist. 
+%         - Erster Ansatz: Auswahl einer "zuverlässigen" Samplingmethode, die die Ground Truth repräsentiert. Verworfen, weil ebendiese Samplingmethode optimal im Bezug zu dieser Benchmark arbeiten würde. Keine objektive Beurteilung
+%         - Weitere Ansätze durch Ermittlung einer "consensus ground truth", die aus der (gewichteten) Kombination verschiedener Samplingstrategien besteht und denjenigen Datenpunkten eher eine negative Klasse zuordnen würde, die von mehreren Samplingmethoden als negativ klassifiziert werden. 
+%         - Ebenfalls verworfen, weil das bei der Evaluation einen starken Bias für sogenannte konservative Samplingmethoden geben würde, die nur besonders sichere Datenpunkte als negativ klassifizieren würde und die unsicheren als positiv.
+%     - Betrachtung von anderen PN-Problemen unter Einbezug von Datensätzen, die vergleichbare Einsatzgebiete haben. 
+\todo{ Quellen finden}
+%         - Problematik fehlender Ground Truth bleibt bestehen, jedoch ist das Testen von Methodiken möglich.
+%         - Einführung des Quantil der RN als methodenspezifischer Hyperparameter
+%         - Visualisierung der Ergebnisse mittels negativer ROC-Kurve zur Bewertung
+%         - LDA und PCA zur Visualisierung der Klassifikation
+%         - HIV als analoges Problem, das Ground-Truth hat (zur Bewertung der Effektivität der Methoden)
+%         - Vergleich unterschiedlicher FCGR-Resolutions 
+% und Embeddings (One-hot-encoding, k-mer)
+%         - 0\%–10\% Positive-Hide-Levels (Quantile) bei Datensätzen
+%             - bedeutet synthetische Generierung der unlabeled Sets durch Entfernung von bekannten labels bei positiven Datenpunkten, um die akkurate Klassifikation der positiven Datenpunkte zu bewerten
+%         - Prior-Estimation
+
+% - Bewertbarkeit
+%     - Zusammenstellung aller variablen Parameter
+%         - Parameteroptimierung mittels Optimierer
+%         - Anpassung der positive-hide-Quantile (weitere Parameter zunächst fixiert)
+%     - Optimale Quantilwerte bei 128er-Resolution bestimmt und auf andere Resolutions übertragen
+%     - Analyse der FCGR-Performance über alle Probleme bei variierender Auflösung
+%         - Diminishing Returns ab Resolution 32x32 und aufwärts.
+%         - Legten uns für weitere Analysen auf Resolution 64x64 fest (zugunsten nnPU als diejenige Methode mit den meisten Returns bei 64)
+%     - Auswertung der Sampling-Strategien
+%         - Gruppierung nach Problemen, gemittelt über Hide-Faktoren (Boxplots)
+%         - Auch: Gruppierung nach Hide-Faktoren, gemittelt über Probleme (Boxplots)
+%     - Metriken über Probleme und Positive-hide-Levels gemittelt
+%     - Metrik zur Bestimmung der Ähnlichkeit zweier Anwendungsfälle basierend auf der Ähnlichkeit der LDA.
+
+% - Finaler Durchlauf
+%     - Nach Optimierung von Quantil, Resolution und Sampling-Strategie Anwendung auf den originalen AMP-Datensatz
+%     - Framework zur Variation der Sample-Verteilung zur Qualitätsbewertung von einer breiten Range an Bedingungen
+%     - ROC-Analyse zur Bewertung von True Negative vs. False Negative
+
+In this work, we implemented the Frequency Chaos Game Representation (FCGR) pipeline in Python, following the approach described by Löchel et al. [1]. The original implementation of the FCGR package was written in R; we chose to re-implement it in Python in order to gain more flexibility and control over the individual processing steps.
+\section{Data Collection and Preprocessing}
+The experimental workflow began with the collection of data. Peptide sequences were gathered from several publicly available databases. \todo{sauce?}
+After combining these sources, a preprocessing pipeline was applied to ensure data quality. First, invalid data points were removed — for example, sequences containing undefined or ambiguous amino acid characters were discarded. Next, duplicate entries resulting from the overlap between the different databases were identified and eliminated to avoid any redundancy in the final dataset. Finally, a length normalization step was performed on the sequences to make them comparable across the dataset.
+\subsection{Initial Experiments on the AMP Dataset}
+As a first step toward evaluating our pipeline, we conducted initial test runs using the antimicrobial peptide (AMP) dataset. We surveyed and compiled various sampling strategies that we intended to apply during training and evaluation. The FCGR representations of the peptide sequences were then computed using our Python reimplementation of the FCGR package, producing numerical embeddings that encode the $k$-mer frequencies of each sequence in a two-dimensional matrix.
+
+\subsection{Dimensionality Reduction and Dataset Visualization}
+To obtain a first impression of the structure of the data in the FCGR embedding space, we applied two standard dimensionality reduction methods: Principal Component Analysis (PCA) and Linear Discriminant Analysis (LDA). These methods were used to project the high-dimensional FCGR embeddings into lower-dimensional spaces, allowing us to visualize the most significant dimensions and to assess whether the representations capture meaningful patterns that separate different classes of peptides.
+
+\section{Comparability and Benchmark Framework}
+A central goal of this work was to develop a framework for constructing a benchmark that allows different sampling methods to be evaluated and compared against each other in a systematic way.\\
+A key challenge in this setting is the absence of a ground truth. The dataset consists exclusively of positively labeled data points, since only peptides with confirmed antimicrobial activity are typically recorded in the relevant databases. Establishing true negative labels would require empirically testing each peptide against all relevant microbes and verifying non-activity — a task that is not realistically feasible. This places the problem in the category of Positive-Unlabeled (PU) learning, where the learner has access to positive examples and a set of unlabeled examples, but no confirmed negatives.\\
+Several approaches were considered to address this issue. An initial idea was to designate one particular sampling method as a "reliable" reference that could serve as a proxy for the ground truth. This approach was rejected, however, because the chosen method would inherently perform optimally relative to the benchmark it defines, making any evaluation against it non-objective and biased.\\
+A second approach explored the construction of a consensus ground truth, formed by a weighted combination of multiple sampling strategies. Under this scheme, data points that are classified as negative by several different methods would be assigned a negative label with higher confidence. This idea was also ultimately discarded, as it would introduce a systematic bias in favor of conservative sampling methods — those that only assign negative labels to data points they are particularly certain about, while leaving ambiguous cases labeled as positive. Such a bias would distort the comparative evaluation.
+\subsection{Evaluation on Related PU-Learning Problems}
+Given the fundamental difficulty of evaluating methods without a ground truth, we extended the evaluation to other positive-unlabeled learning problems involving datasets from comparable application domains.\todo{where from?}
+While the lack of ground truth remains a general issue in such settings, it becomes possible to test and compare methodologies more rigorously in this broader context.\\
+To allow for a method-specific comparison, the quantile of the Reliable Negative (RN) set was introduced as a hyperparameter. This quantile controls how conservatively or aggressively each method assigns negative labels, and varying it allows for a more nuanced analysis of method behavior. Results were visualized using negative ROC curves, which provide an intuitive way to assess classification performance in the absence of confirmed ground truth. Additionally, LDA and PCA were applied to visualize the separation of the classified positive and negative samples in the embedding space.\\
+As an analogous problem for which ground truth labels are available, HIV peptide data was incorporated into the evaluation \cite{PeptideReactorData}.
+This allowed us to assess the actual effectiveness of the different sampling methods in a controlled setting, where the correctness of predicted labels can be directly verified.\\
+Furthermore, we compared the effect of different FCGR resolutions as well as alternative sequence embedding strategies, including one-hot encoding and $k$-mer representations, to understand the sensitivity of the results to the choice of input representation.\\
+
+To evaluate the ability of each method to correctly recover known positive labels, a positive-hiding experiment was conducted. Positive-Hide Levels ranging from 0\% to 10\% were applied to the datasets: a known fraction of positive data points had their labels removed, effectively simulating a more realistic unlabeled set. The task was then to assess how accurately the methods reclassified these hidden positives. Finally, prior estimation techniques were applied to further support the evaluation under label uncertainty.
+
+\section{Parameter Optimization and Evaluability}
+To allow for a systematic evaluation of the different methods, all variable parameters were first compiled and organized. Parameter optimization was then carried out using an optimizer, and the positive-hide quantiles were tuned while keeping the remaining parameters initially fixed. This stepwise approach was chosen to reduce the complexity of the optimization problem and to isolate the effect of individual parameters.\\
+Optimal quantile values were first determined at a FCGR resolution of 128×128, and the resulting values were subsequently transferred to other resolutions to assess their generalizability.
+
+% --- ALL PROBLEMS (RAW) ---
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\textwidth]{content/attachments/ALL_PROBLEMS_PH_fcgr_raw.png}
+    \caption{Performance comparison of sampling strategies across varying hidden positive levels using raw FCGR encodings, aggregated over all datasets. (Own representation).}
+    \label{fig:all_problems_raw}
+\end{figure}
+
+% --- ALL PROBLEMS (NORM) ---
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\textwidth]{content/attachments/ALL_PROBLEMS_PH_fcgr_norm.png}
+    \caption{Performance comparison of sampling strategies across varying hidden positive levels using normalized FCGR encodings, aggregated over all datasets. (Own representation).}
+    \label{fig:all_problems_norm}
+\end{figure}
+
+% --- HIV PROBLEMS (RAW) ---
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\textwidth]{content/attachments/HIV_PROBLEMS_PH_fcgr_raw.png}
+    \caption{Performance comparison of sampling strategies for the HIV protease cleavage datasets using raw FCGR encodings at different hidden positive levels. (Own representation).}
+    \label{fig:hiv_problems_raw}
+\end{figure}
+
+% --- HIV PROBLEMS (NORM) ---
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\textwidth]{content/attachments/HIV_PROBLEMS_PH_fcgr_norm.png}
+    \caption{Performance comparison of sampling strategies for the HIV protease cleavage datasets using normalized FCGR encodings. (Own representation).}
+    \label{fig:hiv_problems_norm}
+\end{figure}
+
+% --- NON-HIV PROBLEMS (RAW) ---
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\textwidth]{content/attachments/NON_HIV_PROBLEMS_PH_fcgr_raw.png}
+    \caption{Performance comparison of sampling strategies for non-HIV AMP datasets using raw FCGR encodings across various hidden positive levels. (Own representation).}
+    \label{fig:non_hiv_problems_raw}
+\end{figure}
+
+% --- NON-HIV PROBLEMS (NORM) ---
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\textwidth]{content/attachments/NON_HIV_PROBLEMS_PH_fcgr_norm.png}
+    \caption{Performance comparison of sampling strategies for non-HIV AMP datasets using normalized FCGR encodings. (Own representation).}
+    \label{fig:non_hiv_problems_norm}
+\end{figure}
+
+\subsection{FCGR Resolution Analysis}
+The performance of the FCGR representations was analyzed across all problem instances at varying resolutions of 1x1,2x2,5x5,8x8,16x16,32x32,64x64,128x128 px . \todo{which ones?}
+\todo{single image of 256 or 512}
+The results revealed a pattern of diminishing returns starting from a resolution of 64×64 and above — that is, increasing the resolution beyond this point yielded progressively smaller improvements in classification performance. Based on this finding, a resolution of 64×64 was selected for all further analyses. This choice was additionally motivated by the observation that the nnPU method showed the greatest performance gains at this resolution compared to the others, making 64×64 a reasonable compromise between computational cost and representational quality. 
+
+\subsection{Differences Between Problems}
+
+\todo{All vs HIV vs non HIV}
+
+
+% --- GLOBAL COMPARISON (RAW) ---
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\textwidth]{content/attachments/GLOBAL_COMPARISON_fcgr_raw.png}
+    \caption{Global performance comparison across all problem groups using raw FCGR encodings, highlighting the robustness of sampling strategies under varying hidden positive levels. (Own representation).}
+    \label{fig:global_comparison_raw}
+\end{figure}
+
+% --- GLOBAL COMPARISON (NORM) ---
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\textwidth]{content/attachments/GLOBAL_COMPARISON_fcgr_norm.png}
+    \caption{Global performance comparison across all problem groups using normalized FCGR encodings. (Own representation).}
+    \label{fig:global_comparison_norm}
+\end{figure}
+
+Because the antimicrobial peptide (AMP) data provided by the \textit{PeptideReactor} \cite{PeptideReactorData} contained sequences that could not be experimentally verified, the original authors employed specific sampling strategies to establish distinct positive and negative sets. This motivated our decision to incorporate HIV data as well. Since these sequences consist of amino acid chains, they are compatible with the same embeddings as AMPs. Furthermore, the HIV dataset provides a reliable ground truth for validation. For our experimental setup, we partitioned the data into three distinct groups: \texttt{ALL}, \texttt{HIV}, and \texttt{NON\_HIV}.  \todo{do real analysis }
+As the figures illustrate, the HIV problems, perform consistently better at low resolutions. Only at fcgr res of 128 with nnPU and These obeservations together with the Lda analysis sugests, the HIV data is less noisy and therefore easier for the sampling strategies, to categorize corrrectly. The non-HIV problems, on the other hand, show a more significant performance increase with higher resolutions, indicating that they may contain more complex patterns that require finer-grained representations to capture effectively. The ALL group, which combines both HIV and non-HIV data, exhibits intermediate behavior, reflecting the mixed nature of the dataset.
+\subsection{Normalized vs Raw}
+
+\todo{raw vs normalized}
+Normalizing the FCGR representation significantly reduced the performance of low resolutions like 1x1, 2x2, 5x5. 
+
+
+
+\subsection{Evaluation of Sampling Strategies}
+The sampling strategies were evaluated from two complementary perspectives. First, results were grouped by problem type and averaged over the different hide factors, with the distributions visualized using boxplots. Second, an alternative grouping was performed by hide factor, averaging over all problem instances, again using boxplots. This dual perspective allowed both the problem-specific and the hide-level-specific behavior of each method to be examined separately.\\ \todo{insert boxplots}
+In addition, metrics were averaged jointly across all problems and positive-hide levels to obtain aggregated performance scores that reflect the general behavior of each sampling strategy across varying conditions.\\
+To further characterize the relationship between different application domains, a similarity metric was introduced based on the similarity of the LDA projections of the respective datasets. This metric provides a way to assess how comparable two problem instances are in terms of their underlying data structure, which in turn can inform the transferability of optimal hyperparameter settings between domains.
+\subsection{Final Evaluation Run}
+After completing the optimization of the quantile, resolution, and sampling strategy, the full pipeline was applied to the original AMP dataset. A framework for varying the sample distribution was employed to evaluate the quality of the classification across a broad range of conditions, ensuring that the results are not specific to a single configuration. The final assessment was carried out using ROC analysis, comparing the true negative rate against the false negative rate to evaluate how well the selected method identifies negative samples while avoiding misclassification of true positives.
+
+
+\subsection{Transfer to original problem}
+We attempted to develop a measure to evaluate the similarity between two problems.
+\subsubsection{Sample-based similarity metric}Our first trivial attempt at defining a metric was based on the samples given by each use-case, counting the number of data points that are represented in several data sets. One use-case would be most similar to another if there was no other use-case that shared more data points with it. This approach was flawed in many ways however, because there are many factors that influence the size of the intersection of two data sets. Some can be accounted for by normalization, e. g., for the correlation between big data sets and big intersections, we could normalize the numbers and only regard the relative overlaps. But even then, two barely overlapping use-cases could appear to be overlapping a lot if the samples found for each of them were biased towards the intersection. Furthermore, it cannot be assumed that the data sets overlap at all, leaving us with no qualitative connection. 
+\subsubsection{Embedding-based similarity metric}
+To incorporate a semantic component into the definition of the metric, we considered using the FCGR embeddings for comparison. However, we did not find the connection between the embeddings and a semantic similarity of use-cases very convincing. 
+\subsubsection{LDA-based similarity metric}
+Another approach which we pursued further was defining metrics based on the already generated LDAs per problem. The LDA determines the most impactful dimensions for the classification. It seems reasonable that use-cases that have similar determinant dimensions would be semantically similar as well. \\
+These metrics treated the values from the LDA as vectors and evaluated their distance as such. Some metrics were defined using conventional distances like the Euclidean distance, the Chebyshev metric and the nuclear metric. Furthermore, the \emph{mutual information metric} was used and we defined another metric based on the number of coinciding pixels of the \emph{cumulative importance mask} of a pair of LDAs.
+
+\subsubsection{Experiments}
+
+\todo{include test and describe result}
+\subsubsection{Feasability of LDA-based similarity metrics}
+Looking at the results, we could obtain some promising results, but the results based on the metrics should be used as informed guesses at best, as the confidence of the output (highest similarity) is not very high. \todo{flesh out Conclusion towards transferability}
+% Different methods that evaluate to unnormed numbers
+%Unfortunately, a convincing similarity could not be established between the 
