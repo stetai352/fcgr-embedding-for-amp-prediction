@@ -1,3 +1,4 @@
+% !TEX root = ../main.tex
 \chapter{Experiments} \label{ch:experiments}
 % Hier werden die experimentellen Setups, wie z.B. genutze Hyperparameter
 % dokumentiert. Dazu werden die Ergebnisse pr¨asentiert, z.B. in Form von
@@ -137,15 +138,12 @@ Optimal quantile values were first determined at a FCGR resolution of 128×128, 
 \end{figure}
 
 \subsection{FCGR Resolution Analysis}
-The performance of the FCGR representations was analyzed across all problem instances at varying resolutions of 1x1,2x2,5x5,8x8,16x16,32x32,64x64,128x128 px . \todo{which ones?}
+The performance of the FCGR representations was analyzed across all problem instances at varying resolutions of 1x1,2x2,5x5,8x8,16x16,32x32,64x64,128x128 px.
 \todo{single image of 256 or 512}
-The results revealed a pattern of diminishing returns starting from a resolution of 64×64 and above — that is, increasing the resolution beyond this point yielded progressively smaller improvements in classification performance. Based on this finding, a resolution of 64×64 was selected for all further analyses. This choice was additionally motivated by the observation that the nnPU method showed the greatest performance gains at this resolution compared to the others, making 64×64 a reasonable compromise between computational cost and representational quality. 
+The results revealed a pattern of diminishing returns starting from a resolution of 64x64 and above — that is, increasing the resolution beyond this point yielded progressively smaller improvements in classification performance. Based on this finding, a resolution of 64x64 was selected for all further analyses. This choice was additionally motivated by the observation that the nnPU method showed the greatest performance gains at this resolution compared to the others, making 64×64 a reasonable compromise between computational cost and representational quality. 
 
 \subsection{Differences Between Problems}
-
 \todo{All vs HIV vs non HIV}
-
-
 % --- GLOBAL COMPARISON (RAW) ---
 \begin{figure}[ht]
     \centering
@@ -162,14 +160,21 @@ The results revealed a pattern of diminishing returns starting from a resolution
     \label{fig:global_comparison_norm}
 \end{figure}
 
-Because the antimicrobial peptide (AMP) data provided by the \textit{PeptideReactor} \cite{PeptideReactorData} contained sequences that could not be experimentally verified, the original authors employed specific sampling strategies to establish distinct positive and negative sets. This motivated our decision to incorporate HIV data as well. Since these sequences consist of amino acid chains, they are compatible with the same embeddings as AMPs. Furthermore, the HIV dataset provides a reliable ground truth for validation. For our experimental setup, we partitioned the data into three distinct groups: \texttt{ALL}, \texttt{HIV}, and \texttt{NON\_HIV}.  \todo{do real analysis }
-As the figures illustrate, the HIV problems, perform consistently better at low resolutions. Only at fcgr res of 128 with nnPU and These obeservations together with the Lda analysis sugests, the HIV data is less noisy and therefore easier for the sampling strategies, to categorize corrrectly. The non-HIV problems, on the other hand, show a more significant performance increase with higher resolutions, indicating that they may contain more complex patterns that require finer-grained representations to capture effectively. The ALL group, which combines both HIV and non-HIV data, exhibits intermediate behavior, reflecting the mixed nature of the dataset.
-\subsection{Normalized vs Raw}
-
+Because the antimicrobial peptide (AMP) data provided by the \textit{PeptideReactor} \cite{PeptideReactorData} 
+contained sequences that could not be experimentally verified, 
+the original authors employed specific sampling strategies to establish distinct positive and negative sets. 
+This motivated our decision to incorporate HIV data as well. Since these sequences consist of amino acid chains, 
+they are compatible with the same embeddings as AMPs. Furthermore, the HIV dataset provides a reliable ground truth for validation. 
+For our experimental setup, we partitioned the data into three distinct groups: \texttt{ALL}, \texttt{HIV}, and \texttt{NON\_HIV}.  \todo{do real analysis }
+The fiures \ref{fig:global_comparison_raw} and \ref{fig:global_comparison_norm} demonstrate,
+ that normalization has a significant effect on the performance of the sampling strategies on certain problem groups. 
+Especially the behavoir of class_posterior and ocsvm are affected by normalization. 
+When comparing the MCC values of the normalized and unormized FCGR of the non_hiv problems, it is noticable that the normalized versions start with an MCC of 0 at the 1x1 resolution. Their raw counterparts start at 0.05 to 0.17. The HIV set on the otherhand consistently starts at 0.  
+ with some methods showing greater variability whereas others exhibit more consistency. Its also notisable, that the use of normalized FCGR 
+ that some strategies perform better on the HIV datasets, whereas others perform better on the non-HIV datasets. 
+The strategies centroid, iforest and ocsvm demonstrate 
 \todo{raw vs normalized}
 Normalizing the FCGR representation significantly reduced the performance of low resolutions like 1x1, 2x2, 5x5. 
-
-
 
 \subsection{Evaluation of Sampling Strategies}
 The sampling strategies were evaluated from two complementary perspectives. First, results were grouped by problem type and averaged over the different hide factors, with the distributions visualized using boxplots. Second, an alternative grouping was performed by hide factor, averaging over all problem instances, again using boxplots. This dual perspective allowed both the problem-specific and the hide-level-specific behavior of each method to be examined separately.\\ \todo{insert boxplots}
@@ -178,8 +183,12 @@ To further characterize the relationship between different application domains, 
 \subsection{Final Evaluation Run}
 After completing the optimization of the quantile, resolution, and sampling strategy, the full pipeline was applied to the original AMP dataset. A framework for varying the sample distribution was employed to evaluate the quality of the classification across a broad range of conditions, ensuring that the results are not specific to a single configuration. The final assessment was carried out using ROC analysis, comparing the true negative rate against the false negative rate to evaluate how well the selected method identifies negative samples while avoiding misclassification of true positives.
 
+\subsection{Prior Estimation}
+As one of the most important hyperparameters for the performance of a sampling strategy we determined the class prior $\pi$. 
+Using the PeptideReactor dataset, we were able to determin the true class prior. In the real world applications of AMP prediction and other PU-Learning problems, this methods is not applicable. Therefore we need another way to estimate the class prior.
+ As the nnPU strategy applies the Elkan-Noto \cite{Elkan2008} method for prior estimation, we used this method as a baseline for comparison.
 
-\subsection{Transfer to original problem}
+
 We attempted to develop a measure to evaluate the similarity between two problems.
 \subsubsection{Sample-based similarity metric}Our first trivial attempt at defining a metric was based on the samples given by each use-case, counting the number of data points that are represented in several data sets. One use-case would be most similar to another if there was no other use-case that shared more data points with it. This approach was flawed in many ways however, because there are many factors that influence the size of the intersection of two data sets. Some can be accounted for by normalization, e. g., for the correlation between big data sets and big intersections, we could normalize the numbers and only regard the relative overlaps. But even then, two barely overlapping use-cases could appear to be overlapping a lot if the samples found for each of them were biased towards the intersection. Furthermore, it cannot be assumed that the data sets overlap at all, leaving us with no qualitative connection. 
 \subsubsection{Embedding-based similarity metric}
@@ -187,6 +196,8 @@ To incorporate a semantic component into the definition of the metric, we consid
 \subsubsection{LDA-based similarity metric}
 Another approach which we pursued further was defining metrics based on the already generated LDAs per problem. The LDA determines the most impactful dimensions for the classification. It seems reasonable that use-cases that have similar determinant dimensions would be semantically similar as well. \\
 These metrics treated the values from the LDA as vectors and evaluated their distance as such. Some metrics were defined using conventional distances like the Euclidean distance, the Chebyshev metric and the nuclear metric. Furthermore, the \emph{mutual information metric} was used and we defined another metric based on the number of coinciding pixels of the \emph{cumulative importance mask} of a pair of LDAs.
+
+
 
 \subsubsection{Experiments}
 

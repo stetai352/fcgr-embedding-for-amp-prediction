@@ -1,0 +1,25 @@
+{
+    "latex-workshop.latex.rootFile.indicator": "main.tex",
+    "liveshare.guestApprovalRequired": false,
+    "liveshare.anonymousGuestApproval": "accept",
+    "latex-workshop.latex.tools": [
+        {
+            "name": "latexmk",
+            "command": "latexmk",
+            "args": [
+                "-synctex=1",
+                "-interaction=nonstopmode",
+                "-file-line-error",
+                "-pdflua", 
+                "-outdir=%OUTDIR%",
+                "%DOC%"
+            ]
+        }
+    ],
+    "latex-workshop.latex.recipes": [
+        {
+            "name": "latexmk (LuaLaTeX) 🔃",
+            "tools": ["latexmk"]
+        }
+    ]
+}

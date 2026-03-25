@@ -1,3 +1,4 @@
+% !TEX root = ../main.tex
 \chapter{Tools and Methods} \label{ch:tools_and_methods}
 
 
@@ -12,7 +13,7 @@
 
 This section describes the software tools, libraries, datasets, and execution
 environment used throughout this project. The goal is to ensure full
-reproducibility of all experiments related to positive--unlabeled (PU) learning,
+reproducibility of all experiments related to positive-unlabeled (PU) learning,
 negative sampling strategies, optimization procedures, and encoding comparisons.
 All core components are implemented in Python and operate on a unified
 \texttt{HDF5}-based data format.
@@ -87,8 +88,8 @@ for a well-defined processing step:
     \item \texttt{compare\_length.py}: Investigation of length bias and its effect
     on feature distributions and model behavior.
     \item \texttt{elkan\_noto\_pi.py}: Estimation of the class prior $\pi$ following
-    the Elkan--Noto method.
-    \item \texttt{elkan\_noto\_visualization.py}: Visualization of Elkan--Noto
+    the Elkan-Noto method.
+    \item \texttt{elkan\_noto\_visualization.py}: Visualization of Elkan-Noto
     estimates and their sensitivity to hidden positive fractions.
 \end{itemize}
 
@@ -164,7 +165,7 @@ As a starting point, we introduced the COMPASS dataset, consisting of a collecti
 sources. Experimentally validated antimicrobial peptides were treated as the
 positive class, while UniProtKB/Swiss-Prot (reviewed) served as a large unlabeled peptide databases. Already AMP-classified peptides were removed with the key: NOT (keyword:KW-0078) AND (reviewed:true) NOT(keyword:KW-0211).
 
-To empirically validate the sampling strategies, during the later stages of the project, an additional dataset (Peptidereactor). Comprising about 50 fully labeled AMP related classification tasks, of which we decided to integrate 29 suiting datasets in our project. This dataset collection enabled controlled experiments in which PU-learning assumptions could be tested against ground truth labels, evaluating their robustness against various metrics before being applied to the primary dataset.
+To empirically validate the sampling strategies, during the later stages of the project, an additional dataset (Peptidereactor \cite{PeptideReactorData}). Comprising about 50 fully labeled AMP related classification tasks, of which we decided to integrate 29 suiting datasets in our project. As the negative sets of the Peptidereactor datasets on AMPs were artifically created, we also chose to include the 17 HIV datasets from PeptideReactor \cite{PeptideReactorData}, where real ground truth exists. This dataset collection enabled controlled experiments in which PU-learning assumptions could be tested against "ground truth" labels, evaluating their robustness against various metrics before being applied to the primary dataset. Each dataset was preprocessed and encoded using the same pipeline to ensure consistency across experiments. 
 
 \subsection{Preprocessing and Label Extraction}
 
@@ -181,7 +182,9 @@ For AMP datasets, antimicrobial activity labels were extracted based on database
 annotations and keyword filtering. Sequences without reliable antimicrobial
 annotations were treated as unlabeled, reflecting the typical PU-learning
 setting encountered in real AMP prediction tasks.
-Furthermore, standard redundancy reduction (clustering by sequence similarity) was explicitly omitted from the pipeline. Highly homologous sequences were retained across the datasets -  specifically regarding the preservation of "hard negatives" - are elaborated upon in the discussion \todo{Add reference}
+Furthermore, standard redundancy reduction (clustering by sequence similarity) was explicitly omitted from the pipeline.
+ Highly homologous sequences were retained across the datasets, specifically regarding the preservation of "hard negatives", 
+ are elaborated upon in the discussion. \todo{Add reference}
 
 \subsection{Feature Encoding}
 
@@ -224,7 +227,7 @@ datasets. They also motivated the need for a more principled parameter analysis.
 \end{comment}
 
 \subsection{Simulation of the PU Environment}
-To rigorously evaluate Positive-Unlabeled (PU) sampling strategies, the fully labeled $Peptidereactor$ \cite{PeptideReactorData} datasets were systematically modified to simulate the conditions of real-world, unverified biological databases. In the primary AMP dataset, the true proportion of hidden AMPs residing within the unlabeled pool, the class prior $\pi$, is unknown. Estimations following the method by Elkan and Noto \cite{Elkan2008} suggest a highly imbalanced distribution, with hidden positives accounting for approximately 2\%--3\% of the unlabeled set\todo{real elkan noto result}. To reflect this biological realtiy, we focused on exclusively plausible contamination range(e.g. $p_h<0.15$, rather then blindly stress testing. 
+To rigorously evaluate Positive-Unlabeled (PU) sampling strategies, the fully labeled $Peptidereactor$ \cite{PeptideReactorData} datasets were systematically modified to simulate the conditions of real-world, unverified biological databases. In the primary AMP dataset, the true proportion of hidden AMPs residing within the unlabeled pool, the class prior $\pi$, is unknown. Estimations following the method by Elkan and Noto \cite{Elkan2008} suggest a highly imbalanced distribution, with hidden positives accounting for approximately 2\%-3\% of the unlabeled set\todo{real elkan noto result}. To reflect this biological realtiy, we focused on exclusively plausible contamination range(e.g. $p_h<0.15$, rather then blindly stress testing. 
 The simulation was achieved through the introduction of a mathematical "Hide-Level" parameter ($p_{h}$). The $p_h$ parameter dictates the exact proportion of true positive samples that have their labels stripped and subsequently injected into the negative pool to act as hidden decoys.
 
 Let $P_{true}$ represent the set of all experimentally validated positive samples, and $N_{true}$ represent the set of all true negative samples in a given benchmark dataset. The Unlabeled set is constructed by combining all true negatives with a specific subset of masked positives ($P_{hidden} \subset P_{true}$), such that $U = N_{true} \cup P_hidden$.
@@ -253,7 +256,7 @@ particular, we analyzed:3
     \item Stability of optimizer-selected parameters
     \item Sensitivity to class prior assumptions
     \item Transferability of parameters across datasets and encodings
-    \item Agreement between PU-based estimates (e.g.\ Elkan--Noto) and ground truth
+    \item Agreement between PU-based estimates (e.g.\ Elkan-Noto) and ground truth
 \end{itemize}
 
 Insights gained from this controlled setting were then used to guide parameter
@@ -338,7 +341,7 @@ of spies provides a reference distribution that can guide thresholding and
 selection of reliable negatives by drawing a highly conservative decision boundary. In our implementation, XGBoost is used for
 scoring. After the training the model outputs a probability score $s(x) = p(y=1|x)$ for all instances in $U$ to guide the final quantile-based extraction.
 
-\subsubsection{Class Posterior PU Sampling (Weighted Elkan--Noto) (\texttt{class\_posterior})}
+\subsubsection{Class Posterior PU Sampling (Weighted Elkan-Noto) (\texttt{class\_posterior})}
 This approach uses a PU-learning classifier to estimate posterior probabilities
 for unlabeled samples. A Logistic Regression classifier (Weighted Elkan-Noto) is trained to discriminate between a subsampled set of known positives $P$ and unlabeled $U$. To estimate the label frequency constant $c = P(s=1|y=1)$, while a predefined fraction of the positive set is held out during training. The scaling constant $\hat{c}$ is computed as the mean predicted probability of these excluded positives. Each unlabeled sample gets scored by scaling its prediction 
 \begin{equation}
