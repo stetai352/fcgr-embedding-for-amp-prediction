@@ -140,7 +140,83 @@ Optimal quantile values were first determined at a FCGR resolution of 128×128, 
 \subsection{FCGR Resolution Analysis}
 The performance of the FCGR representations was analyzed across all problem instances at varying resolutions of 1x1,2x2,5x5,8x8,16x16,32x32,64x64,128x128 px.
 \todo{single image of 256 or 512}
-The results revealed a pattern of diminishing returns starting from a resolution of 64x64 and above — that is, increasing the resolution beyond this point yielded progressively smaller improvements in classification performance. Based on this finding, a resolution of 64x64 was selected for all further analyses. This choice was additionally motivated by the observation that the nnPU method showed the greatest performance gains at this resolution compared to the others, making 64×64 a reasonable compromise between computational cost and representational quality. 
+The results revealed a pattern of diminishing returns starting from a resolution 32x32 or 64x64 depending on the strategy.
+ Increasing the resolution beyond this point yielded progressively smaller improvements in classification performance exept for the strategies nnpu and class\_posterior.
+ Because the computational cost of increased resolutions above 128x128 was extremly high, we were only able to calculate a small set of problems. 
+ These illustrate further improvements with class\_posterior up to the resolution of 512x512 whereas nnpu plateus at 128x128 to 256x256.
+  \todo{fact check with plot of higher res}.
+
+\begin{figure}[ht]
+    \centering
+    % Row 1
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{content/attachments/high_res/trajectory_centroid_mcc_ph04.png}
+        \caption{Centroid algorithm}
+        \label{fig:sub_centroid}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{content/attachments/high_res/trajectory_class_posterior_mcc_ph04.png}
+        \caption{Class\_posterior algorithm}
+        \label{fig:sub_class_posterior}
+    \end{subfigure}
+
+    \vspace{10pt} % Spacing between rows
+
+    % Row 2
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{content/attachments/high_res/trajectory_decoy_mcc_ph04.png}
+        \caption{Decoy algorithm}
+        \label{fig:sub_decoy}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{content/attachments/high_res/trajectory_iforest_mcc_ph04.png}
+        \caption{iForest algorithm}
+        \label{fig:sub_iforest}
+    \end{subfigure}
+
+    \vspace{10pt}
+
+    % Row 3
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{content/attachments/high_res/trajectory_nnpu_mcc_ph04.png}
+        \caption{nnPU algorithm}
+        \label{fig:sub_nnpu}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{content/attachments/high_res/trajectory_ocsvm_mcc_ph04.png}
+        \caption{OCSVM algorithm}
+        \label{fig:sub_ocsvm}
+    \end{subfigure}
+
+    \vspace{10pt}
+
+    % Row 4 (Single centered item)
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{content/attachments/high_res/trajectory_spy_mcc_ph04.png}
+        \caption{Spy algorithm}
+        \label{fig:sub_spy}
+    \end{subfigure}
+
+    \caption{Trajectory of MCC for various algorithms at hidden positive level 0.4}
+    \label{fig:trajectory_mcc_all_ph04}
+\end{figure}
+
+
+
+
+A relativly small increase in perfomance in comparison to the extrem increase in computation time motivated the choice of
+only evaluating up to 128x128 for the rest of the experiments.
+Whilst training on Palma \todo{reference} 
 
 \subsection{Differences Between Problems}
 \todo{All vs HIV vs non HIV}
@@ -168,13 +244,13 @@ they are compatible with the same embeddings as AMPs. Furthermore, the HIV datas
 For our experimental setup, we partitioned the data into three distinct groups: \texttt{ALL}, \texttt{HIV}, and \texttt{NON\_HIV}.  \todo{do real analysis }
 The fiures \ref{fig:global_comparison_raw} and \ref{fig:global_comparison_norm} demonstrate,
  that normalization has a significant effect on the performance of the sampling strategies on certain problem groups. 
-Especially the behavoir of class_posterior and ocsvm are affected by normalization. 
-When comparing the MCC values of the normalized and unormized FCGR of the non_hiv problems, it is noticable that the normalized versions start with an MCC of 0 at the 1x1 resolution. Their raw counterparts start at 0.05 to 0.17. The HIV set on the otherhand consistently starts at 0.  
+Especially the behavoir of class\_posterior and ocsvm are affected by normalization. 
+When comparing the MCC values of the normalized and unormized FCGR of the non\_hiv problems, it is noticable that the normalized versions start with an MCC of 0 at the 1x1 resolution. Their raw counterparts start at 0.05 to 0.17. The HIV set on the otherhand consistently starts at 0.  
  with some methods showing greater variability whereas others exhibit more consistency. Its also notisable, that the use of normalized FCGR 
  that some strategies perform better on the HIV datasets, whereas others perform better on the non-HIV datasets. 
 The strategies centroid, iforest and ocsvm demonstrate 
 \todo{raw vs normalized}
-Normalizing the FCGR representation significantly reduced the performance of low resolutions like 1x1, 2x2, 5x5. 
+Normalizing the FCGR representation significantly reduced the performance of low resolutions like 1x1, 2x2, 5x5. At higher resolutions, the differences between normalized and unnormalized versions were less pronounced, with some methods even showing improved performance with normalization.
 
 \subsection{Evaluation of Sampling Strategies}
 The sampling strategies were evaluated from two complementary perspectives. First, results were grouped by problem type and averaged over the different hide factors, with the distributions visualized using boxplots. Second, an alternative grouping was performed by hide factor, averaging over all problem instances, again using boxplots. This dual perspective allowed both the problem-specific and the hide-level-specific behavior of each method to be examined separately.\\ \todo{insert boxplots}

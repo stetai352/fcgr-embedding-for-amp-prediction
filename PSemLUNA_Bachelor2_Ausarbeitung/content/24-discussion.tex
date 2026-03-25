@@ -25,11 +25,43 @@ Transitioning from 32x32 to 64x64 yields marginal but stabilizing improvements a
 At this resolution of 4096 dimensions the semi-supervised seem to reach their top-performance, indicating that the defining structural motifs of AMPs such as specific amphipathic helical turns require at least this feature space to be mathematically separated from the uncharacterized background.
 The variance in FNR and MCC across different datasets sampled by semi-supervised samplers shrinks significantly at this stage, indicating that the biological signature of AMPs was capured rather than overfitting on dataset specific noise.
 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{content/attachments/discussion/ALLPROBLEMS_combined_trajectory_mcc_ph04.png}
+    \caption{Resolution trajectories up to 128x128 ($p_h = 0.04$). Evaluated on all datasets.}
+    \label{fig:highres_512}
+\end{figure}
+
 Expanding to more complex resolutions up to 512x512 projects the sequences into a highly sparse feature space consisting of up to 262,144 dimensions. At this scale, the data reveals a divergence in algorithmic architecture:
 \begin{itemize}
     \item Performance decrease of Anomaly Detection: \cite{nearest_beyer_1999}
     \label{txt:ocsvm_euclidean}
-    For unsupervised anomaly detection like \texttt{iforest}, \texttt{ocsvm} and \texttt{centroid} the performance measured with MCC declines. Their performance peaks at 16x16 or 32x32 while in higher dimensions the matrix becomes very sparse, leading to a mathematical convergence of the Euclidean distances used in these algorithm. As dimensionality $d$ approaches infinity, the relative contrast between $D_{min}$ and farthest $D_{max}$ neighbours vanishes:
+    For unsupervised anomaly detection like \texttt{iforest}, \texttt{ocsvm} and \texttt{centroid} the performance measured 
+    with MCC declines. Their performance peaks at 16x16 or 32x32 while in higher dimensions the matrix becomes very sparse, 
+    leading to a mathematical convergence of the Euclidean distances used in these algorithm. 
+
+    \begin{figure}[htbp]
+        \centering
+        \begin{subfigure}{0.32\textwidth}
+            \centering
+            \includegraphics[width=\linewidth]{content/attachments/discussion/trajectory_centroid_mcc_ph04.png}
+            \caption{\texttt{centroid}}
+        \end{subfigure}\hfill
+        \begin{subfigure}{0.32\textwidth}
+            \centering
+            \includegraphics[width=\linewidth]{content/attachments/discussion/trajectory_iforest_mcc_ph04.png}
+            \caption{\texttt{iforest}}
+        \end{subfigure}\hfill
+        \begin{subfigure}{0.32\textwidth}
+            \centering
+            \includegraphics[width=\linewidth]{content/attachments/discussion/trajectory_ocsvm_mcc_ph04.png}
+            \caption{\texttt{ocsvm}}
+        \end{subfigure}
+        \caption{Performance of unsupervised samplers across dimensions. Averaged over \texttt{acp\_anticp}, \texttt{acp\_mlacp} and \texttt{afp\_amppred}.}
+        \label{fig:unsupervised_mcc_decline}
+    \end{figure}
+
+    As dimensionality $d$ approaches infinity, the relative contrast between $D_{min}$ and farthest $D_{max}$ neighbours vanishes:
     \begin{equation}
         \lim_{d \to \infty}\frac{D_{max}-D_{min}}{D_{min}}=0
     \end{equation}
@@ -39,45 +71,91 @@ Expanding to more complex resolutions up to 512x512 projects the sequences into 
     \end{equation}
     The distance metric degrades to only measuring the sequence length. In a sparse feature space every sequence has the nearly same geometric distance, rendering the core mechanism of anomaly detecting algorithms useless. This explains why their performance drastically declines in higher dimensions.
     
-    \item Decision Trees: \cite{Hastie2009} \cite{xgboost_chen_2016} \todo{Hastie, Tibshirani, and Friedman (2009) in The Elements of Statistical Learning, Chen and Guestrin (2016) XGBoost Paper}
+    \textbf{The \texttt{ocsvm} Exception:} It is critical to note that the One-Class SVM (\texttt{ocsvm}) empirically breaks this trend of decline. 
+    As detailed in Section \ref{sec:ocsm_disc}, while \texttt{ocsvm} lacks negative supervision, its reliance on a linear max-margin kernel allows it to 
+    bypass Euclidean convergence. As seen in the high-resolution projection (Figure \ref{fig:highres_512}), this mathematical stabilization allows \texttt{ocsvm} 
+    to maintain a distinct upward trajectory even at 512x512 resolutions.
+    \item Decision Trees:  \cite{xgboost_chen_2016} \cite{elements_hastie_2001}
     
-    For tree-based semi-supervised models utilizing XGBoost like \texttt{decoy} and \texttt{spy} the performance stagnates or drops slowly. The algorithms for Gradient-boosted trees attempts to compute decision splits on mostly empty space, each decision isolating only a very small fraction of the trainingsset. Consequently the algorithm tends to overfitting on the noise of the traingsset. 
+    For tree-based semi-supervised models utilizing XGBoost like \texttt{decoy} and \texttt{spy} the performance stagnates or drops slowly. 
+    \begin{figure}[htbp]
+        \centering
+        \begin{subfigure}{0.48\linewidth}
+            \centering
+            \includegraphics[width=\linewidth]{content/attachments/discussion/trajectory_decoy_mcc_ph04.png}
+            \caption{\texttt{decoy}}
+        \end{subfigure}\hfill
+        \begin{subfigure}{0.48\linewidth}
+            \centering
+            \includegraphics[width=\linewidth]{content/attachments/discussion/trajectory_spy_mcc_ph04.png}
+            \caption{\texttt{spy}}
+        \end{subfigure}
+        \caption{Performance across dimensions. Averaged over \texttt{acp\_anticp}, \texttt{acp\_mlacp}, and \texttt{afp\_amppred}.}
+        \label{fig:tree_mcc_stagnation}
+    \end{figure}
+    The algorithms for Gradient-boosted trees attempts to compute decision splits on mostly empty space, each decision isolating only a very small fraction of 
+    the trainingsset. Consequently the algorithm tends to overfitting on the noise of the traingsset. 
     \item Networks and Linear Estimators: 
     
-    Conversely, \texttt{nnpu} \todo{Goodfellow, Bengio, and Courville (2016)} and \texttt{class\_posterior} actually extract marginal performance gains at higher Resolutions. While \texttt{nnpu} reaches it's peak at 256x256 and then experiencing a performance drop indicating overfitting due to overparameterization. However \texttt{class\_posterior}’s performance still increases up to 512x512. The logistical regression model handles sparsity via regularization and basically zero weights to background noise. This aligns with Cover's Theorem of linear separability. \todo{Cover’s Theorem (Cover, 1965)}
-\end{itemize}
+
+    Conversely, \texttt{nnpu} \todo{Goodfellow, Bengio, and Courville (2016)} and \texttt{class\_posterior} actually extract marginal performance gains at higher 
+    Resolutions. While \texttt{nnpu} reaches it's peak at 256x256 and then experiencing a performance drop indicating overfitting due to overparameterization. 
+    However \texttt{class\_posterior}’s performance still increases up to 512x512. 
+    
+    \begin{figure}[htbp]
+    \centering
+    \begin{subfigure}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{content/attachments/discussion/trajectory_nnpu_mcc_ph04.png}
+        \caption{\texttt{nnpu}}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{content/attachments/discussion/trajectory_class_posterior_mcc_ph04.png}
+        \caption{\texttt{class\_posterior}}
+    \end{subfigure}
+    \caption{Performance of unsupervised samplers across dimensions. Averaged over \texttt{acp\_anticp}, \texttt{acp\_mlacp} and \texttt{afp\_amppred}.}
+    \label{fig:net_linear_mcc_climb}
+    \end{figure}
+    
+    While both architectures safely maximize performance at 128x128, the extreme scale reveals their distinct fates. 
+    \texttt{nnpu} reaches its absolute peak at 256x256 before experiencing a sharp performance drop, an indicator of overfitting 
+    due to massive overparameterization in the fully connected layers. However, \texttt{class\_posterior}'s performance continues to increase up to 512x512. 
+    The logistic regression model handles the sparsity efficiently via L2 regularization, driving the weights of background noise to zero. 
+    This empirical survival directly aligns with Cover's Theorem on the separability of patterns, which states that complex, non linearly separable data distributions 
+    are more likely to become linearly separable when projected into a sufficiently large feature space.\todo{Cover’s Theorem (Cover, 1965)}
+    \end{itemize}
  
 
 \subsection{Sequence Length Normalization (\texttt{Raw vs. Normalized FCGR})}
 Because Antimicrobial Peptides vary significantly in length (ranging from short $\alpha$-helical fragments to longer, complex multi-domain structures), sequence length directly biases the absolute density of a Frequency Chaos Game Representation (FCGR) matrix. As illustrated by the length distribution of the datasets the labeled positive AMPs are heavily skewed towords shorter sequences, clustering between 10-30 amino acids. To evaluate whether this absolute density is biologically informative or merely a statistical confounder, raw $k$-mer counts (fcgr\_raw) were systematically compared against length-normalized frequencies (fcgr\_norm).
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\textwidth]{content/attachments/comparison_length-200AA.png}
+\includegraphics[width=\textwidth]{content/attachments/discussion/comparison_length-200AA.png}
 \caption{Distribution of sequence lengths for positive Antimicrobial Peptides (AMPs) versus the unlabeled UniProtKB/SwissProt (reviewed) background (Filtered 0-200 AA) from the raw dataset.}
 \label{fig:length_dist}
 \end{figure}
-\subsubsection{The Impact of a length-unbalanced dataset} \label{sec:length_normalizaton}
+\subsubsection{The Impact of a length-unbalanced dataset} \label{sec:length_normalization}
 Crucially, this structural disparity is not merely an artifact of macro-aggregation. When disaggregated across the individual Peptidereactor datasets (Figure \ref{fig:length_boxplot}), the localized severity of this length bias becomes glaringly apparent. Sorted by Cohen's $d$ effect size, the most extreme datasets, such as \texttt{amp\_csamp} and \texttt{amp\_iamp2l}, exhibit near-total separation in their interquartile ranges. 
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\textwidth]{content/attachments/length_bias_boxplot_Non-HIV.png}
+\includegraphics[width=\textwidth]{content/attachments/discussion/length_bias_boxplot_Non-HIV.png}
 \caption{Sequence length bias across individual Non-HIV datasets, sorted by Cohen's $d$ effect size. Datasets at the top exhibit extreme length separation.}
 \label{fig:length_boxplot}
 \end{figure}
 To visually crystallize this disparity, Figure \ref{fig:histogram_comparison} contrasts two extremes from the dataset spectrum. In \texttt{afp\_antifp} (low effect size Cohen's $d$ of 0.012), the length distributions of positive and background sequences are heavily integrated, forcing an algorithm to rely on genuine structural motifs. Conversely, in \texttt{amp\_iamp2l} (extreme effect size Cohen's $d$ of 1.593), the distributions are almost entirely disjoint. In these pathological cases, an algorithm operating on raw matrices does not need to learn complex spatial motifs or even basic amino acid compositions; it can achieve high classification accuracy simply by establishing a scalar threshold on sequence length.
-\todo{explain why normalizatio doesn't fix length bias}
 \begin{figure}[htbp]
     \centering
     \begin{subfigure}{0.48\textwidth}
         \centering
-        \includegraphics[width=\linewidth]{content/attachments/histogram_afp_antifp.png}
+        \includegraphics[width=\linewidth]{content/attachments/discussion/histogram_afp_antifp.png}
         \caption{\texttt{afp\_antifp}: Minimal length bias.}
         \label{fig:hist_antifp}
     \end{subfigure}\hfill
     \begin{subfigure}{0.48\textwidth}
         \centering
-        \includegraphics[width=\linewidth]{content/attachments/histogram_amp_iamp2l.png}
+        \includegraphics[width=\linewidth]{content/attachments/discussion/histogram_amp_iamp2l.png}
         \caption{\texttt{amp\_iamp2l}: Extreme length bias.}
         \label{fig:hist_iamp2l}
     \end{subfigure}
@@ -91,13 +169,13 @@ To empirically validate the extent of this algorithmic exploitation, we trace th
 % Top Row: afp_antifp (Low Bias)
 \begin{subfigure}{0.48\textwidth}
 \centering
-\includegraphics[width=\linewidth]{content/attachments/afp_antifp_raw.png}
+\includegraphics[width=\linewidth]{content/attachments/discussion/afp_antifp_raw.png}
 \caption{\texttt{afp\_antifp} (Raw)}
 \label{fig:antifp_raw}
 \end{subfigure}\hfill
 \begin{subfigure}{0.48\textwidth}
 \centering
-\includegraphics[width=\linewidth]{content/attachments/afp_antifp_norm.png}
+\includegraphics[width=\linewidth]{content/attachments/discussion/afp_antifp_norm.png}
 \caption{\texttt{afp\_antifp} (Norm)}
 \label{fig:antifp_norm}
 \end{subfigure}
@@ -107,13 +185,13 @@ To empirically validate the extent of this algorithmic exploitation, we trace th
 % Bottom Row: amp_iamp2l (High Bias)
 \begin{subfigure}{0.48\textwidth}
     \centering
-    \includegraphics[width=\linewidth]{content/attachments/amp_iampl_raw.png}
+    \includegraphics[width=\linewidth]{content/attachments/discussion/amp_iampl_raw.png}
     \caption{\texttt{amp\_iamp2l} (Raw): Artificially high baseline MCC.}
     \label{fig:iamp2l_raw}
 \end{subfigure}\hfill
 \begin{subfigure}{0.48\textwidth}
     \centering
-    \includegraphics[width=\linewidth]{content/attachments/amp_iampl_norm.png}
+    \includegraphics[width=\linewidth]{content/attachments/discussion/amp_iampl_norm.png}
     \caption{\texttt{amp\_iamp2l} (Norm)}
     \label{fig:iamp2l_norm}
 \end{subfigure}
@@ -122,7 +200,7 @@ To empirically validate the extent of this algorithmic exploitation, we trace th
 \label{fig:trajectory_case_study}
 \end{figure}
 In the unbiased \texttt{afp\_antifp} dataset, both \texttt{fcgr\_raw} and \texttt{fcgr\_norm} matrices exhibit identical behavior at the lowest spatial resolutions ($1x1$ and $2x2$). Because the absolute length of the sequences cannot separate the classes, the MCC remains near zero. Classification accuracy only ascends as the resolution increases, indicating that the models are genuinely extracting structural motifs.Conversely, the raw matrices for \texttt{amp\_iamp2l} reveal a severe statistical artifact. Even at a $1x1$ resolution, which contains no structural information other than the total sum of amino acids, both \texttt{decoy} and \texttt{nnpu} achieve an unnaturally high starting MCC. The algorithms are not performing sequence analysis; they are merely acting as sequence-length thresholders.However, when the length confounder is mathematically neutralized via normalization (\texttt{fcgr\_norm}, Figure \ref{fig:iamp2l_norm}), this algorithmic illusion shatters. At $1x1$ and $2x2$ resolutions, the MCC collapses back to baseline zero. Deprived of the scalar length dimension, the algorithms are forced to rely purely on relative amino acid composition, which proves entirely insufficient for AMP classification. Performance only recovers and climbs when the spatial resolution reaches the $32x32$ threshold, finally proving that length normalization is an absolute prerequisite for enforcing true, geometry-based feature extraction in imbalanced datasets.
-
+Even though normalization proved to be a very smiple and effective way to combat length bias, it has to be noted that it does not actually fix the underlying problem of length bias. After normalization, the length of the peptide can be approximated to be greater that $\sum_{n=1}^{p} 1/v(n) $ where $p$ is the number of pixels with non-zero counts, and $v(n)$ represents the value of the $n$-th non-zero pixel. This means that the length information is still present, but it is not as directly exploitable as in the raw matrices. For higher resolutions, the probability of having pixel values greater than 1 approaches zero. Therfore higher resolution normalized matrices tend to be extremly simmilar to raw matrices, which could explain why the performance difference between raw and normalized matrices becomes less pronounced at higher resolutions. As our results with normalization to reduce length bias were very simmilar to the results in length balanced datasets, we concluded it to be sufficient for our strategies and problems.
 \subsubsection{Architectural Responses to Sequence Length Normalization} 
 Across the majority of sampling strategies, the raw counts (\texttt{fcgr\_raw}) yielded slightly higher empirical performance than the normalized frequencies (\texttt{fcgr\_norm}).
 
@@ -131,7 +209,7 @@ Degradation of Linear Estimators in Relative Frequency Spaces:
 For Logistic Regression (\texttt{class\_posterior}), the transition from raw to normalized matrices induces a severe and permanent performance penalty. At a $128x128$ resolution, the MCC for \texttt{class\_posterior} trained on raw matrices approaches $0.6$, while its normalized counterpart stagnates near $0.3$ as shown in \ref{fig:trajectory_all_samplers}.
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\textwidth]{content/attachments/ALLPROBLEMS_combined_trajectory_mcc_ph04.png}
+\includegraphics[width=\textwidth]{content/attachments/discussion/ALLPROBLEMS_combined_trajectory_mcc_ph04.png}
 \caption{Performance of all 8 sampling strategies measured by MCC averaged over all datasets}
 \label{fig:trajectory_all_samplers}
 \end{figure}
@@ -141,7 +219,7 @@ Tree based samplers:
 
 In contrast to linear models, the tree-based proxy semi-samplers (\texttt{decoy} and \texttt{spy}) utilizing XGBoost demonstrate resilience, showing an almost negligible difference in peak performance between raw and normalized input matrices once the resolution surpasses the 2x2 threshold.
 
-Tree-based ensembles are inherently scale-invariant. They operate by establishing axis-aligned orthogonal splits based on optimal scalar thresholds ($x_i > \theta$)\todo{chen2016xgboost}. Whether a specific structural motif is represented by an absolute $k$-mer count of 15 or a relative frequency of $0.02$, the gradient boosting algorithm simply recalibrates the threshold $\theta$ to maximize information gain. Because XGBoost constructs highly non-linear, hierarchical decision boundaries, it successfully reconstructs the spatial geometry regardless of matrix normalization, rendering the sequence length confounder largely irrelevant to its final classification efficacy.
+Tree-based ensembles are inherently scale-invariant. They operate by establishing axis-aligned orthogonal splits based on optimal scalar thresholds ($x_i > \theta$)\cite{xgboost_chen_2016}. Whether a specific structural motif is represented by an absolute $k$-mer count of 15 or a relative frequency of $0.02$, the gradient boosting algorithm simply recalibrates the threshold $\theta$ to maximize information gain. Because XGBoost constructs highly non-linear, hierarchical decision boundaries, it successfully reconstructs the spatial geometry regardless of matrix normalization, rendering the sequence length confounder largely irrelevant to its final classification efficacy.
 
 The Multi-Layer Perceptron (\texttt{nnpu}) demonstrates robust architectural adaptation with only marginally higher performance on \texttt{fcgr\_raw} due to exploitation of length variance. This indicates that the deep architecture of the MLP is capable of projecting relative spatial frequencies into higher-dimensional spaces, while successfully learning structural motifs of peptides that linear models fail to detect.\todo{goodfellow2016deep}
 
@@ -152,11 +230,11 @@ Furthermore the trajectory plot reveals that the only sampler benefiting from no
 Having established FCGR as a highly expressive but sometimes unstable feature space, it is necessary to benchmark its performance against standard bioinformatic encodings \cite{deep_lchel_2020}. For evaluation FCGR was compared against One-Hot Encoding (OHE) and dipeptide frequencies (2-mer encoding).
 
 Figure \ref{fig:encoding_comparison} contrasts the average MCC across these encodings at the biological prior of $p_h$ = 0.04 and $p_h$ = 0.10 evaluating their robustness. 
-\begin{figure}[htbp]\centering\begin{subfigure}{\textwidth}\centering\includegraphics[width=\linewidth]{content/attachments/ALLPROBLEMS_master_comparison_mcc_ph04.png}\caption{Encoding efficacy at the biological prior ($p_h = 0.04$).}\label{fig:mcc_ph04}\end{subfigure}\vspace{0.5cm}
+\begin{figure}[htbp]\centering\begin{subfigure}{\textwidth}\centering\includegraphics[width=\linewidth]{content/attachments/discussion/ALLPROBLEMS_master_comparison_mcc_ph04.png}\caption{Encoding efficacy at the biological prior ($p_h = 0.04$).}\label{fig:mcc_ph04}\end{subfigure}\vspace{0.5cm}
 
 \begin{subfigure}{\textwidth}
     \centering
-    \includegraphics[width=\linewidth]{content/attachments/ALLPROBLEMS_master_comparison_mcc_ph10.png}
+    \includegraphics[width=\linewidth]{content/attachments/discussion/ALLPROBLEMS_master_comparison_mcc_ph10.png}
     \caption{Encoding efficacy at an elevated contamination prior ($p_h = 0.10$).}
     \label{fig:mcc_ph10}
 \end{subfigure}
@@ -165,9 +243,9 @@ Figure \ref{fig:encoding_comparison} contrasts the average MCC across these enco
 \end{figure}
 \subsubsection{One-Hot Encoding}
 OHE maps an amino acid sequence of Length $L$ into a sparse binary matrix. Due to variance in length, sequences are padded to a maximum length $L_{max}$, resulting in a mostly empty feature space.
-As shown in \ref{fig:encoding_comparison}, OHE consistently performs worse than the chosen FCGR resolution of 64x64. The failure of OHE is rooted in its lack of translational invariance. \todo{goodfellow2016deep, deep\_lchel\_2020} Biological motifs like helix functions work identically whether they begin at position $x$ or $y$ in the sequence. Mathematically, however, shifting a motif by a single positional index may result in a nearly orthogonal feature vector.
+As shown in \ref{fig:encoding_comparison}, OHE consistently performs worse than the chosen FCGR resolution of 64x64. The failure of OHE is rooted in its lack of translational invariance. \todo{goodfellow2016deep} \cite{deep_lchel_2020} Biological motifs like helix functions work identically whether they begin at position $x$ or $y$ in the sequence. Mathematically, however, shifting a motif by a single positional index may result in a nearly orthogonal feature vector.
 
-The proxy models survive OHE not because they are learning true scale-invariant motifs, but because Logistic Regression (via L2 regularization) and XGBoost (via axis-aligned splits) are highly efficient at identifying static "anchor" residues.\todo{hastie2009elements, chen2016xgboost} However, because they are blind to shifted motifs, their generalization capacity hits a hard mathematical ceiling.
+The proxy models survive OHE not because they are learning true scale-invariant motifs, but because Logistic Regression (via L2 regularization) and XGBoost (via axis-aligned splits) are highly efficient at identifying static "anchor" residues \cite{elements_hastie_2001} \cite{xgboost_chen_2016}. However, because they are blind to shifted motifs, their generalization capacity hits a hard mathematical ceiling.
 
 \subsubsection{k-mers: Markovian Myopia in 2-mers}
 The $k$-mer or specifically the 2-mer encdoing compresses a sequence into a dense 20x20 matrix - effectively yielding a 400 dimensional vector. This encodings completely abandons positional rigidity, but introduces a new problem, the Markovian myopia. A 2-mer can only capture immediately neigboured amino acids ($i$ and $i+1$). It is completely blind to the periodic, long range dependencies (\geq $i$ + 2) required to identify more complex motifs like an $\alpha$-helical turn. \todo{asgari2015continuous, min2017chromatin} \cite{asgari2015continuous} \cite{min2017chromatin}
@@ -186,13 +264,13 @@ The empirical data dictates a hierarchy: One-Class anomaly detectors - also refe
 while Logistic Regression exhibits conditional dependencies and the proxy-supervised samplers as \texttt{decoy} and \texttt{spy} 
 alongside \texttt{nnpu} dictate the upper bounds of performance.
 
-\subsubsection{Collapse of Unsupervised Samplers}
+\subsection{Collapse of Unsupervised Samplers}
 The fundamental problem of the unsupervised baseline samplers is their estimation that negative samples are outliers, with geometric distance to the seen positive data.
 As already indicated by PCA, it is hard for a sampler to identify Reliable Negatives solely from observing the positve samples in datasets like \texttt{acp\_mlacp} as seen in \ref{fig:pca_mlacp}. 
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\textwidth]{content/attachments/PCA_comparison_acp_mlacp.jpeg} 
+\includegraphics[width=\textwidth]{content/attachments/discussion/PCA_comparison_acp_mlacp.jpeg} 
 \caption{Principal Component Analysis (PCA) of the \texttt{acp\_mlacp} dataset at a $64x64$ resolution.}
 \label{fig:pca_mlacp}
 \end{figure}
@@ -204,19 +282,31 @@ Furthermore the principal components explain less than 5\% of the variance, indi
 \begin{itemize}
     \item \textbf{centroid: Naive Geometric Mean}
 
-    The \texttt{centroid} sampling strategy ranks unlabeled sequences based on their Euclidean distance to the mean of the positive matrix. 
-    To evaluate the overall efficacy of this geometric approach, Figure \ref{fig:centroid_global} illustrates 
-    the aggregate performance of the \texttt{centroid} sampler across all normalized datasets.
-    
-    \begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.45\textwidth]{content/attachments/centroid_performance.png}
-    \caption{Global evaluation trajectories for the \texttt{centroid} sampler on normalized FCGR matrices (\texttt{fcgr\_norm}). Global average (blue), HIV subset (orange), Non-HIV subset (green)}
-    \label{fig:centroid_global}
-    \end{figure}
+    \begin{minipage}[t]{0.5\linewidth}
+        \vspace{0pt}
+        The \texttt{centroid} sampling strategy ranks unlabeled sequences based on their Euclidean distance to the mean of the positive matrix. 
+        To evaluate the overall efficacy of this geometric approach, Figure \ref{fig:centroid_global} illustrates 
+        the aggregate performance of the \texttt{centroid} sampler across all normalized datasets.
+        The macro-level analysis confirms the geometric hypothesis: 
+        while the global average (blue line) displays a marginal performance peak near the $16 \times 16$ resolution, this is a statistical mirage. 
+        The average is being entirely propped up by the linearly separable HIV datasets (orange line). 
+        When isolated to the Non-HIV datasets (green line), which constitute the vast majority of standard Antimicrobial Peptides, 
+        the algorithm functionally fails to learn, with the aggregate MCC hovering near zero across all spatial resolutions.
 
-    The macro-level analysis confirms the geometric hypothesis: 
-    while the global average (blue line) displays a marginal performance peak near the $16 \times 16$ resolution, this is a statistical mirage. 
+        The macro-level analysis confirms the geometric hypothesis: 
+        while the global average (blue line) displays a marginal performance peak near the $16 \times 16$ resolution, this is a statistical mirage. 
+        
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.45\linewidth}
+        \vspace{0pt}
+        \centering
+        \includegraphics[width=0.75\linewidth]{content/attachments/discussion/centroid_performance.png}
+        \captionsetup{justification=raggedright}
+        \captionsetup{font=tiny}
+        \captionof{figure}{Global \texttt{centroid} performance on (\texttt{fcgr\_norm}). Blue: Average, Orange: HIV subset, Green non-HIV subset}
+        \label{fig:centroid_global}
+    \end{minipage}
+    \vspace{0.5em}
     The average is being entirely propped up by the linearly separable HIV datasets (orange line). 
     When isolated to the Non-HIV datasets (green line), which constitute the vast majority of standard Antimicrobial Peptides, 
     the algorithm functionally fails to learn, with the aggregate MCC hovering near zero across all spatial resolutions.
@@ -234,13 +324,13 @@ Furthermore the principal components explain less than 5\% of the variance, indi
         \centering
         \begin{subfigure}{0.48\textwidth}
             \centering
-            \includegraphics[width=\linewidth]{content/attachments/raw_mlacp.png}
+            \includegraphics[width=0.85\linewidth]{content/attachments/discussion/raw_mlacp.png}
             \caption{\texttt{fcgr\_raw}: Artificial variance yields marginal MCC.}
             \label{fig:mlacp_raw}
         \end{subfigure}\hfill
         \begin{subfigure}{0.48\textwidth}
             \centering
-            \includegraphics[width=\linewidth]{content/attachments/norm_mlacp.png} 
+            \includegraphics[width=0.8\linewidth]{content/attachments/discussion/norm_mlacp.png} 
             \caption{\texttt{fcgr\_norm}: Complete loss of discriminative power.}
             \label{fig:mlacp_norm}
         \end{subfigure}
@@ -252,39 +342,233 @@ Furthermore the principal components explain less than 5\% of the variance, indi
 
     \item \textbf{Isolation forest (iforest)}
 
-    The \texttt{iforest} algorithm randomly selects a feature for that it randomly selects a split value between its minimum and maximum value. 
-    The biological premise is that true Reliable Negatives (RNs) are structural anomalies that require significantly 
-    fewer random splits to isolate than the dense cluster of positive AMPs.
+    \begin{minipage}[t]{0.52\linewidth}
+        \vspace{0pt}
+        The \texttt{iforest} algorithm randomly selects a feature for that it randomly selects a split value between its minimum and maximum value. 
+        The biological premise is that true Reliable Negatives (RNs) are structural anomalies that require significantly 
+        fewer random splits to isolate than the dense cluster of positive AMPs.
 
-    To evaluate its efficacy, Figure \ref{fig:iforest_global} maps the aggregate trajectory of the \texttt{iforest} sampler across the normalized FCGR spatial resolutions.
-
-    \begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.45\textwidth]{content/attachments/iforest_performance.png}
-    \caption{Global evaluation trajectories for the \texttt{iforest} sampler on normalized FCGR matrices (\texttt{fcgr\_norm}). Global average (blue), HIV subset (orange), Non-HIV subset (green). The performance peak shows at 16x16.}
-    \label{fig:iforest_global}
-    \end{figure}
- 
-    Even before the curse of dimensionality forcefully fragments the trees at $64x64$ and $128x128$ (as discussed in \ref{sec:curse_of_dim}), 
-    the algorithm's peak performance at the dense $16x16$ resolution is fundamentally weak. 
-    This failure is rooted in a severe architectural mismatch between standard anomaly detection and biological PU learning.
+        To evaluate its efficacy, Figure \ref{fig:iforest_global} maps the aggregate trajectory of the \texttt{iforest} sampler across the normalized FCGR spatial resolutions.
+        Even before the curse of dimensionality forcefully fragments the trees at $64x64$ and $128x128$ (as discussed in \ref{sec:curse_of_dim}), 
+        the algorithm's peak performance at the dense $16x16$ resolution is fundamentally weak. 
+        This failure is rooted in a severe architectural mismatch between standard anomaly detection and biological PU learning.
+        In the training phase, the algorithm fits its random trees exclusively on the positive AMP set ($P$). 
+        It assumes that AMPs form a dense cluster and that Reliable Negatives in the unlabeled pool ($U$) will appear as easily isolatable, 
+        scattered anomalies. Biologically, the exact opposite is true. 
+        
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.45\linewidth}
+        \vspace{0pt}
+        \centering
+        \includegraphics[width=0.75\linewidth]{content/attachments/discussion/iforest_performance.png}
+        \captionsetup{justification=raggedright}
+        \captionsetup{font=tiny}
+        \captionof{figure}{Global \texttt{iforest} performance on normalized (\texttt{fcgr\_norm}). Blue: Average, Orange: HIV subset, Green: Non-HIV subset. From the top: NEG\_PRECISON, FNR, NEG\_RECALL, MCC.}
+        \label{fig:iforest_global}
+    \end{minipage}
     
-    In the training phase, the algorithm fits its random trees exclusively on the positive AMP set ($P$). 
-    It assumes that AMPs form a dense cluster and that Reliable Negatives in the unlabeled pool ($U$) will appear as easily isolatable, 
-    scattered anomalies.
-
-    Biologically, the exact opposite is true. The unlabeled background (representing the vast majority of the UniProt database) 
-    is not a collection of rare, sparse outliers but rather large, highly diverse, and structurally dense distribution. 
+    \vspace{0.5em}
+    
+    
+    The unlabeled background (representing the vast majority of the UniProt database) is not a collection of rare, 
+    sparse outliers but rather large, highly diverse, and structurally dense distribution. 
+    
     When \texttt{iforest} scores the unlabeled pool, it attempts to isolate these background sequences. 
     Because the background is so diverse, isolating any given UniProt sequence requires just as many random splits as isolating an AMP. 
-    The path lengths mathematically converge not because of empty space, but because the background is too dense to be treated as an anomaly.\todo{liu2008isolation} 
+    The path lengths mathematically converge not because of empty space, but because the background is too dense to be treated as an anomaly \cite{isolation_liu_2008}.
     Consequently, the scoring mechanism completely breaks down, proving that random-split anomaly detection is fundamentally 
     incapable of extracting a majority-class background from a specialized biological subset.
+
+    \item \textbf{One-Class SVM (ocsvm): }\\[0.5em] \label{sec:ocsm_disc}
+    \begin{minipage}[t]{0.52\linewidth}
+        \vspace{0pt}
+        The One-Class Support Vector Machine operates by projecting data into a feature space and 
+        identifying a max-margin hyperplane that optimally separates the positive training data from the origin 
+        \cite{scholkopf2001estimating}. In this pipeline, the \texttt{ocsvm} sampler utilizes a linear kernel trained 
+        exclusively on the known positive AMPs ($P$).
+        
+        Figure \ref{fig:ocsvm_global} illustrates the performance trajectory of the \texttt{ocsvm} sampler, revealing a architectural divergence from its unsupervised peers. 
+        While the \texttt{centroid} flatlined and \texttt{iforest} fractured under the curse of dimensionality, 
+        the linear \texttt{ocsvm} algorithm increases in performance in higher dimensions. 
+        This performance is directly tied to the L1 normalization (\texttt{fcgr\_norm}). 
+        By projecting every sequence onto a unit simplex ($\sum x_i = 1$), the vector magnitudes are strictly bounded. 
+        On raw feature counts, the \texttt{ocsvm} performs significantly worse on standard AMPs (Non-HIV) 
+        compared to conserved datasets (HIV). Because the Non-HIV datasets possess extreme sequence length variance, 
+        their raw FCGR vector magnitudes fluctuate wildly. 
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.45\linewidth}
+        \vspace{0pt}
+        \centering
+        \includegraphics[width=0.8\linewidth]{content/attachments/discussion/ocsvm_performance_raw.png}
+        \captionsetup{justification=raggedright}
+        \captionsetup{font=tiny}
+        \captionof{figure}{Global \texttt{ocsvm} performance performance on normalized (\texttt{fcgr\_raw}). Blue: Average, Orange: HIV subset, Green: Non-HIV subset. From the top: NEG\_PRECISON, FNR, NEG\_RECALL, MCC}
+        \label{fig:ocsvm_global}
+    \end{minipage}
+    
+    \vspace{0.5em}
+    
+    When the algorithm attempts to fit a boundary around this scattered, stretched-out positive class, the kernel destabilizes; the margin expands excessively and swallows the negative background.
+    In a 128x128 normalized space, it becomes mathematically possible for a linear kernel to establish a stable 
+    hyperplane separating the positive coordinates. 
+    However, the algorithm's classification ceiling exposes the inherent limitation of purely positive learning. 
+    Because the SVM is provided with zero negative data (no samples from the unlabeled pool $U$ are used to push back 
+    against the decision boundary), the hyperplane is unconstrained on the background-facing side. To maximize the margin 
+    from the origin, the decision boundary inevitably expands too far, swallowing massive portions of the dense background 
+    distribution. 
+    
+    Consequently, while \texttt{ocsvm} avoids structural collapse and successfully extracts a macro-level biological signal (MCC $\approx 0.20$), it remains functionally blind to the fine-grained boundaries separating true AMPs from structurally similar background noise. It dictates the absolute upper limit of what can be achieved without negative supervision, definitively proving that purely geometric One-Class models are insufficient for precision PU learning.
+    
 
 
 \end{itemize}
 
-\subsubsection{Dominance of Semi-Supervised Samplers}
+\subsection{Dominance of Semi-Supervised Samplers}
+\begin{itemize}
+    \item \textbf{\texttt{spy} Sampler: }\\[0.5em]
+    \begin{minipage}[t]{0.52\linewidth}
+        \vspace{0pt}
+        The \texttt{spy} sampler forces a supervised classifier (XGBoost) to separate the data. 
+        It achieves this by randomly selecting a subset of the known positive AMPs ($15\%$) and actively 
+        hiding them within the unlabeled pool as "spies" \cite{partially_liu_2002}. 
+        
+        The algorithm trains the XGBoost classifier \cite{xgboost_chen_2016}by labeling the remaining positives as $1$ and the 
+        entire contaminated unlabeled pool as $0$. Figure \ref{fig:spy_global} tracks the algorithm's 
+        performance on normalized FCGR matrices. 
+        
+        Unlike the unsupervised baselines, the \texttt{spy} sampler aggressively climbs to a dominant MCC 
+        of approximately $0.40$, maintaining top-tier performance across almost all spatial resolutions.
+        Crucially, empirical evaluation demonstrates that the \texttt{spy} sampler's performance is virtually 
+        identical on both raw counts (\texttt{fcgr\_raw}) and relative frequencies (\texttt{fcgr\_norm}). 
+        Because XGBoost utilizes decision trees that partition the feature space via orthogonal splits, 
+        the model is inherently invariant to the extreme vector magnitude fluctuations that crippled 
+        distance-based metrics. It simply splits on the presence or absence of core structural $k$-mers.
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.45\linewidth}
+        \vspace{0pt}
+        \centering
+        \includegraphics[width=0.8\linewidth]{content/attachments/discussion/spy_performance_raw.png} 
+        \captionsetup{font=tiny}
+        \captionsetup{justification=raggedright}
+        \captionof{figure}{Global \texttt{spy} performance performance on normalized (\texttt{fcgr\_raw}). Blue: Average, Orange: HIV subset, Green: Non-HIV subset. From the top: NEG\_PRECISON, FNR, NEG\_RECALL, MCC.}
+        \label{fig:spy_global}
+    \end{minipage}
+    
+    \vspace{0.5em}
+    
+    
+    The true strength of the algorithm, however, lies in its scoring phase. Because the unlabeled pool is 
+    massive, the XGBoost trees easily isolate the dense biological signal of the known positives against 
+    the generalized background noise. Once trained, the algorithm observes how the model scores the hidden 
+    "spies." Because these spies are true AMPs buried in the noise, their predicted scores perfectly 
+    represent how the model reacts to heavily contaminated true positives. By using the spies' score distribution 
+    to calibrate the exact rejection cutoff, the algorithm establishes an empirically validated threshold for Reliable Negatives. 
+    This internal calibration completely bypasses the geometric entanglement of the feature space, establishing \texttt{spy} as 
+    one of the most robust PU architectures in the pipeline.
+
+    \item \textbf{\texttt{decoy} Sampler: }\\[0.5em]
+        \begin{minipage}[t]{0.52\linewidth}
+            \vspace{0pt}
+            Operating as the architectural sibling to the \texttt{spy} sampler, the \texttt{decoy} algorithm relies on the identical underlying XGBoost engine but 
+            employs a fundamentally different strategy to extract a decision boundary. Rather than hiding known positives to calibrate a threshold, \texttt{decoy} 
+            relies on brute-force synthetic supervision. It randomly samples a large subset of the unlabeled pool ($U$) and forcefully labels them as negative 
+            "decoys" during training.    As observed in Figure \ref{fig:decoy_global}, the performance trajectory of the \texttt{decoy} sampler mirrors \texttt{spy} 
+            almost perfectly. It aggressively climbs to a highly competitive MCC of approximately $0.40$ before exhibiting the characteristic tree-based stagnation 
+            approaching the 128x128 resolution. 
+        \end{minipage}\hfill
+        \begin{minipage}[t]{0.45\linewidth}
+            \vspace{0pt}
+            \centering
+            \includegraphics[width=\linewidth]{content/attachments/discussion/decoy_performance.png}
+            \captionsetup{font=tiny}
+            \captionof{figure}{Global \texttt{decoy} performance performance on normalized (\texttt{fcgr\_raw}). Blue: Average, Orange: HIV subset, Green: Non-HIV subset. From the top: NEG\_PRECISON, FNR, NEG\_RECALL, MCC.}
+            \label{fig:decoy_global}
+        \end{minipage}
+
+        \vspace{0.5em}
+        At first glance, the \texttt{decoy} premise seems mathematically reckless. Because the unlabeled pool inherently contains hidden Antimicrobial Peptides, randomly 
+        selecting sequences to act as negative training data guarantees the introduction of false-negative label noise into the XGBoost classifier. However, the empirical 
+        success of the algorithm—matching the meticulously calibrated precision of \texttt{spy}—proves that this label contamination is statistically irrelevant at 
+        macroscopic scales.
+
+        Because true AMPs represent only a tiny fraction of the massive UniProt background distribution, the overwhelming majority of the randomly selected decoys are, 
+        in fact, true negatives. Gradient-boosted decision trees are architecturally designed to isolate dense, dominant patterns by maximizing information gain at each 
+        split, making them highly robust against scattered, isolated label noise. The ensemble naturally ignores the minority of mislabeled true AMPs, focusing its splits 
+        entirely on the massive structural discrepancy between the pure positive set ($P$) and the heavily background-dominated decoys.
+
+        Because it shares the XGBoost foundation, \texttt{decoy} inherits both the strengths and the exact limitations of the \texttt{spy} architecture. It completely 
+        bypasses the sequence length confounder that crippled distance-based metrics, because its orthogonal tree splits are invariant to raw vector magnitudes. Conversely, 
+        it suffers from the identical data fragmentation limit in hyper-sparse dimensions, where the trees exhaust their depth splitting on 
+        empty space. This identical trajectory confirms a crucial algorithmic finding: the specific method of conjuring synthetic supervision (hiding spies versus forcing 
+        decoys) is ultimately secondary to the spatial slicing power of the underlying tree ensemble.
+
+    \item \textbf{\texttt{class\_posterior}: Dynamic Prior Estimation}\\[0.5em]
+        \begin{minipage}[t]{0.52\linewidth}
+            \vspace{0pt}
+            Stepping away from tree-based proxy boundaries, the \texttt{class\_posterior} sampler approaches PU learning through pure statistical probability. 
+            It relies on the foundational Elkan-Noto theorem, which mathematically proves that a standard classifier trained to separate known positives from an 
+            unlabeled pool can recover the true probability of a sample being positive, provided the labeling mechanism is completely at random \cite{Elkan2008}.
+
+            The algorithm trains a Logistic Regression classifier on the data, and then uses a hold-out set of known positives to estimate the constant $c$—the probability that a true positive sequence was actually labeled. By dividing the model's raw predicted probabilities by this estimated constant $c$, the sampler effectively mathematically un-biases its own predictions.
+        \end{minipage}\hfill
+        \begin{minipage}[t]{0.45\linewidth}
+            \vspace{0pt}
+            \centering
+            \includegraphics[width=\linewidth]{content/attachments/discussion/class_posterior_performance.png}
+            \captionsetup{font=tiny}
+            \captionof{figure}{Global \texttt{class\_posterior} performance performance on normalized (\texttt{fcgr\_raw}). Blue: Average, Orange: HIV subset, Green: Non-HIV subset. From the top: NEG\_PRECISON, FNR, NEG\_RECALL, MCC.}
+            \label{fig:class_posterior_global}
+        \end{minipage}
+
+        \vspace{0.5em}
+        As shown in Figure \ref{fig:class_posterior_global}, this dynamic calibration works exceptionally well. Unlike the tree-based ensembles that peak and plateau, 
+        \texttt{class\_posterior} maintains a steep, unbroken upward trajectory across all dimensions, reaching an MCC of approximately $0.40$ at 128x128. 
+
+        The architectural secret to this sustained scaling lies in its underlying solver: Logistic Regression with L2 regularization. While decision trees suffer from data 
+        fragmentation in highly sparse matrices (wasting splits on empty space), a regularized linear model thrives in it. By projecting the sequences into the normalized 
+        relative frequency space (\texttt{fcgr\_norm}), the algorithm effectively bounds the feature variance. In extreme dimensions, the L2 penalty aggressively suppresses 
+        the weights of the thousands of uninformative, zero-value background $k$-mers, allowing the model to focus a clean linear hyperplane solely on the prominent structural motifs. 
+
+        This perfectly aligns with Cover's Theorem: by expanding the spatial resolution, the entangled biological sequences are projected into a sufficiently 
+        high dimensional space where they naturally become linearly separable. The \texttt{class\_posterior} sampler simply mathematically calculates the 
+        contamination prior, draws the hyperplane, and penalizes the noise, establishing itself as the most structurally elegant and dimensionally stable algorithm in the pipeline.
+
+        \item \textbf{\texttt{nnpu}: Non-Negative Risk Estimation via MLP}\\[0.5em]
+            \begin{minipage}[t]{0.52\linewidth}
+                \vspace{0pt}
+                The final architecture in the semi-supervised arsenal is the \texttt{nnpu} sampler, representing the deep learning approach to Positive-Unlabeled 
+                classification. It builds upon unbiased PU learning by employing a neural network to minimize a specialized risk estimator. Because standard PU risk 
+                estimation can mathematically drop below zero when faced with highly flexible deep neural networks (leading to severe overfitting on the unlabeled 
+                noise), the \texttt{nnpu} algorithm enforces a strict non-negative threshold on the estimated risk of the negative class \cite{kiryo2017positive}.
+
+                As illustrated in Figure \ref{fig:nnpu_global}, wrapping this non-negative risk estimator around a neural network yields formidable results. 
+                The sampler steadily climbs alongside its semi-supervised peers, matching the peak MCC of approximately $0.40$ at the 128x128 resolution. 
+            \end{minipage}\hfill
+            \begin{minipage}[t]{0.45\linewidth}
+                \vspace{0pt}
+                \centering
+                \includegraphics[width=\linewidth]{content/attachments/discussion/nnpu_performance_raw.png}
+                \captionsetup{font=tiny}
+                \captionof{figure}{Global \texttt{nnpu} performance performance on normalized (\texttt{fcgr\_raw}). Blue: Average, Orange: HIV subset, Green: Non-HIV subset. From the top: NEG\_PRECISON, FNR, NEG\_RECALL, MCC.}
+                \label{fig:nnpu_global}
+            \end{minipage}
+
+            \vspace{0.5em}
+            Crucially, the neural network architecture acts as the ultimate sponge for dimensional complexity. While decision trees orthogonally slice the space and 
+            linear models draw strict hyperplanes, the hidden layers of the \texttt{nnpu} model actively construct hierarchical representations of the $k$-mer 
+            frequencies. This allows it to thrive on raw counts (\texttt{fcgr\_raw}) just as effectively as normalized data, as the network's internal weights 
+            autonomously learn to scale the input vector magnitudes during backpropagation, completely ignoring the sequence length confounder that destroyed the 
+            geometric baselines.
+
+            However, this architectural appetite for dimensions is exactly what causes its eventual downfall at extreme resolutions. As established in the 
+            high-resolution stress test (Figure \ref{fig:highres_512}), the \texttt{nnpu} model hits a strict performance wall at 256x256 before 
+            actively degrading. Because the model relies on layers mapping to an exponentially growing feature space, the parameter count balloons out of control. 
+            Once the number of network weights massively eclipses the available training sequences, the model transitions from learning generalized biological motifs 
+            to memorizing the statistical noise of the training set. This final trajectory proves a critical point: while non-negative risk estimators brilliantly 
+            stabilize PU learning in mid-tier dimensions, deep neural networks will always eventually succumb to the curse of dimensionality when overparameterization 
+            starves the model of actual data.
+
+    \end{itemize}
 
 
 
@@ -295,13 +579,6 @@ All prior optimizations and evaluation were performed based on the assumption, t
 
 
 \begin{comment}
-
-
-The primary objective of this project was to establish a robust evaluation framework for Positive-Unlabeled (PU) learning in the context of Antimicrobial Peptides (AMP) discovery and to identify sampling strategies that reliably isolate negative data points without discarding uncharacterized positives. To represent a real-world discovery problem, a large-scale primary dataset was constructed utilizing known AMPs from the COMPASS database
-\cite{Clemens2025COMPASS}
-as the postive samples, opposed against an unlabeled pool drawn from the curated UniProtKB/Swiss-Prot database (explicitly excluding known AMPs). However, running Postive-Unlabeled(PU) Sampling directly onto this combined dataset presents a serios methodological bottleneck: The absence of a ground truth. Within the Swiss-Prot unlabled samples, the class prior(the true proportion of hidden AMPs) remains entirely unknown. We will later discuss algorithms performing a prior estimation. Consequently, any Reliable Negatives (RN) classified by the sampling strategies remain theoretical. Validating these computational predictions requires in vitro laboratory synthesis, a process financially and practically hard to realize and out of the scope of this thesis.
-
-To circumvent this methodological problem and empirically benchmark the proposed PU sampling strategies, a secondary framework was established utilizing the Peptidereactor suite (Spänig et al., 2021). The Peptidereactor encompasses a diverse collection of highly curated, AMP-related classification problems. Crucially, these datasets provide a ground truth and have a relatively balanced class prior throughout the problems selected. By handling these datasets as analogous biological problems, the sampling methods can be rigorously stress-tested. The evaluation of this benchmarking process allows for the calculation of various metrices, that are impossible to derive from from the blind Swiss-Prot dataset. The use of this dual dataset architecture ensures that the sampling strategies are empirically validated in a controlled environment with a ground truth before beeing extrapolated to the unlabeled dataset of peptide datasets.
 
 
 \subsection{Data preprocessing and Clustering}

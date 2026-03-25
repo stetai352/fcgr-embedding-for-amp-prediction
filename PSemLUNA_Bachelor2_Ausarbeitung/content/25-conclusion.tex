@@ -13,4 +13,6 @@ Future research should also investigate the practical interpretation and applica
 
 To greatly improve the runtime we only optimized the parameters for a single resolution. However this resolution was not chosen per sampling strategy but rather globally. As our research suggests different sampling strategies perform best at different resolutions, optimizing each strategy separately with a seperate resolution could yield better results. This would require a more extensive optimization process. If more parameters were to be optimized, this could improve the performance of the sampling strategies with a relatively small computational cost. 
 
+Even if normalization is a good first step towards removing length bias, it may not fully eliminate it. Further research could explore alternative length balancing techniques, and their influence on the performance of our strategies. 
+
 Finally, future work could further examine the similarity between problems in order to better understand and ensure the transferability of sampling strategies and model configurations across different datasets. Our research and experiments yielded no success in the limited time we assigned to investigating. This may help determine under which conditions insights obtained from one problem can be reliably applied to others.  
