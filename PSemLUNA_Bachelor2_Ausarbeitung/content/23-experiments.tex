@@ -13,7 +13,7 @@
 % - Mit Datensammlung beginnen
 %     - In Preprocessing stage:
 %         - Sammlung der Datenpunkte aus verschiedenen Datenbanken ()
-\todo{list sources}
+%\todo{list sources}
 %         - Datenbereinigung durch Aussortierung von ungültigen Datenpunkten (bspw. undefinierte Sequenzen von Aminosäuren)
 %         - Entfernung von Duplikaten aus der Zusammenstellung der Datenbänke
 %         - Längennormalisierung: 
@@ -29,7 +29,7 @@
 %         - Weitere Ansätze durch Ermittlung einer "consensus ground truth", die aus der (gewichteten) Kombination verschiedener Samplingstrategien besteht und denjenigen Datenpunkten eher eine negative Klasse zuordnen würde, die von mehreren Samplingmethoden als negativ klassifiziert werden. 
 %         - Ebenfalls verworfen, weil das bei der Evaluation einen starken Bias für sogenannte konservative Samplingmethoden geben würde, die nur besonders sichere Datenpunkte als negativ klassifizieren würde und die unsicheren als positiv.
 %     - Betrachtung von anderen PN-Problemen unter Einbezug von Datensätzen, die vergleichbare Einsatzgebiete haben. 
-\todo{ Quellen finden}
+%\todo{ Quellen finden}
 %         - Problematik fehlender Ground Truth bleibt bestehen, jedoch ist das Testen von Methodiken möglich.
 %         - Einführung des Quantil der RN als methodenspezifischer Hyperparameter
 %         - Visualisierung der Ergebnisse mittels negativer ROC-Kurve zur Bewertung
@@ -60,10 +60,11 @@
 %     - Framework zur Variation der Sample-Verteilung zur Qualitätsbewertung von einer breiten Range an Bedingungen
 %     - ROC-Analyse zur Bewertung von True Negative vs. False Negative
 
-In this work, we implemented the Frequency Chaos Game Representation (FCGR) pipeline in Python, following the approach described by Löchel et al. [1]. The original implementation of the FCGR package was written in R; we chose to re-implement it in Python in order to gain more flexibility and control over the individual processing steps.
+In this work, we implemented the Frequency Chaos Game Representation (FCGR) pipeline in Python, following the approach described by \cite{chaos_lchel_2021}. The original implementation of the FCGR package was written in R; we chose to re-implement it in Python in order to gain more flexibility and control over the individual processing steps.
 \section{Data Collection and Preprocessing}
-The experimental workflow began with the collection of data. Peptide sequences were gathered from several publicly available databases. \todo{sauce?}
-After combining these sources, a preprocessing pipeline was applied to ensure data quality. First, invalid data points were removed — for example, sequences containing undefined or ambiguous amino acid characters were discarded. Next, duplicate entries resulting from the overlap between the different databases were identified and eliminated to avoid any redundancy in the final dataset. Finally, a length normalization step was performed on the sequences to make them comparable across the dataset.
+The experimental workflow began with the collection of data. Peptide sequences were gathered from several publicly available databases. 
+Other than the data set of interest, taken from COMPASS \cite{Clemens2025COMPASS}, we also gathered data for analogous use-cases from \todo{cite other sauces}. 
+After combining these sources, a preprocessing pipeline was applied to ensure data quality. First, invalid data points were removed. For example, sequences containing undefined or ambiguous amino acid characters were discarded. Next, duplicate entries resulting from the overlap between the different databases were identified and eliminated to avoid any redundancy in the final dataset. Finally, a length normalization step was performed on the sequences to make them comparable across the dataset.
 \subsection{Initial Experiments on the AMP Dataset}
 As a first step toward evaluating our pipeline, we conducted initial test runs using the antimicrobial peptide (AMP) dataset. We surveyed and compiled various sampling strategies that we intended to apply during training and evaluation. The FCGR representations of the peptide sequences were then computed using our Python reimplementation of the FCGR package, producing numerical embeddings that encode the $k$-mer frequencies of each sequence in a two-dimensional matrix.
 
@@ -71,12 +72,17 @@ As a first step toward evaluating our pipeline, we conducted initial test runs u
 To obtain a first impression of the structure of the data in the FCGR embedding space, we applied two standard dimensionality reduction methods: Principal Component Analysis (PCA) and Linear Discriminant Analysis (LDA). These methods were used to project the high-dimensional FCGR embeddings into lower-dimensional spaces, allowing us to visualize the most significant dimensions and to assess whether the representations capture meaningful patterns that separate different classes of peptides.
 
 \section{Comparability and Benchmark Framework}
-A central goal of this work was to develop a framework for constructing a benchmark that allows different sampling methods to be evaluated and compared against each other in a systematic way.\\
-A key challenge in this setting is the absence of a ground truth. The dataset consists exclusively of positively labeled data points, since only peptides with confirmed antimicrobial activity are typically recorded in the relevant databases. Establishing true negative labels would require empirically testing each peptide against all relevant microbes and verifying non-activity — a task that is not realistically feasible. This places the problem in the category of Positive-Unlabeled (PU) learning, where the learner has access to positive examples and a set of unlabeled examples, but no confirmed negatives.\\
+A central goal of this work was to develop a framework for constructing a benchmark that allows different sampling methods to be evaluated and compared against each other systematically.\\
+A key challenge in this setting is the absence of a ground truth. The original dataset from COMPASS consists exclusively of positively labeled data points, since only peptides with confirmed antimicrobial activity are typically recorded in the relevant databases. Establishing true negative labels would require empirically testing each peptide against all relevant microbes and verifying non-activity, which is not realistically feasible. This places the problem in the category of Positive-Unlabeled (PU) learning, where the learner has access to positive examples and a set of unlabeled examples, but no confirmed negatives.\\
 Several approaches were considered to address this issue. An initial idea was to designate one particular sampling method as a "reliable" reference that could serve as a proxy for the ground truth. This approach was rejected, however, because the chosen method would inherently perform optimally relative to the benchmark it defines, making any evaluation against it non-objective and biased.\\
-A second approach explored the construction of a consensus ground truth, formed by a weighted combination of multiple sampling strategies. Under this scheme, data points that are classified as negative by several different methods would be assigned a negative label with higher confidence. This idea was also ultimately discarded, as it would introduce a systematic bias in favor of conservative sampling methods — those that only assign negative labels to data points they are particularly certain about, while leaving ambiguous cases labeled as positive. Such a bias would distort the comparative evaluation.
+A second approach explored the construction of a consensus ground truth, formed by a weighted combination of multiple sampling strategies. Under this scheme, data points that are classified as negative by several different methods would be assigned a negative label with higher confidence. To this end, a formula as b
+ne
+
+This idea was also ultimately discarded, as it would introduce a systematic bias in favor of conservative sampling methods which only assign negative labels to data points that are most confidently negative, while leaving ambiguous cases labeled as positive. Such a bias would distort the comparative evaluation.
+
+
 \subsection{Evaluation on Related PU-Learning Problems}
-Given the fundamental difficulty of evaluating methods without a ground truth, we extended the evaluation to other positive-unlabeled learning problems involving datasets from comparable application domains.\todo{where from?}
+Given the fundamental difficulty of evaluating methods without a ground truth, we extended the evaluation to other positive-unlabeled learning problems, where a negative set was already given. As such problems we used the Peptide Reactor Data \cite{PeptideReactorData} on AMP problems.
 While the lack of ground truth remains a general issue in such settings, it becomes possible to test and compare methodologies more rigorously in this broader context.\\
 To allow for a method-specific comparison, the quantile of the Reliable Negative (RN) set was introduced as a hyperparameter. This quantile controls how conservatively or aggressively each method assigns negative labels, and varying it allows for a more nuanced analysis of method behavior. Results were visualized using negative ROC curves, which provide an intuitive way to assess classification performance in the absence of confirmed ground truth. Additionally, LDA and PCA were applied to visualize the separation of the classified positive and negative samples in the embedding space.\\
 As an analogous problem for which ground truth labels are available, HIV peptide data was incorporated into the evaluation \cite{PeptideReactorData}.
@@ -87,7 +93,7 @@ To evaluate the ability of each method to correctly recover known positive label
 
 \section{Parameter Optimization and Evaluability}
 To allow for a systematic evaluation of the different methods, all variable parameters were first compiled and organized. Parameter optimization was then carried out using an optimizer, and the positive-hide quantiles were tuned while keeping the remaining parameters initially fixed. This stepwise approach was chosen to reduce the complexity of the optimization problem and to isolate the effect of individual parameters.\\
-Optimal quantile values were first determined at a FCGR resolution of 128×128, and the resulting values were subsequently transferred to other resolutions to assess their generalizability.
+Optimal quantile values were first determined at a FCGR resolution of $128\times128$, and the resulting values were subsequently transferred to other resolutions to assess their generalizability.
 
 % --- ALL PROBLEMS (RAW) ---
 \begin{figure}[ht]
@@ -139,84 +145,24 @@ Optimal quantile values were first determined at a FCGR resolution of 128×128, 
 
 \subsection{FCGR Resolution Analysis}
 The performance of the FCGR representations was analyzed across all problem instances at varying resolutions of 1x1,2x2,5x5,8x8,16x16,32x32,64x64,128x128 px.
-\todo{single image of 256 or 512}
-The results revealed a pattern of diminishing returns starting from a resolution 32x32 or 64x64 depending on the strategy.
- Increasing the resolution beyond this point yielded progressively smaller improvements in classification performance exept for the strategies nnpu and class\_posterior.
- Because the computational cost of increased resolutions above 128x128 was extremly high, we were only able to calculate a small set of problems. 
- These illustrate further improvements with class\_posterior up to the resolution of 512x512 whereas nnpu plateus at 128x128 to 256x256.
-  \todo{fact check with plot of higher res}.
 
 \begin{figure}[ht]
     \centering
-    % Row 1
-    \begin{subfigure}[b]{0.48\textwidth}
-        \centering
-        \includegraphics[width=\textwidth]{content/attachments/high_res/trajectory_centroid_mcc_ph04.png}
-        \caption{Centroid algorithm}
-        \label{fig:sub_centroid}
-    \end{subfigure}
-    \hfill
-    \begin{subfigure}[b]{0.48\textwidth}
-        \centering
-        \includegraphics[width=\textwidth]{content/attachments/high_res/trajectory_class_posterior_mcc_ph04.png}
-        \caption{Class\_posterior algorithm}
-        \label{fig:sub_class_posterior}
-    \end{subfigure}
-
-    \vspace{10pt} % Spacing between rows
-
-    % Row 2
-    \begin{subfigure}[b]{0.48\textwidth}
-        \centering
-        \includegraphics[width=\textwidth]{content/attachments/high_res/trajectory_decoy_mcc_ph04.png}
-        \caption{Decoy algorithm}
-        \label{fig:sub_decoy}
-    \end{subfigure}
-    \hfill
-    \begin{subfigure}[b]{0.48\textwidth}
-        \centering
-        \includegraphics[width=\textwidth]{content/attachments/high_res/trajectory_iforest_mcc_ph04.png}
-        \caption{iForest algorithm}
-        \label{fig:sub_iforest}
-    \end{subfigure}
-
-    \vspace{10pt}
-
-    % Row 3
-    \begin{subfigure}[b]{0.48\textwidth}
-        \centering
-        \includegraphics[width=\textwidth]{content/attachments/high_res/trajectory_nnpu_mcc_ph04.png}
-        \caption{nnPU algorithm}
-        \label{fig:sub_nnpu}
-    \end{subfigure}
-    \hfill
-    \begin{subfigure}[b]{0.48\textwidth}
-        \centering
-        \includegraphics[width=\textwidth]{content/attachments/high_res/trajectory_ocsvm_mcc_ph04.png}
-        \caption{OCSVM algorithm}
-        \label{fig:sub_ocsvm}
-    \end{subfigure}
-
-    \vspace{10pt}
-
-    % Row 4 (Single centered item)
-    \begin{subfigure}[b]{0.48\textwidth}
-        \centering
-        \includegraphics[width=\textwidth]{content/attachments/high_res/trajectory_spy_mcc_ph04.png}
-        \caption{Spy algorithm}
-        \label{fig:sub_spy}
-    \end{subfigure}
-
-    \caption{Trajectory of MCC for various algorithms at hidden positive level 0.4}
-    \label{fig:trajectory_mcc_all_ph04}
+    \includegraphics[width=\textwidth]{content/attachments/high_res/ALLPROBLEMS_combined_trajectory_fn_rate_ph04.png}
+    \caption{Combined trajectory of the false negative rate across all sampling strategies at higher FCGR resolutions}
+    \label{fig:combined_trajectory_high_res}
 \end{figure}
 
+The results revealed a pattern of diminishing returns starting from a resolution 32x32 or 64x64 depending on the strategy.
+ Increasing the resolution beyond this point yielded progressively smaller improvements in classification performance except for the strategies nnPU and class\_posterior.
+ Because the computational cost of increased resolutions above 128x128 was extremely high, we were only able to calculate a small set of problems. 
+ These illustrate further improvements with class\_posterior up to the resolution of 512x512 whereas nnPU plateaus at 128x128 to 256x256.
 
 
 
-A relativly small increase in perfomance in comparison to the extrem increase in computation time motivated the choice of
+A relatively small increase in performance in comparison to the extreme increase in computation time motivated the choice of
 only evaluating up to 128x128 for the rest of the experiments.
-Whilst training on Palma \todo{reference} 
+Whilst training on Palma II \cite{palma2cluster} \todo{further elaboration} 
 
 \subsection{Differences Between Problems}
 \todo{All vs HIV vs non HIV}
@@ -240,13 +186,13 @@ Because the antimicrobial peptide (AMP) data provided by the \textit{PeptideReac
 contained sequences that could not be experimentally verified, 
 the original authors employed specific sampling strategies to establish distinct positive and negative sets. 
 This motivated our decision to incorporate HIV data as well. Since these sequences consist of amino acid chains, 
-they are compatible with the same embeddings as AMPs. Furthermore, the HIV dataset provides a reliable ground truth for validation. 
+they are compatible with the same embeddings as AMP's. Furthermore, the HIV dataset provides a reliable ground truth for validation. 
 For our experimental setup, we partitioned the data into three distinct groups: \texttt{ALL}, \texttt{HIV}, and \texttt{NON\_HIV}.  \todo{do real analysis }
 The fiures \ref{fig:global_comparison_raw} and \ref{fig:global_comparison_norm} demonstrate,
  that normalization has a significant effect on the performance of the sampling strategies on certain problem groups. 
-Especially the behavoir of class\_posterior and ocsvm are affected by normalization. 
-When comparing the MCC values of the normalized and unormized FCGR of the non\_hiv problems, it is noticable that the normalized versions start with an MCC of 0 at the 1x1 resolution. Their raw counterparts start at 0.05 to 0.17. The HIV set on the otherhand consistently starts at 0.  
- with some methods showing greater variability whereas others exhibit more consistency. Its also notisable, that the use of normalized FCGR 
+Especially the behavior of class\_posterior and ocsvm are affected by normalization. 
+When comparing the MCC values of the normalized and unnormalized FCGR of the non\_hiv problems, it is noticeable that the normalized versions start with an MCC of 0 at the 1x1 resolution. Their raw counterparts start at 0.05 to 0.17. The HIV set on the other hand consistently starts at 0.  
+ With some methods showing greater variability whereas others exhibit more consistency. Its also noticeable, that the use of normalized FCGR 
  that some strategies perform better on the HIV datasets, whereas others perform better on the non-HIV datasets. 
 The strategies centroid, iforest and ocsvm demonstrate 
 \todo{raw vs normalized}
@@ -261,24 +207,24 @@ After completing the optimization of the quantile, resolution, and sampling stra
 
 \subsection{Prior Estimation}
 As one of the most important hyperparameters for the performance of a sampling strategy we determined the class prior $\pi$. 
-Using the PeptideReactor dataset, we were able to determin the true class prior. In the real world applications of AMP prediction and other PU-Learning problems, this methods is not applicable. Therefore we need another way to estimate the class prior.
+Using the PeptideReactor dataset, we were able to determin the true class prior. In the real world applications of AMP prediction and other PU-Learning problems, these methods are not applicable. Therefore we need another way to estimate the class prior.
  As the nnPU strategy applies the Elkan-Noto \cite{Elkan2008} method for prior estimation, we used this method as a baseline for comparison.
 
+\subsection{Similarity Metric}
 
-We attempted to develop a measure to evaluate the similarity between two problems.
-\subsubsection{Sample-based similarity metric}Our first trivial attempt at defining a metric was based on the samples given by each use-case, counting the number of data points that are represented in several data sets. One use-case would be most similar to another if there was no other use-case that shared more data points with it. This approach was flawed in many ways however, because there are many factors that influence the size of the intersection of two data sets. Some can be accounted for by normalization, e. g., for the correlation between big data sets and big intersections, we could normalize the numbers and only regard the relative overlaps. But even then, two barely overlapping use-cases could appear to be overlapping a lot if the samples found for each of them were biased towards the intersection. Furthermore, it cannot be assumed that the data sets overlap at all, leaving us with no qualitative connection. 
+We attempted to develop a measure to evaluate the similarity between two problems. If such a metric could be established, it would allow us to determine similarity of biological contexts and greatly improve results, as the variance introduced by certain strategies not performing well on certain problems would be removed.
+\subsubsection{Sample-based similarity metric}
+Our first trivial attempt at defining a metric was based on the samples given by each use-case, counting the number of data points that are represented in several data sets. One use-case would be most similar to another if there was no other use-case that shared more data points with it. This approach was flawed in many ways however, because there are many factors that influence the size of the intersection of two data sets. Some can be accounted for by normalization, e.g., for the correlation between big data sets and big intersections, we could normalize the numbers and only regard the relative overlaps. But even then, two barely overlapping use-cases could appear to be overlapping a lot if the samples found for each of them were biased towards the intersection. Furthermore, it cannot be assumed that the data sets overlap at all, leaving us with no qualitative connection. 
 \subsubsection{Embedding-based similarity metric}
 To incorporate a semantic component into the definition of the metric, we considered using the FCGR embeddings for comparison. However, we did not find the connection between the embeddings and a semantic similarity of use-cases very convincing. 
 \subsubsection{LDA-based similarity metric}
-Another approach which we pursued further was defining metrics based on the already generated LDAs per problem. The LDA determines the most impactful dimensions for the classification. It seems reasonable that use-cases that have similar determinant dimensions would be semantically similar as well. \\
-These metrics treated the values from the LDA as vectors and evaluated their distance as such. Some metrics were defined using conventional distances like the Euclidean distance, the Chebyshev metric and the nuclear metric. Furthermore, the \emph{mutual information metric} was used and we defined another metric based on the number of coinciding pixels of the \emph{cumulative importance mask} of a pair of LDAs.
+Another approach which we pursued further was defining metrics based on the already generated LDA's per problem. The LDA determines the most impactful dimensions for the classification. It seems reasonable that use-cases that have similar determinant dimensions would be semantically similar as well. \\
+These metrics treated the values from the LDA as vectors and evaluated their distance as such. Some metrics were defined using conventional distances like the Euclidean distance, the Chebyshev metric and the nuclear metric. Furthermore, the \emph{mutual information metric} was used, and we defined another metric based on the number of coinciding pixels of the \emph{cumulative importance mask} of a pair of LDA's.
 
 
-
-\subsubsection{Experiments}
 
 \todo{include test and describe result}
-\subsubsection{Feasability of LDA-based similarity metrics}
+\subsubsection{Feasibility of LDA-based similarity metrics}
 Looking at the results, we could obtain some promising results, but the results based on the metrics should be used as informed guesses at best, as the confidence of the output (highest similarity) is not very high. \todo{flesh out Conclusion towards transferability}
 % Different methods that evaluate to unnormed numbers
 %Unfortunately, a convincing similarity could not be established between the 

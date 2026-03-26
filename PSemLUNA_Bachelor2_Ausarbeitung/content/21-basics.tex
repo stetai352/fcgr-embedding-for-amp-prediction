@@ -19,15 +19,15 @@ machine learning and pattern recognition.
 
 \section{Antimicrobial Peptides}
 
-Antimicrobial peptides (AMPs) are short protein sequences that form a key part of
+Antimicrobial peptides (AMP's) are short protein sequences that form a key part of
 the innate immune system. They typically consist of 5-100 amino acids and act by
 interacting with microbial membranes or intracellular targets. Despite their
-functional diversity, AMPs share several common properties, such as enrichment
+functional diversity, AMP's share several common properties, such as enrichment
 of positively charged residues, amphipathic structures, and specific length
 distributions.
 
-From a computational perspective, AMPs form a challenging classification
-problem. While experimentally validated AMPs can be reliably labeled as positive,
+From a computational perspective, AMP's form a challenging classification
+problem. While experimentally validated AMP's can be reliably labeled as positive,
 the absence of antimicrobial annotations does not imply inactivity. As a result,
 AMP datasets are inherently incomplete and affected by labeling uncertainty,
 which motivates learning paradigms beyond standard supervised classification.
@@ -141,11 +141,11 @@ Finally, we would like to evaluate our results using the following metrics.
     \item Area Under the ROC Curve (AUC)
 \end{itemize}
 
-However, this is not easy to do in our use-case. AMP datasets are often described as imbalanced because there are no verified negative samples. Demonstrating that a peptide has no antimicrobial activity would require testing it against all relevant organisms, strains, concentrations, and conditions, which is an unrealistic experimental requirement. As a result, sequences not labeled as AMPs should be regarded as unlabeled rather than true negatives.
+However, this is not easy to do in our use-case. AMP datasets are often described as imbalanced because there are no verified negative samples. Demonstrating that a peptide has no antimicrobial activity would require testing it against all relevant organisms, strains, concentrations, and conditions, which is an unrealistic experimental requirement. As a result, sequences not labeled as AMP's should be regarded as unlabeled rather than true negatives.
 
-This setting is therefore better treated as a positive–unlabeled (PU) learning problem instead of a standard binary classification task. Evaluation metrics that assume reliable negative labels must be interpreted carefully. For instance, the False Positive Rate relies on the presence of confirmed negatives, and ROC curves and AUC values assume a clearly defined negative class; if the unlabeled set contains undiscovered AMPs, these measures can give an overly optimistic impression of performance. Precision is also influenced by the unknown number of hidden positives.
+This setting is therefore better treated as a positive–unlabeled (PU) learning problem instead of a standard binary classification task. Evaluation metrics that assume reliable negative labels must be interpreted carefully. For instance, the False Positive Rate relies on the presence of confirmed negatives, and ROC curves and AUC values assume a clearly defined negative class; if the unlabeled set contains undiscovered AMP's, these measures can give an overly optimistic impression of performance. Precision is also influenced by the unknown number of hidden positives.
 
-Consequently, reported performance reflects how well the model distinguishes labeled AMPs from unlabeled sequences, not how well it separates active from definitively inactive peptides. Validation should therefore include controlled benchmark datasets where negatives are defined based on standardized experimental assays, while acknowledging that such labels remain context-dependent rather than absolute proof of non-effectiveness.
+Consequently, reported performance reflects how well the model distinguishes labeled AMP's from unlabeled sequences, not how well it separates active from definitively inactive peptides. Validation should therefore include controlled benchmark datasets where negatives are defined based on standardized experimental assays, while acknowledging that such labels remain context-dependent rather than absolute proof of non-effectiveness.
 
 \section{Summary}
 
