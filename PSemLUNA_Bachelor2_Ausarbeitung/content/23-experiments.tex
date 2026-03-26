@@ -61,10 +61,12 @@
 %     - ROC-Analyse zur Bewertung von True Negative vs. False Negative
 
 In this work, we implemented the Frequency Chaos Game Representation (FCGR) pipeline in Python, following the approach described by \cite{chaos_lchel_2021}. The original implementation of the FCGR package was written in R; we chose to re-implement it in Python in order to gain more flexibility and control over the individual processing steps.
+\begin{comment}
 \section{Data Collection and Preprocessing}
 The experimental workflow began with the collection of data. Peptide sequences were gathered from several publicly available databases. 
 Other than the data set of interest, taken from COMPASS \cite{Clemens2025COMPASS}, we also gathered data for analogous use-cases from \todo{cite other sauces}. 
 After combining these sources, a preprocessing pipeline was applied to ensure data quality. First, invalid data points were removed. For example, sequences containing undefined or ambiguous amino acid characters were discarded. Next, duplicate entries resulting from the overlap between the different databases were identified and eliminated to avoid any redundancy in the final dataset. Finally, a length normalization step was performed on the sequences to make them comparable across the dataset.
+\end{comment}
 \subsection{Initial Experiments on the AMP Dataset}
 As a first step toward evaluating our pipeline, we conducted initial test runs using the antimicrobial peptide (AMP) dataset. We surveyed and compiled various sampling strategies that we intended to apply during training and evaluation. The FCGR representations of the peptide sequences were then computed using our Python reimplementation of the FCGR package, producing numerical embeddings that encode the $k$-mer frequencies of each sequence in a two-dimensional matrix.
 
@@ -75,10 +77,13 @@ To obtain a first impression of the structure of the data in the FCGR embedding 
 A central goal of this work was to develop a framework for constructing a benchmark that allows different sampling methods to be evaluated and compared against each other systematically.\\
 A key challenge in this setting is the absence of a ground truth. The original dataset from COMPASS consists exclusively of positively labeled data points, since only peptides with confirmed antimicrobial activity are typically recorded in the relevant databases. Establishing true negative labels would require empirically testing each peptide against all relevant microbes and verifying non-activity, which is not realistically feasible. This places the problem in the category of Positive-Unlabeled (PU) learning, where the learner has access to positive examples and a set of unlabeled examples, but no confirmed negatives.\\
 Several approaches were considered to address this issue. An initial idea was to designate one particular sampling method as a "reliable" reference that could serve as a proxy for the ground truth. This approach was rejected, however, because the chosen method would inherently perform optimally relative to the benchmark it defines, making any evaluation against it non-objective and biased.\\
-A second approach explored the construction of a consensus ground truth, formed by a weighted combination of multiple sampling strategies. Under this scheme, data points that are classified as negative by several different methods would be assigned a negative label with higher confidence. To this end, a formula as b
-ne
-
-This idea was also ultimately discarded, as it would introduce a systematic bias in favor of conservative sampling methods which only assign negative labels to data points that are most confidently negative, while leaving ambiguous cases labeled as positive. Such a bias would distort the comparative evaluation.
+A second approach explored the construction of a consensus ground truth, formed by a weighted combination of multiple sampling strategies. Under this scheme, data points that are classified as negative by several different methods would be assigned a negative label with higher confidence. To this end, we created a formula where the test set is sampled from the probability distribution 
+$$\text{softmax}\left(\sum_{k\in K}t_k\cdot\text{softmax}\left(c_k(\mathbf{x})\right)\right),$$
+where $\mathbf{x}$ represents a vector collecting all samples, 
+$K$ the set of all PU methods, 
+$c_k$ returns the confidence of the PU method $k\in K$ on the samples
+and $t_k\in\mathbb{R}$ tunes the trustworthiness in each PU method (default: $t_k=1, k\in K$). However, collecting multiple PU methods would introduce a systematic bias in favor of conservative sampling methods which only assign negative labels to data points that are most confidently negative, while leaving ambiguous cases labeled as positive. Such a bias would distort the comparative evaluation. 
+$t_k$ was an attempt to mitigate this problem, but tuning this to remove the bias and optimizing it to obtain to the best overall classification would exceed the extent of this paper. Especially considering that the quality would not be much more valuable than existing PU methods in isolation either, given the lack of ground truth. Therefore, we decided to restrict our analysis to these PU methods in our experiments.
 
 
 \subsection{Evaluation on Related PU-Learning Problems}
@@ -154,9 +159,9 @@ The performance of the FCGR representations was analyzed across all problem inst
 \end{figure}
 
 The results revealed a pattern of diminishing returns starting from a resolution 32x32 or 64x64 depending on the strategy.
- Increasing the resolution beyond this point yielded progressively smaller improvements in classification performance except for the strategies nnPU and class\_posterior.
- Because the computational cost of increased resolutions above 128x128 was extremely high, we were only able to calculate a small set of problems. 
- These illustrate further improvements with class\_posterior up to the resolution of 512x512 whereas nnPU plateaus at 128x128 to 256x256.
+Increasing the resolution beyond this point yielded progressively smaller improvements in classification performance except for the strategies nnPU and class\_posterior.
+Because the computational cost of increased resolutions above 128x128 was extremely high, we were only able to calculate a small set of problems. 
+These illustrate further improvements with class\_posterior up to the resolution of 512x512 whereas nnPU plateaus at 128x128 to 256x256.
 
 
 
@@ -188,7 +193,7 @@ the original authors employed specific sampling strategies to establish distinct
 This motivated our decision to incorporate HIV data as well. Since these sequences consist of amino acid chains, 
 they are compatible with the same embeddings as AMP's. Furthermore, the HIV dataset provides a reliable ground truth for validation. 
 For our experimental setup, we partitioned the data into three distinct groups: \texttt{ALL}, \texttt{HIV}, and \texttt{NON\_HIV}.  \todo{do real analysis }
-The fiures \ref{fig:global_comparison_raw} and \ref{fig:global_comparison_norm} demonstrate,
+The figures \ref{fig:global_comparison_raw} and \ref{fig:global_comparison_norm} demonstrate,
  that normalization has a significant effect on the performance of the sampling strategies on certain problem groups. 
 Especially the behavior of class\_posterior and ocsvm are affected by normalization. 
 When comparing the MCC values of the normalized and unnormalized FCGR of the non\_hiv problems, it is noticeable that the normalized versions start with an MCC of 0 at the 1x1 resolution. Their raw counterparts start at 0.05 to 0.17. The HIV set on the other hand consistently starts at 0.  
@@ -207,7 +212,7 @@ After completing the optimization of the quantile, resolution, and sampling stra
 
 \subsection{Prior Estimation}
 As one of the most important hyperparameters for the performance of a sampling strategy we determined the class prior $\pi$. 
-Using the PeptideReactor dataset, we were able to determin the true class prior. In the real world applications of AMP prediction and other PU-Learning problems, these methods are not applicable. Therefore we need another way to estimate the class prior.
+Using the PeptideReactor dataset, we were able to determine the true class prior. In the real world applications of AMP prediction and other PU-Learning problems, these methods are not applicable. Therefore we need another way to estimate the class prior.
  As the nnPU strategy applies the Elkan-Noto \cite{Elkan2008} method for prior estimation, we used this method as a baseline for comparison.
 
 \subsection{Similarity Metric}

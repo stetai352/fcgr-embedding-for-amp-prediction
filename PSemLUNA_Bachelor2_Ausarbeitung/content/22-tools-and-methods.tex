@@ -96,7 +96,7 @@ for a well-defined processing step:
 \subsection{Datasets}
 
 The project operates on peptide sequence datasets originating from curated
-biological databases. Since verified negative examples (non-AMP's) are largely unavailable in a real-world discovery context,negative samples are generated using Positive-Unlabeled (PU) learning techniques and complementary sampling strategies.
+biological databases. Since verified negative examples (non-AMPs) are largely unavailable in a real-world discovery context,negative samples are generated using Positive-Unlabeled (PU) learning techniques and complementary sampling strategies.
 
 \begin{table}[h]
 \centering
@@ -107,7 +107,7 @@ biological databases. Since verified negative examples (non-AMP's) are largely u
 \hline
 COMPASS \cite{Clemens2025COMPASS} (AMP) & Positive primary samples: experimentally validated antimicrobial peptides. \\
 UniProtKB/Swiss-Prot \cite{uniprot2025}(reviewed) & Unlabeled primary pool: reviewed protein sequences excluding AMP-related keywords, used as unlabeled set ($U$) for PU learning. \\
-Peptidereactor \cite{PeptideReactorData} & Benchmarking sandbox: 29 curated, fully labeled binary datasets used to establish a gound truth for evaluating PU sampling strategies\\
+PeptideReactor \cite{PeptideReactorData} & Benchmarking sandbox: 29 curated, fully labeled binary datasets used to establish a ground truth for evaluating PU sampling strategies\\
 Internal HDF5 artifacts & Unified storage of features (FCGR, OHE, k-mers), labels, sequences and metadata across all experiments. \\
 \hline
 \end{tabular}
@@ -165,7 +165,7 @@ As a starting point, we introduced the COMPASS dataset, consisting of a collecti
 sources. Experimentally validated antimicrobial peptides were treated as the
 positive class, while UniProtKB/Swiss-Prot (reviewed) \cite{uniprot2025} served as a large unlabeled peptide databases. Already AMP-classified peptides were removed with the key: NOT (keyword:KW-0078) AND (reviewed:true) NOT(keyword:KW-0211).
 
-To empirically validate the sampling strategies, during the later stages of the project, an additional dataset (PeptideReactor \cite{PeptideReactorData}). Comprising about 50 fully labeled AMP related classification tasks, of which we decided to integrate 29 suiting datasets in our project. As the negative sets of the Peptidereactor datasets on AMP's were artifically created, we also chose to include the 17 HIV datasets from PeptideReactor \cite{PeptideReactorData}, where real ground truth exists. This dataset collection enabled controlled experiments in which PU-learning assumptions could be tested against "ground truth" labels, evaluating their robustness against various metrics before being applied to the primary dataset. Each dataset was preprocessed and encoded using the same pipeline to ensure consistency across experiments. 
+To empirically validate the sampling strategies, during the later stages of the project, an additional dataset (PeptideReactor \cite{PeptideReactorData}). Comprising about 50 fully labeled AMP related classification tasks, of which we decided to integrate 29 suiting datasets in our project. As the negative sets of the PeptideReactor datasets on AMPs were artificially created, we also chose to include the 17 HIV datasets from PeptideReactor \cite{PeptideReactorData}, where real ground truth exists. This dataset collection enabled controlled experiments in which PU-learning assumptions could be tested against "ground truth" labels, evaluating their robustness against various metrics before being applied to the primary dataset. Each dataset was preprocessed and encoded using the same pipeline to ensure consistency across experiments. 
 
 \subsection{Preprocessing and Label Extraction}
 
@@ -227,7 +227,7 @@ datasets. They also motivated the need for a more principled parameter analysis.
 \end{comment}
 
 \subsection{Simulation of the PU Environment}
-To rigorously evaluate Positive-Unlabeled (PU) sampling strategies, the fully labeled $Peptidereactor$ \cite{PeptideReactorData} datasets were systematically modified to simulate the conditions of real-world, unverified biological databases. In the primary AMP dataset, the true proportion of hidden AMP's residing within the unlabeled pool, the class prior $\pi$, is unknown. Estimations using the method by Elkan and Noto \cite{Elkan2008} suggest a highly imbalanced distribution, with hidden positives accounting for approximately 2\%-3\% of the unlabeled set. To reflect this biological reality, we focused on exclusively plausible contamination range (e.g. $p_h<0.15$), rather than blindly stress testing. 
+To rigorously evaluate Positive-Unlabeled (PU) sampling strategies, the fully labeled $Peptidereactor$ \cite{PeptideReactorData} datasets were systematically modified to simulate the conditions of real-world, unverified biological databases. In the primary AMP dataset, the true proportion of hidden AMPs residing within the unlabeled pool, the class prior $\pi$, is unknown. Estimations using the method by Elkan and Noto \cite{Elkan2008} suggest a highly imbalanced distribution, with hidden positives accounting for approximately 2\%-3\% of the unlabeled set. To reflect this biological reality, we focused on exclusively plausible contamination range (e.g. $p_h<0.15$), rather than blindly stress testing. 
 The simulation was achieved through the introduction of a mathematical "Hide-Level" parameter ($p_{h}$). The $p_h$ parameter dictates the exact proportion of true positive samples that have their labels stripped and subsequently injected into the negative pool to act as hidden decoys.
 
 Let $P_{true}$ represent the set of all experimentally validated positive samples, and $N_{true}$ represent the set of all true negative samples in a given benchmark dataset. The Unlabeled set is constructed by combining all true negatives with a specific subset of masked positives ($P_{hidden} \subset P_{true}$), such that $U = N_{true} \cup P_hidden$.
@@ -471,7 +471,7 @@ and reliable negatives are selected as those with the lowest positive probabilit
 
 
 \subsubsection{Standardized Output Format and Reproducibility}
-To ensure rigorous repuducibility, all sampling strategies output the new dataset in a unified \texttt{HDF5} format. Each file containing the selected
+To ensure rigorous reproducibility, all sampling strategies output the new dataset in a unified \texttt{HDF5} format. Each file containing the selected
 subset of samples (kept positives and selected reliable negatives), along with experimental metadata. This metadata consists of the exact algorithm configuration such as the applied feature encoding, the contamination hide level $p_h$ and the final hyperparameters selected by the Bayesian optimizer. This standardized interface ensures experimental reproducibility across random seeds, establishes the foundation of hyperparameter tuning and eliminates I/O bottlenecks.
 
 \subsection{Hyperparameter Optimization \texttt{Bayesian Optimizer}}
@@ -480,7 +480,7 @@ The PU sampling performance heavily relies on the algorithmic specific parameter
 A Bayesian optimization was deployed via the Optuna framework to efficiently navigate through the hyperparameter search space. In detail the Tree-structured Parazen Estimator (TPE) algorithm was utilized \cite{treestructured_watanabe_2023}. TPE builds a probabilistic model of the objective function and dynamically selects hyperparameter combinations that maximize the expected performance, leading to convergence in a constraint number of trails. To ensure robustness against random initialization artifacts the optimization and sampling steps were executed on multiple random seeds.
 
 Within the controlled Peptidereactor simulation, the true identities of the hidden postives injected into the unlabled pool $U$ are tracked. While these labels are hidden from the sampling algorithms during the training and scoring process, the Optuna evaluator uses them to calculate the objective function. The optimizer is configured to maximize the Mattews Correlation Coefficient (MCC) \ref{subsec:mcc}
-where True Negatives ($TN$) represent the successfully extracted non-AMP's and the False Negatives ($FN$) represent the hidden AMP's accidentally captured by the sampler.($TP$) are AMP's from the positive set correctly left in the unlabeled set and ($FP$) are those non-AMP's the sampler failed to classify as non-AMP's  The optimal quantile $q_rn$ gets identified by maximizing $MCC_U$. The objective is to extract negatives while avoiding to extract samples from the positive distribution. 
+where True Negatives ($TN$) represent the successfully extracted non-AMPs and the False Negatives ($FN$) represent the hidden AMPs accidentally captured by the sampler.($TP$) are AMPs from the positive set correctly left in the unlabeled set and ($FP$) are those non-AMPs the sampler failed to classify as non-AMPs  The optimal quantile $q_rn$ gets identified by maximizing $MCC_U$. The objective is to extract negatives while avoiding to extract samples from the positive distribution. 
 To lower the computational cost we did not optimize a lot of hyperparameters like the structure of the nnPU model. 
 
 To rigorously evaluate the sensitivity of the algorithms to spatial dimensionality, the hyperparameter optimization was performed independently across all encodings and resolutions. While the pipeline also supports resolution-anchoring as a efficient strategy where the optimization is run on the highest resolution and the results are transferred to the lower dimensions. 
@@ -492,14 +492,14 @@ However, the concept of parameter transferability remains essential for the prim
 
 To evaluate the performance of PU sampling strategies, binary classification metrics were deployed. For the following formulations, the confusion matrix elements are defined strictly within the context of the unlabeled pool U:
 \begin{itemize}
-    \item True Negatives ($TN$): Hidden true non-AMP's correctly extracted as $RN$
-    \item False Negatives ($FN$): Hidden true AMP's incrorrectly extracted as $RN$
-    \item True Positives ($TP$): Hidden true AMP's correctly rejected as $RN$
-    \item False Positives ($FP$): Hidden true non-AMP's incorrectly rejected as $RN$
+    \item True Negatives ($TN$): Hidden true non-AMPs correctly extracted as $RN$
+    \item False Negatives ($FN$): Hidden true AMPs incrorrectly extracted as $RN$
+    \item True Positives ($TP$): Hidden true AMPs correctly rejected as $RN$
+    \item False Positives ($FP$): Hidden true non-AMPs incorrectly rejected as $RN$
 \end{itemize}
 To quantify the samplers performance, the following evaluation metrics were calculated \cite{evaluation_powers_2020}:
 \subsubsection{Negative Precision (\texttt{Purity})}
-Measures the absolute cleanliness of the extracted negative set by quantifying the fraction of samples that are true non-AMP's:
+Measures the absolute cleanliness of the extracted negative set by quantifying the fraction of samples that are true non-AMPs:
 \begin{equation}
     Precision_{neg} = \frac{TN}{TN + FN}
 \end{equation}
@@ -521,7 +521,7 @@ Calculated as the harmonic mean of (postive) precision and (positive) recall. Th
 \begin{equation}
 F1 = 2 \cdot \frac{Precision_{pos} \cdot Recall_{pos}}{Precision_{pos} + Recall_{pos}}
 \end{equation}
-\subsubsection{Inforemdness (\texttt{Youden's J Statistic})}
+\subsubsection{Informedness (\texttt{Youden's J Statistic})}
 Calculates a way of quantifying the probability of an informed decision. This metric is robust against extreme class imbalance biases. An informedness of 0 indicated the sampler is performing no better than random guessing.
 \begin{equation}
     Informedness = Recall_{pos} + Recall_{neg} - 1
