@@ -31,11 +31,11 @@ Based on our empirical findings, the evaluated sampling strategies are ranked as
 
     \item \textbf{\texttt{ocsvm} } \\
         \textbf{Strengths:} As the only unsupervised anomaly detector to remain viable, \texttt{ocsvm} escapes the convergence of Euclidean distances by utilizing a linear kernel. When paired with L1-normalized FCGR matrices, it establishes a reliable baseline that steadily scales into extreme dimensions without requiring any negative supervision. \\
-        \textbf{Weaknesses:} Because it strictly models the spatial density of the positive class without actively penalizing background noise, its absolute classification ceiling remains significantly lower than the semi-supervised methods.
+        \textbf{Weaknesses:} Because it strictly models the spatial density of the positive class without actively penalizing background noise, its absolute classification capabilities remain significantly lower than the semi-supervised methods.
 
     \item \textbf{\texttt{iforest} and \texttt{centroid} (Geometric Failures)} \\
         \textbf{Strengths:} Computationally inexpensive at very low resolutions. \\
-        \textbf{Weaknesses:} These algorithms are fundamentally incompatible with high-dimensional sequence representations. \texttt{centroid} is mathematically destroyed by the sequence length confounder in raw matrices, and both models suffer catastrophic performance decay at higher resolutions as extreme matrix sparsity forces all Euclidean distances to converge.
+        \textbf{Weaknesses:} These algorithms are structurally unsuited for high-dimensional sequence representations. \texttt{centroid} is rendered ineffective by the sequence length confounder in raw matrices, and both models suffer significant performance decay at higher resolutions as extreme matrix sparsity forces all Euclidean distances to converge.
 \end{enumerate}
 \begin{figure}
     \vspace{0pt}

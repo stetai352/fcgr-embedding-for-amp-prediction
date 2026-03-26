@@ -271,7 +271,7 @@ alongside \texttt{nnPU} dictate the upper bounds of performance.
 The fundamental problem of the unsupervised baseline samplers is their estimation that negative samples are outliers, with geometric distance to the seen positive data.
 As already indicated by PCA, it is hard for a sampler to identify Reliable Negatives solely from observing the positive samples in datasets like \texttt{acp\_mlacp} as seen in \ref{fig:pca_mlacp}. 
 
-\begin{figure}[htbp]
+\begin{figure}[h]
 \centering
 \includegraphics[width=\textwidth]{content/attachments/discussion/PCA_comparison_acp_mlacp.jpeg} 
 \caption{Principal Component Analysis (PCA) of the \texttt{acp\_mlacp} dataset at a $64x64$ resolution.}
@@ -283,9 +283,10 @@ the normalized matrix on the right reveals the unbiased composition.
 In relative frequency space, the positive and negative classes form an entangled, overlapping distribution. 
 Moreover, the principal components explain less than 5\% of the variance, indicating that the high dimensional space lacks linear geometric separation. 
 \begin{itemize}
+    %\newpage
     \item \textbf{centroid: Naive Geometric Mean}
 
-    \begin{minipage}[t]{0.5\linewidth}
+    \begin{minipage}[h]{0.5\linewidth}
         \vspace{0pt}
         The \texttt{centroid} sampling strategy ranks unlabeled sequences based on their Euclidean distance to the mean of the positive matrix. 
         To evaluate the overall efficacy of this geometric approach, Figure \ref{fig:centroid_global} illustrates 
@@ -300,7 +301,7 @@ Moreover, the principal components explain less than 5\% of the variance, indica
         while the global average (blue line) displays a marginal performance peak near the $16 \times 16$ resolution. 
         
     \end{minipage}\hfill
-    \begin{minipage}[t]{0.45\linewidth}
+    \begin{minipage}[h]{0.45\linewidth}
         \vspace{0pt}
         \centering
         \includegraphics[width=0.75\linewidth]{content/attachments/discussion/centroid_performance.png}
@@ -321,7 +322,7 @@ Moreover, the principal components explain less than 5\% of the variance, indica
 
     To illustrate this overlapping effect, Figure \ref{fig:centroid_flatline} isolates the performance trajectory of the samplers on the \texttt{acp\_mlacp} dataset. 
     
-    \begin{figure}[htbp]
+    \begin{figure}[h]
         \centering
         \begin{subfigure}{0.48\textwidth}
             \centering
@@ -340,10 +341,10 @@ Moreover, the principal components explain less than 5\% of the variance, indica
     \end{figure}
     While raw counts (left) allow the unsupervised samplers to exploit absolute length for marginal gains, normalization (right) entirely strips this advantage. 
     The \texttt{centroid} sampler (and its geometric peers) experiences a performance drop to near zero, with the MCC dropping to zero across all spatial resolutions.
-
+    \newpage
     \item \textbf{Isolation forest (iforest)}
 
-    \begin{minipage}[t]{0.52\linewidth}
+    \begin{minipage}[h]{0.52\linewidth}
         \vspace{0pt}
         The \texttt{iforest} algorithm randomly selects a feature for that it randomly selects a split value between its minimum and maximum value. 
         The biological premise is that true Reliable Negatives (RNs) are structural anomalies that require significantly 
@@ -358,7 +359,7 @@ Moreover, the principal components explain less than 5\% of the variance, indica
         scattered anomalies. Biologically, the exact opposite is true. 
         
     \end{minipage}\hfill
-    \begin{minipage}[t]{0.45\linewidth}
+    \begin{minipage}[h]{0.45\linewidth}
         \vspace{0pt}
         \centering
         \includegraphics[width=0.75\linewidth]{content/attachments/discussion/iforest_performance.png}
@@ -379,9 +380,9 @@ Moreover, the principal components explain less than 5\% of the variance, indica
     The path lengths mathematically converge not because of empty space, but because the background distribution is too structurally dense to be reliably identified as an anomaly \cite{isolation_liu_2008}.
     Consequently, the scoring mechanism completely breaks down, proving that random-split anomaly detection is fundamentally 
     incapable of extracting a majority-class background from a specialized biological subset.
-
+    \newpage
     \item \textbf{One-Class SVM (ocsvm): }\\[0.5em] \label{sec:ocsm_disc}
-    \begin{minipage}[t]{0.52\linewidth}
+    \begin{minipage}[h]{0.52\linewidth}
         \vspace{0pt}
         The One-Class Support Vector Machine operates by projecting data into a feature space and 
         identifying a max-margin hyperplane that optimally separates the positive training data from the origin 
@@ -397,7 +398,7 @@ Moreover, the principal components explain less than 5\% of the variance, indica
         compared to conserved datasets (HIV). Because the Non-HIV datasets possess extreme sequence length variance, 
         their raw FCGR vector magnitudes vary. 
     \end{minipage}\hfill
-    \begin{minipage}[t]{0.45\linewidth}
+    \begin{minipage}[h]{0.45\linewidth}
         \vspace{0pt}
         \centering
         \includegraphics[width=0.8\linewidth]{content/attachments/discussion/ocsvm_performance_raw.png}
@@ -423,11 +424,12 @@ Moreover, the principal components explain less than 5\% of the variance, indica
 
 
 \end{itemize}
-
-\subsection{Dominance of Semi-Supervised Samplers}
+\newpage
+\subsection{Semi-Supervised Samplers}
 \begin{itemize}
+    
     \item \textbf{\texttt{spy} Sampler: }\\[0.5em]
-    \begin{minipage}[t]{0.52\linewidth}
+    \begin{minipage}[h]{0.52\linewidth}
         \vspace{0pt}
         The \texttt{spy} sampler forces a supervised classifier (XGBoost) to separate the data. 
         It achieves this by randomly selecting a subset of the known positive AMPs ($15\%$) and actively 
@@ -445,7 +447,7 @@ Moreover, the principal components explain less than 5\% of the variance, indica
         the model is inherently invariant to the extreme vector magnitude fluctuations that crippled 
         distance-based metrics. It simply splits on the presence or absence of core structural $k$-mers.
     \end{minipage}\hfill
-    \begin{minipage}[t]{0.45\linewidth}
+    \begin{minipage}[h]{0.45\linewidth}
         \vspace{0pt}
         \centering
         \includegraphics[width=0.8\linewidth]{content/attachments/discussion/spy_performance_raw.png} 
@@ -466,9 +468,9 @@ Moreover, the principal components explain less than 5\% of the variance, indica
     to calibrate the exact rejection cutoff, the algorithm establishes an empirically validated threshold for Reliable Negatives. 
     This internal calibration completely bypasses the geometric entanglement of the feature space, establishing \texttt{spy} as 
     one of the most robust PU architectures in the pipeline.
-
+\newpage
     \item \textbf{\texttt{decoy} Sampler: }\\[0.5em]
-        \begin{minipage}[t]{0.52\linewidth}
+        \begin{minipage}[h]{0.52\linewidth}
             \vspace{0pt}
             Operating as the architectural sibling to the \texttt{spy} sampler, the \texttt{decoy} algorithm relies on the identical underlying XGBoost engine but 
             employs a fundamentally different strategy to extract a decision boundary. Rather than hiding known positives to calibrate a threshold, \texttt{decoy} 
@@ -479,7 +481,7 @@ Moreover, the principal components explain less than 5\% of the variance, indica
             The underlying assumption of the \texttt{decoy} strategy may initially appear statistically problematic. Because the unlabeled pool inherently contains hidden Antimicrobial Peptides, randomly 
             selecting sequences to act as negative training data guarantees the introduction of false-negative label noise into the XGBoost classifier.
         \end{minipage}\hfill
-        \begin{minipage}[t]{0.45\linewidth}
+        \begin{minipage}[h]{0.45\linewidth}
             \vspace{0pt}
             \centering
             \includegraphics[width=0.8\linewidth]{content/attachments/discussion/decoy_performance.png}
@@ -495,16 +497,16 @@ Moreover, the principal components explain less than 5\% of the variance, indica
         Because true AMPs represent only a tiny fraction of the massive UniProt background distribution, the overwhelming majority of the randomly selected decoys are, 
         in fact, true negatives. Gradient-boosted decision trees are architecturally designed to isolate dense, dominant patterns by maximizing information gain at each 
         split, making them highly robust against scattered, isolated label noise. The ensemble naturally ignores the minority of mislabeled true AMPs, focusing its splits 
-        entirely on the massive structural discrepancy between the pure positive set ($P$) and the heavily background-dominated decoys.
+        entirely on the massive structural discrepancy between the pure positive set ($P$) and the heavily background decoys.
 
         Because it shares the XGBoost foundation, \texttt{decoy} inherits both the strengths and the exact limitations of the \texttt{spy} architecture. It completely 
         bypasses the sequence length confounder that negatively affected the distance based metrics, because its orthogonal tree splits are invariant to raw vector magnitudes. Conversely, 
         it suffers from the identical data fragmentation limit in hyper-sparse dimensions, where the trees exhaust their depth splitting on 
         empty space. This identical trajectory confirms a crucial algorithmic finding: the specific method of conjuring synthetic supervision (hiding spies versus forcing 
         decoys) is ultimately secondary to the spatial slicing power of the underlying tree ensemble.
-
+\newpage
     \item \textbf{\texttt{class\_posterior}: Dynamic Prior Estimation}\\[0.5em]
-        \begin{minipage}[t]{0.52\linewidth}
+        \begin{minipage}[h]{0.52\linewidth}
             \vspace{0pt}
             The \texttt{class\_posterior} sampler approaches PU learning through pure statistical probability. 
             It relies on the foundational Elkan-Noto theorem, which mathematically proves that a standard classifier trained to separate known positives from an 
@@ -516,7 +518,7 @@ Moreover, the principal components explain less than 5\% of the variance, indica
             Unlike the tree-based ensembles that peak and plateau, 
             \texttt{class\_posterior} maintains a steep, unbroken upward trajectory across all dimensions, reaching an MCC of approximately $0.40$ at $128\times128$. 
         \end{minipage}\hfill
-        \begin{minipage}[t]{0.45\linewidth}
+        \begin{minipage}[h]{0.45\linewidth}
             \vspace{0pt}
             \centering
             \includegraphics[width=0.8\linewidth]{content/attachments/discussion/class_posterior_performance.png}
@@ -528,7 +530,7 @@ Moreover, the principal components explain less than 5\% of the variance, indica
         \vspace{0.5em}
         
 
-        Logistic Regression with L2 regularization is used to stabilize the sampler’s performance. While decision trees suffer from data 
+        Logistic Regression with L2 regularization is used to stabilize the sampler's performance. While decision trees suffer from data 
         fragmentation in highly sparse matrices (wasting splits on empty space), a regularized linear model thrives in it. By projecting the sequences into the normalized 
         relative frequency space (\texttt{fcgr\_norm}), the algorithm effectively bounds the feature variance. In extreme dimensions, the L2 penalty aggressively suppresses 
         the weights of the thousands of uninformative, zero-value background $k$-mers, allowing the model to focus a clean linear hyperplane solely on the prominent structural motifs. 
@@ -536,9 +538,9 @@ Moreover, the principal components explain less than 5\% of the variance, indica
         This perfectly aligns with Cover's Theorem: by expanding the spatial resolution, the entangled biological sequences are projected into a sufficiently 
         high dimensional space where they naturally become linearly separable. The \texttt{class\_posterior} sampler simply mathematically calculates the 
         contamination prior, draws the hyperplane, and penalizes the noise, establishing itself as the most robust and dimensionally stable algorithm in the pipeline.
-
+\newpage
         \item \textbf{\texttt{nnpu}: Non-Negative Risk Estimation via MLP}\\[0.5em]
-            \begin{minipage}[t]{0.52\linewidth}
+            \begin{minipage}[h]{0.52\linewidth}
                 \vspace{0pt}
                 The final architecture in the semi-supervised methods is the \texttt{nnpu} sampler, representing the deep learning approach to Positive-Unlabeled 
                 classification. It builds upon unbiased PU learning by employing a neural network to minimize a specialized risk estimator. The \texttt{nnpu} algorithm 
@@ -547,7 +549,7 @@ Moreover, the principal components explain less than 5\% of the variance, indica
                 As illustrated in Figure \ref{fig:nnpu_global}, applying this non-negative risk estimator around a neural network yields good results. 
                 The sampler steadily climbs alongside the other semi-supervised samplers, matching the peak MCC of approximately $0.40$ at the $128\times128$ and $256\times256$ resolution. 
             \end{minipage}\hfill
-            \begin{minipage}[t]{0.45\linewidth}
+            \begin{minipage}[h]{0.45\linewidth}
                 \vspace{0pt}
                 \centering
                 \includegraphics[width=0.8\linewidth]{content/attachments/discussion/nnpu_performance_raw.png}
@@ -583,7 +585,7 @@ Before analyzing the algorithmic trends, it is necessary to address a distinct m
 
 Because the performance metrics are calculated based on the sampler's ability to identify and extract hidden positive sequences from the unlabeled pool, setting $p_h = 0.00$ means there are zero hidden positives present. Consequently, both True Positives (TP) and False Negatives (FN) equal zero. In the MCC formula, a zero value for both TP and FN forces the numerator to zero, rendering the metric exactly zero. Therefore, the algorithmic trajectory must be evaluated from $p_h = 0.02$ onward, where hidden positives are actually present in the dataset.
 
-\begin{figure}[htbp]
+\begin{figure}[h]
     \centering
     \begin{subfigure}{0.48\textwidth}
         \centering
