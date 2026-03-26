@@ -1,6 +1,57 @@
 % !TEX root = ../main.tex
+\chapter{Conclusion} \label{ch:conclusion}
+
+
+\subsection*{Answers to Research Questions}\begin{itemize}
+\item \textbf{Influence of Sampling Strategies:} Different sampling strategies profoundly influence the construction of negative datasets. Unsupervised methods, such as \texttt{centroid} and \texttt{ocsvm}, often collapse or fail to capture fine-grained boundaries between classes due to high-dimensional overlap. In contrast, semi-supervised strategies like \texttt{nnpu}, \texttt{decoy}, and \texttt{spy} leverage the unlabeled pool to establish robust decision boundaries, significantly improving negative set purity. 
+\item \textbf{Stability and Transferability of Parameters:} Optimizer-selected parameters, such as the selection quantile ($q_{rn}$), show varying degrees of stability. While resolution-anchoring is an efficient strategy for transferring parameters across dimensions, the optimal settings are often highly dependent on the specific biological distinctness of the dataset. 
+\item \textbf{Guided Parameter Choice via Ground Truth:} Labeled datasets with known ground truth (e.g., PeptideReactor) were successfully used to simulate PU scenarios and evaluate sampling quality. These simulations established a bridge to real AMP datasets, allowing for informed choices regarding hyperparameters and sampling strategies where true negatives are otherwise unknown.
+\item \textbf{Suitability of FCGR for Sampling:} Frequency Chaos Game Representation (FCGR) proved to be an information-rich embedding suitable for capturing biologically relevant patterns. However, its effectiveness is subject to a "curse of dimensionality" at extremely high resolutions (e.g., $128 \times 128$) for short peptide sequences, where sparsity can hinder classifier performance. 
+\end{itemize}
+
+
+
+\section{Summary and Ranking of Sampling Strategies} \label{sec:conclusion_ranking}
+The primary objective of this thesis was to evaluate the mathematical resilience and classification performance of various Positive-Unlabeled (PU) sampling strategies when applied to the Frequency Chaos Game Representation (FCGR) of Antimicrobial Peptides. Through rigorous evaluation across varying spatial resolutions, sequence length biases, and contamination levels, a clear architectural hierarchy emerged.
+Based on our empirical findings, the evaluated sampling strategies are ranked as follows:
+\begin{enumerate}
+    \item \textbf{\texttt{nnpu} (The Deep Learning Approach)} \\
+        \textbf{Strengths:} The non-negative risk estimator effectively prevents the neural network from overfitting to unlabeled noise at mid-tier dimensions. Its hidden layers autonomously scale input vector magnitudes, matching the performance of the tree-based models up to $128 \times 128$ on both normalized and raw counts. \\
+        \textbf{Weaknesses:} Like \texttt{class\_posterior}, it requires an accurate class prior. More critically, the neural network aggressively succumbs to the curse of dimensionality. The massive parameter increase at $512 \times 512$ starves the model of sufficient training data, causing a sharp performance collapse.
+    \item \textbf{\texttt{class\_posterior}} \\
+        \textbf{Strengths:} 
+        This logistic regression-based estimator is one of the more stable algorithms
+        By utilizing L2 regularization, it effortlessly handles the extreme sparsity of high-resolution FCGR matrices (up to $512 \times 512$), driving the weights of uninformative background $k$-mers to zero. It maintains a steep, unbroken performance trajectory where all other models plateau or degrade. 
+        \textbf{Weaknesses:} 
+        Its main weakness is its  reliance on an accurate class prior ($\pi$). As demonstrated in Section \ref{sec:prior_estimation_failure}, current dynamic prior estimators (Elkan-Noto and KM) completely fail on biologically biased data. Thus, while mathematically superior, \texttt{class\_posterior} cannot currently be deployed blind on uncharacterized databases.
+    \item \textbf{\texttt{spy} and \texttt{decoy}} \\
+        \textbf{Strengths:} These tree-based architectures offer the best practical deployment potential. Because XGBoost relies on orthogonal feature splits, these samplers are entirely immune to the sequence length variance that plagues raw FCGR matrices. Furthermore, they are highly robust to background contamination, successfully isolating dense structural motifs even at high $p_h$ levels without requiring an explicitly provided prior. \\
+        \textbf{Weaknesses:} The gradient-boosted trees suffer from severe data fragmentation at extreme dimensions. Beyond $128 \times 128$, the trees waste splits on empty feature space, leading to stagnation and eventual overfitting.
+
+
+    \item \textbf{\texttt{ocsvm} } \\
+        \textbf{Strengths:} As the only unsupervised anomaly detector to remain viable, \texttt{ocsvm} escapes the convergence of Euclidean distances by utilizing a linear kernel. When paired with L1-normalized FCGR matrices, it establishes a reliable baseline that steadily scales into extreme dimensions without requiring any negative supervision. \\
+        \textbf{Weaknesses:} Because it strictly models the spatial density of the positive class without actively penalizing background noise, its absolute classification ceiling remains significantly lower than the semi-supervised methods.
+
+    \item \textbf{\texttt{iforest} and \texttt{centroid} (Geometric Failures)} \\
+        \textbf{Strengths:} Computationally inexpensive at very low resolutions. \\
+        \textbf{Weaknesses:} These algorithms are fundamentally incompatible with high-dimensional sequence representations. \texttt{centroid} is mathematically destroyed by the sequence length confounder in raw matrices, and both models suffer catastrophic performance decay at higher resolutions as extreme matrix sparsity forces all Euclidean distances to converge.
+\end{enumerate}
+\begin{figure}
+    \vspace{0pt}
+            \centering
+            \includegraphics[width=0.8\linewidth]{content/attachments/ALLPROBLEMS_mcc_violin_ph10.png}
+            \captionsetup{font=tiny}
+            \captionof{figure}{MCC of the sampling strategies on $p_h$ = 0.1 averaged over all datasets.}
+\end{figure}
+\section{Final Remarks}
+The results of this study demonstrate that the inherent complexity of Antimicrobial Peptide (AMP) prediction necessitates a semi-supervised framework. We found that purely geometric anomaly detection (unsupervised sampling) is insufficient in the high-dimensional, sparse feature spaces required to capture complex amino acid compositions. In these environments, simple distance metrics fail to distinguish biological signals from the high-entropy background noise of unlabeled biological databases.
+
 \chapter{Outlook} \label{ch:outlook}
 % How research could be continued
+
+
+
 The experimental results demonstrate that the efficacy of modern sampling strategies is heavily reliant upon the precision of prior estimations. Consequently, a critical direction for future research lies in the development of more robust estimators. Specifically, refining the Elkan-Noto method or exploring fundamentally different estimation frameworks could yield significant advancements, potentially enhancing the performance of all derivative sampling architectures
 
 The framework developed in this work enables the integration of new sampling strategies with minimal effort, making it well suited for further experimentation. Consequently, exploring additional sampling approaches may yield valuable insights and potentially improve performance on similar PU-learning problems.
@@ -9,7 +60,7 @@ Another promising direction for future research is to analyze the reasons behind
 
 Due to time constraints, this study did not investigate how changes in the nnPU model configuration, such as the number of layers, nodes, or other architectural parameters, interact with the encoding resolution. It is plausible that higher resolutions require different network architectures, or conversely, that certain model configurations perform more effectively at lower resolutions. Although such experiments are computationally expensive, as the nnPU model must be retrained for each configuration, they could be implemented relatively easily by extending the optimization procedure to include nnPU hyperparameters.
 
-Future research should also investigate the practical interpretation and application of these results. Depending on the specific use case, the relative importance of false positives versus false negatives may vary significantly, potentially necessitating the use of alternative optimization metrics that could lead to different experimental outcomes. For instance, certain sampling strategies may be better suited for high sensitivity to retrieve all potential AMP's, whereas others might be optimized for high specificity to minimize the inclusion of false positives.
+Future research should also investigate the practical interpretation and application of these results. Depending on the specific use case, the relative importance of false positives versus false negatives may vary significantly, potentially necessitating the use of alternative optimization metrics that could lead to different experimental outcomes. For instance, certain sampling strategies may be better suited for high sensitivity to retrieve all potential AMPs, whereas others might be optimized for high specificity to minimize the inclusion of false positives.
 
 To greatly improve the runtime we only optimized the parameters for a single resolution. However this resolution was not chosen per sampling strategy but rather globally. As our research suggests different sampling strategies perform best at different resolutions, optimizing each strategy separately with a separate resolution could yield better results. This would require a more extensive optimization process. If more parameters were to be optimized, this could improve the performance of the sampling strategies with a relatively small computational cost. 
 

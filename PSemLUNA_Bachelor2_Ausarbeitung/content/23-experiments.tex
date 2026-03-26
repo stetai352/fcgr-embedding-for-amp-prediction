@@ -76,7 +76,7 @@ To obtain a first impression of the structure of the data in the FCGR embedding 
 \section{Comparability and Benchmark Framework}
 A central goal of this work was to develop a framework for constructing a benchmark that allows different sampling methods to be evaluated and compared against each other systematically.\\
 A key challenge in this setting is the absence of a ground truth. The original dataset from COMPASS consists exclusively of positively labeled data points, since only peptides with confirmed antimicrobial activity are typically recorded in the relevant databases. Establishing true negative labels would require empirically testing each peptide against all relevant microbes and verifying non-activity, which is not realistically feasible. This places the problem in the category of Positive-Unlabeled (PU) learning, where the learner has access to positive examples and a set of unlabeled examples, but no confirmed negatives.\\
-Several approaches were considered to address this issue. An initial idea was to designate one particular sampling method as a "reliable" reference that could serve as a proxy for the ground truth. This approach was rejected, however, because the chosen method would inherently perform optimally relative to the benchmark it defines, making any evaluation against it non-objective and biased.\\
+Several approaches were considered to address this issue. An initial idea was to designate one particular sampling method as a ``reliable'' reference that could serve as a proxy for the ground truth. This approach was rejected, however, because the chosen method would inherently perform optimally relative to the benchmark it defines, making any evaluation against it non-objective and biased.\\
 A second approach explored the construction of a consensus ground truth, formed by a weighted combination of multiple sampling strategies. Under this scheme, data points that are classified as negative by several different methods would be assigned a negative label with higher confidence. To this end, we created a formula where the test set is sampled from the probability distribution 
 $$\text{softmax}\left(\sum_{k\in K}t_k\cdot\text{softmax}\left(c_k(\mathbf{x})\right)\right),$$
 where $\mathbf{x}$ represents a vector collecting all samples, 
@@ -89,7 +89,20 @@ $t_k$ was an attempt to mitigate this problem, but tuning this to remove the bia
 \subsection{Evaluation on Related PU-Learning Problems}
 Given the fundamental difficulty of evaluating methods without a ground truth, we extended the evaluation to other positive-unlabeled learning problems, where a negative set was already given. As such problems we used the Peptide Reactor Data \cite{PeptideReactorData} on AMP problems.
 While the lack of ground truth remains a general issue in such settings, it becomes possible to test and compare methodologies more rigorously in this broader context.\\
-To allow for a method-specific comparison, the quantile of the Reliable Negative (RN) set was introduced as a hyperparameter. This quantile controls how conservatively or aggressively each method assigns negative labels, and varying it allows for a more nuanced analysis of method behavior. Results were visualized using negative ROC curves, which provide an intuitive way to assess classification performance in the absence of confirmed ground truth. Additionally, LDA and PCA were applied to visualize the separation of the classified positive and negative samples in the embedding space.\\
+To allow for a method-specific comparison, the quantile of the Reliable Negative (RN) set was introduced as a hyperparameter. This quantile controls how conservatively or aggressively each method assigns negative labels, and varying it allows for a more nuanced analysis of method behavior. Results were visualized using negative ROC curves, which provide an intuitive way to assess classification performance in the absence of confirmed ground truth. We ultimately decided to use MCC to account for the balancing, see \ref{subsec:mcc}.\\
+Additionally, LDA \ref{fig:lda_nnpu} and PCA \ref{fig:pca_nnpu} were applied to visualize the separation of the classified positive and negative samples in the embedding space.\\
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.5\textwidth]{content/attachments/lda_coef_signed.png}
+    \caption{Signed coefficients of the Linear Discriminant Analysis of the AMP problem on the nnPU classifier.}
+    \includegraphics[width=0.5\textwidth]{content/attachments/lda_projection_hist.png}
+    \caption{Histogram of the Linear Discriminant Analysis of the AMP problem on the nnPU classifier.}
+\end{figure}\label{fig:lda_nnpu}
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.5\textwidth]{content/attachments/pca_nnpu_fcgr_scores.png}
+    \caption{Principal Component Analysis of the AMP problem on nnPU classifier.}
+\end{figure}\label{fig:pca_nnpu}
 As an analogous problem for which ground truth labels are available, HIV peptide data was incorporated into the evaluation \cite{PeptideReactorData}.
 This allowed us to assess the actual effectiveness of the different sampling methods in a controlled setting, where the correctness of predicted labels can be directly verified.\\
 Furthermore, we compared the effect of different FCGR resolutions as well as alternative sequence embedding strategies, including one-hot encoding and $k$-mer representations, to understand the sensitivity of the results to the choice of input representation.\\
@@ -104,7 +117,7 @@ Optimal quantile values were first determined at a FCGR resolution of $128\times
 \begin{figure}[ht]
     \centering
     \includegraphics[width=\textwidth]{content/attachments/ALL_PROBLEMS_PH_fcgr_raw.png}
-    \caption{Performance comparison of sampling strategies across varying hidden positive levels using raw FCGR encodings, aggregated over all datasets. (Own representation).}
+    \caption{Performance comparison of sampling strategies across varying hidden positive levels using raw FCGR encodings, aggregated over all datasets.}
     \label{fig:all_problems_raw}
 \end{figure}
 
@@ -112,7 +125,7 @@ Optimal quantile values were first determined at a FCGR resolution of $128\times
 \begin{figure}[ht]
     \centering
     \includegraphics[width=\textwidth]{content/attachments/ALL_PROBLEMS_PH_fcgr_norm.png}
-    \caption{Performance comparison of sampling strategies across varying hidden positive levels using normalized FCGR encodings, aggregated over all datasets. (Own representation).}
+    \caption{Performance comparison of sampling strategies across varying hidden positive levels using normalized FCGR encodings, aggregated over all datasets.}
     \label{fig:all_problems_norm}
 \end{figure}
 
@@ -128,7 +141,7 @@ Optimal quantile values were first determined at a FCGR resolution of $128\times
 \begin{figure}[ht]
     \centering
     \includegraphics[width=\textwidth]{content/attachments/HIV_PROBLEMS_PH_fcgr_norm.png}
-    \caption{Performance comparison of sampling strategies for the HIV protease cleavage datasets using normalized FCGR encodings. (Own representation).}
+    \caption{Performance comparison of sampling strategies for the HIV protease cleavage datasets using normalized FCGR encodings.}
     \label{fig:hiv_problems_norm}
 \end{figure}
 
@@ -136,7 +149,7 @@ Optimal quantile values were first determined at a FCGR resolution of $128\times
 \begin{figure}[ht]
     \centering
     \includegraphics[width=\textwidth]{content/attachments/NON_HIV_PROBLEMS_PH_fcgr_raw.png}
-    \caption{Performance comparison of sampling strategies for non-HIV AMP datasets using raw FCGR encodings across various hidden positive levels. (Own representation).}
+    \caption{Performance comparison of sampling strategies for non-HIV AMP datasets using raw FCGR encodings across various hidden positive levels.}
     \label{fig:non_hiv_problems_raw}
 \end{figure}
 
@@ -144,7 +157,7 @@ Optimal quantile values were first determined at a FCGR resolution of $128\times
 \begin{figure}[ht]
     \centering
     \includegraphics[width=\textwidth]{content/attachments/NON_HIV_PROBLEMS_PH_fcgr_norm.png}
-    \caption{Performance comparison of sampling strategies for non-HIV AMP datasets using normalized FCGR encodings. (Own representation).}
+    \caption{Performance comparison of sampling strategies for non-HIV AMP datasets using normalized FCGR encodings.}
     \label{fig:non_hiv_problems_norm}
 \end{figure}
 
@@ -164,18 +177,17 @@ Because the computational cost of increased resolutions above 128x128 was extrem
 These illustrate further improvements with class\_posterior up to the resolution of 512x512 whereas nnPU plateaus at 128x128 to 256x256.
 
 
-
-A relatively small increase in performance in comparison to the extreme increase in computation time motivated the choice of
+Whilst training on Palma II \cite{palma2cluster} calculating the different sampling results of all strategies took over 5 hours for a single problem.
+The relatively small increase in performance in comparison to the extreme increase in computation time motivated the choice of
 only evaluating up to 128x128 for the rest of the experiments.
-Whilst training on Palma II \cite{palma2cluster} \todo{further elaboration} 
+
 
 \subsection{Differences Between Problems}
-\todo{All vs HIV vs non HIV}
 % --- GLOBAL COMPARISON (RAW) ---
 \begin{figure}[ht]
     \centering
     \includegraphics[width=\textwidth]{content/attachments/GLOBAL_COMPARISON_fcgr_raw.png}
-    \caption{Global performance comparison across all problem groups using raw FCGR encodings, highlighting the robustness of sampling strategies under varying hidden positive levels. (Own representation).}
+    \caption{Global performance comparison across all problem groups using raw FCGR encodings, highlighting the robustness of sampling strategies under varying hidden positive levels.}
     \label{fig:global_comparison_raw}
 \end{figure}
 
@@ -183,7 +195,7 @@ Whilst training on Palma II \cite{palma2cluster} \todo{further elaboration}
 \begin{figure}[ht]
     \centering
     \includegraphics[width=\textwidth]{content/attachments/GLOBAL_COMPARISON_fcgr_norm.png}
-    \caption{Global performance comparison across all problem groups using normalized FCGR encodings. (Own representation).}
+    \caption{Global performance comparison across all problem groups using normalized FCGR encodings.}
     \label{fig:global_comparison_norm}
 \end{figure}
 
@@ -191,17 +203,14 @@ Because the antimicrobial peptide (AMP) data provided by the \textit{PeptideReac
 contained sequences that could not be experimentally verified, 
 the original authors employed specific sampling strategies to establish distinct positive and negative sets. 
 This motivated our decision to incorporate HIV data as well. Since these sequences consist of amino acid chains, 
-they are compatible with the same embeddings as AMP's. Furthermore, the HIV dataset provides a reliable ground truth for validation. 
-For our experimental setup, we partitioned the data into three distinct groups: \texttt{ALL}, \texttt{HIV}, and \texttt{NON\_HIV}.  \todo{do real analysis }
+they are compatible with the same embeddings as AMPs. Furthermore, the HIV dataset provides a reliable ground truth for validation. 
+For our experimental setup, we partitioned the data into three distinct groups: \texttt{ALL}, \texttt{HIV}, and \texttt{NON\_HIV}.
 The figures \ref{fig:global_comparison_raw} and \ref{fig:global_comparison_norm} demonstrate,
  that normalization has a significant effect on the performance of the sampling strategies on certain problem groups. 
 Especially the behavior of class\_posterior and ocsvm are affected by normalization. 
 When comparing the MCC values of the normalized and unnormalized FCGR of the non\_hiv problems, it is noticeable that the normalized versions start with an MCC of 0 at the 1x1 resolution. Their raw counterparts start at 0.05 to 0.17. The HIV set on the other hand consistently starts at 0.  
- With some methods showing greater variability whereas others exhibit more consistency. Its also noticeable, that the use of normalized FCGR 
- that some strategies perform better on the HIV datasets, whereas others perform better on the non-HIV datasets. 
-The strategies centroid, iforest and ocsvm demonstrate 
-\todo{raw vs normalized}
-Normalizing the FCGR representation significantly reduced the performance of low resolutions like 1x1, 2x2, 5x5. At higher resolutions, the differences between normalized and unnormalized versions were less pronounced, with some methods even showing improved performance with normalization.
+ With some methods showing greater variability whereas others exhibit more consistency. Its also noticeable, that the use of normalized FCGR leads to some strategies perform better on the non-HIV datasets, especially with resolutions below $16\time16$. With raw FCGR the HIV consistently outperforms the non-HIV data. The strategies class\_posterior, nnpu and oscvm even score better with non-HIV on high resolutions.
+Normalizing the FCGR representation significantly reduced the performance of low resolutions like $1\times1$, $2\times2$, $5\times5$. At higher resolutions, the differences between normalized and unnormalized versions were less pronounced, with some methods even showing improved performance with normalization.
 
 \subsection{Evaluation of Sampling Strategies}
 The sampling strategies were evaluated from two complementary perspectives. First, results were grouped by problem type and averaged over the different hide factors, with the distributions visualized using boxplots. Second, an alternative grouping was performed by hide factor, averaging over all problem instances, again using boxplots. This dual perspective allowed both the problem-specific and the hide-level-specific behavior of each method to be examined separately.\\ \todo{insert boxplots}

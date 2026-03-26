@@ -116,7 +116,7 @@ Internal HDF5 artifacts & Unified storage of features (FCGR, OHE, k-mers), label
 \end{table}
 
 \subsection{Execution Environment}
-Computationally intensive steps including FCGR construction, repeated hyperparameter optimization via Optuna (interleaved grid search and interval nesting), and training of PU models on high-dimensional feature representations, where done on the PALMA II cluster of the university of Münster \cite{palma2cluster}. GPU acceleration is optional and
+Computationally intensive steps including FCGR construction, repeated hyperparameter optimization via Optuna (interleaved grid search and interval nesting), and training of PU models on high-dimensional feature representations, were done on the PALMA II cluster of the university of Münster \cite{palma2cluster}. GPU acceleration is optional and
 primarily used for PyTorch-based nnPU models, while most baseline experiments
 (XGBoost, SVMs, Isolation Forests) are executed efficiently on CPU.
 
@@ -157,13 +157,13 @@ phases:
     \item Transfer and Application: Extrapolation of the most robust sampling algorithms and hyperparameters to the primary dataset
 \end{enumerate}
 
-This dual-architecture approach allowed us to first validate the PU-learning assumptions in a controlled environment with known ground truth, before transferring it to the unlabeled reality of our primary biological database.
+This architecture approach allowed us to first validate the PU-learning assumptions in a controlled environment with known ground truth, before transferring it to the unlabeled reality of our primary biological database.
 
 \subsection{Dataset Collection}
 
 As a starting point, we introduced the COMPASS dataset, consisting of a collection from AMP-related datasets from curated biological
 sources. Experimentally validated antimicrobial peptides were treated as the
-positive class, while UniProtKB/Swiss-Prot (reviewed) \cite{uniprot2025} served as a large unlabeled peptide databases. Already AMP-classified peptides were removed with the key: NOT (keyword:KW-0078) AND (reviewed:true) NOT(keyword:KW-0211).
+positive class, while UniProtKB/Swiss-Prot (reviewed) \cite{uniprot2025} served as a large unlabeled peptide database. Already AMP-classified peptides were removed with the key: \texttt{NOT (keyword:KW-0078) AND (reviewed:true) NOT (keyword:KW-0211)}.
 
 To empirically validate the sampling strategies, during the later stages of the project, an additional dataset (PeptideReactor \cite{PeptideReactorData}). Comprising about 50 fully labeled AMP related classification tasks, of which we decided to integrate 29 suiting datasets in our project. As the negative sets of the PeptideReactor datasets on AMPs were artificially created, we also chose to include the 17 HIV datasets from PeptideReactor \cite{PeptideReactorData}, where real ground truth exists. This dataset collection enabled controlled experiments in which PU-learning assumptions could be tested against "ground truth" labels, evaluating their robustness against various metrics before being applied to the primary dataset. Each dataset was preprocessed and encoded using the same pipeline to ensure consistency across experiments. 
 
@@ -184,7 +184,7 @@ annotations were treated as unlabeled, reflecting the typical PU-learning
 setting encountered in real AMP prediction tasks.
 Furthermore, standard redundancy reduction (clustering by sequence similarity) was explicitly omitted from the pipeline.
  Highly homologous sequences were retained across the datasets, specifically regarding the preservation of "hard negatives", 
- are elaborated upon in the discussion. \todo{Add reference}
+ are elaborated upon in the discussion.\ref{sec:clustering_omission}
 
 \subsection{Feature Encoding}
 
@@ -196,7 +196,7 @@ composition and local $k-mer$ patterns into fixed-size fractal matrices(e.g. 8x8
 application of standard classifiers and dimensionality reduction strategies.
 
 Crucially, to address the inherent length variability of the peptide sequences - especially in the AMP dataset, both raw frequency counts and normalized FCGR matrices were generated. By applying L1 normalization (constraining the sum of the matrix to 1), the FCGR matrix is mathematically decoupled from the peptide length.
-Let $C$ be a raw FCGR matrix of dimension $2^k \times 2^k$ where $k$ is the k-mer length, with each element $c_{i,j}$ being an absolute count for a specific k-mner. The L1 normalized matrix $\hat{C}$ is computed by dividing each element by the total sum of all k-mer counts within the sequence. To prevent division-by-zero errors, a practically zero epsilon term ($\epsilon = 10^{-12}$) was introduced to the denominator:
+Let $C$ be a raw FCGR matrix of dimension $2^k \times 2^k$ where $k$ is the k-mer length, with each element $c_{i,j}$ being an absolute count for a specific k-mer. The L1 normalized matrix $\hat{C}$ is computed by dividing each element by the total sum of all k-mer counts within the sequence. To prevent division-by-zero errors, a practically zero epsilon term ($\epsilon = 10^{-12}$) was introduced to the denominator:
 \begin{equation}
     ( \hat{c}_{i,j} ) \frac{c_{i,j}}{\max\left(\sum_{m=1}^{2^k} \sum_{n=1}^{2^k} c_{m,n}, \epsilon\right)}
 \end{equation}
@@ -227,7 +227,7 @@ datasets. They also motivated the need for a more principled parameter analysis.
 \end{comment}
 
 \subsection{Simulation of the PU Environment}
-To rigorously evaluate Positive-Unlabeled (PU) sampling strategies, the fully labeled $Peptidereactor$ \cite{PeptideReactorData} datasets were systematically modified to simulate the conditions of real-world, unverified biological databases. In the primary AMP dataset, the true proportion of hidden AMPs residing within the unlabeled pool, the class prior $\pi$, is unknown. Estimations using the method by Elkan and Noto \cite{Elkan2008} suggest a highly imbalanced distribution, with hidden positives accounting for approximately 2\%-3\% of the unlabeled set. To reflect this biological reality, we focused on exclusively plausible contamination range (e.g. $p_h<0.15$), rather than blindly stress testing. 
+To rigorously evaluate Positive-Unlabeled (PU) sampling strategies, the fully labeled $Peptidereactor$ \cite{PeptideReactorData} datasets were systematically modified to simulate the conditions of real-world, unverified biological databases. In the primary AMP dataset, the true proportion of hidden AMPs residing within the unlabeled pool, the class prior $\pi$, is unknown. Estimations using the method by Elkan and Noto \cite{Elkan2008} suggest a highly imbalanced distribution, with hidden positives accounting for approximately 2\%-3\% of the unlabeled set. If the SCAR requirement is not fulfilled, elkan noto tends to overestimate the class prior drastically. As our Dataset is not balanced in length, the real prior is likely even lower. To reflect this biological reality, we focused on exclusively plausible contamination range (e.g. $p_h<0.15$), rather than blindly stress testing. 
 The simulation was achieved through the introduction of a mathematical "Hide-Level" parameter ($p_{h}$). The $p_h$ parameter dictates the exact proportion of true positive samples that have their labels stripped and subsequently injected into the negative pool to act as hidden decoys.
 
 Let $P_{true}$ represent the set of all experimentally validated positive samples, and $N_{true}$ represent the set of all true negative samples in a given benchmark dataset. The Unlabeled set is constructed by combining all true negatives with a specific subset of masked positives ($P_{hidden} \subset P_{true}$), such that $U = N_{true} \cup P_hidden$.
@@ -331,7 +331,7 @@ The Elkan-Noto estimator serves two critical purposes in our pipeline:
     sampling strategies.
 \end{itemize}
 
-This integration ensures that both the simulation design and the downstream 
+This ensures that the simulation design and the downstream 
 sampling procedures remain consistent with the underlying statistical structure 
 of the real-world PU problem.
 
@@ -362,7 +362,7 @@ RN \sim \text{Uniform}(U).
 This approach does not attempt to resolve label noise and serves purely as a statistical control to measure the difficulty of the baseline classification task.
 
 \subsubsection{Centroid Distance Sampling (\texttt{centroid})}
-This geometric strategy assumes that true positives form a dense cluster in feature space. The spacial centroid $c$ of the positive set is calculated as:
+This geometric strategy assumes that true positives form a dense cluster in feature space. The spatial centroid $c$ of the positive set is calculated as:
 \begin{equation}
 \mathbf{c} = \frac{1}{|P|} \sum_{x \in P} x
 \end{equation}
@@ -378,7 +378,7 @@ One-Class SVM is trained on exclusively on $P$ utilizing a linear kernel \cite{s
     s(\mathbf{x}) = f_{\text{OCSVM}}(\mathbf{x})
 \end{equation}
 
-Lower values indicate that a sequence lays far outside the AMP structural domain.
+Lower values indicate that a sequence lies far outside the AMP structural domain.
 
 
 \subsubsection{Isolation Forest Outlier Sampling (\texttt{iforest})}
@@ -413,7 +413,7 @@ feature space without requiring explicit density estimation.
 \subsubsection{Decoy-Based PU Sampling with Gradient Boosting (\texttt{decoy})}
 The decoy strategy circumvents the absence of negatives by establishing a proxy supervised learning task \cite{Spaenigs2021}. Given that the class prior is biologically assumed to be rather small, a random subset of sequences sampled from $U$ will mostly consist of true negatives. 
 
-These sampled sequences act as "decoys". The algorithm dynamically samples a decoy set $D \subset U$ such that its size is capped at exactly twice the size of the positive training set $|D| = \min(2|P|, |U|)$. A gradient
+These sampled sequences act as ``decoys''. The algorithm dynamically samples a decoy set $D \subset U$ such that its size is capped at exactly twice the size of the positive training set $|D| = \min(2|P|, |U|)$. A gradient
 boosted tree classifier (XGBoost) is trained to separate $P$ from the decoys,
 and then applied to score \emph{all} unlabeled samples:
 \begin{equation}
@@ -424,7 +424,7 @@ where lower predicted positive probability indicates more negative-like samples.
 
 \subsubsection{Spy Technique (\texttt{spy})}
 The Spy method is a foundational Positive-Unlabeled learning methodology \cite{partially_liu_2002}. The strategy introduces a small fraction of labeled positives as \emph{spies}
-into the unlabeled set($P_{spy} \subset P$, dictated by the hyperparameter $r_{spy}$) . A classifier is trained to separate the remaining
+into the unlabeled set($P_{spy} \subset P$, dictated by the hyperparameter $r_{spy}$). A classifier is trained to separate the remaining
 positives from $\tilde{U}=U\cup P_{spies}$ treated as negative for training.
 After training, the model produces scores for all unlabeled samples. The presence
 of spies provides a reference distribution that can guide thresholding and
@@ -479,7 +479,7 @@ The PU sampling performance heavily relies on the algorithmic specific parameter
 
 A Bayesian optimization was deployed via the Optuna framework to efficiently navigate through the hyperparameter search space. In detail the Tree-structured Parazen Estimator (TPE) algorithm was utilized \cite{treestructured_watanabe_2023}. TPE builds a probabilistic model of the objective function and dynamically selects hyperparameter combinations that maximize the expected performance, leading to convergence in a constraint number of trails. To ensure robustness against random initialization artifacts the optimization and sampling steps were executed on multiple random seeds.
 
-Within the controlled Peptidereactor simulation, the true identities of the hidden postives injected into the unlabled pool $U$ are tracked. While these labels are hidden from the sampling algorithms during the training and scoring process, the Optuna evaluator uses them to calculate the objective function. The optimizer is configured to maximize the Mattews Correlation Coefficient (MCC) \ref{subsec:mcc}
+Within the controlled Peptidereactor simulation, the true identities of the hidden positives injected into the unlabeled pool $U$ are tracked. While these labels are hidden from the sampling algorithms during the training and scoring process, the Optuna evaluator uses them to calculate the objective function. The optimizer is configured to maximize the Mattews Correlation Coefficient (MCC) \ref{subsec:mcc}
 where True Negatives ($TN$) represent the successfully extracted non-AMPs and the False Negatives ($FN$) represent the hidden AMPs accidentally captured by the sampler.($TP$) are AMPs from the positive set correctly left in the unlabeled set and ($FP$) are those non-AMPs the sampler failed to classify as non-AMPs  The optimal quantile $q_rn$ gets identified by maximizing $MCC_U$. The objective is to extract negatives while avoiding to extract samples from the positive distribution. 
 To lower the computational cost we did not optimize a lot of hyperparameters like the structure of the nnPU model. 
 
@@ -493,7 +493,7 @@ However, the concept of parameter transferability remains essential for the prim
 To evaluate the performance of PU sampling strategies, binary classification metrics were deployed. For the following formulations, the confusion matrix elements are defined strictly within the context of the unlabeled pool U:
 \begin{itemize}
     \item True Negatives ($TN$): Hidden true non-AMPs correctly extracted as $RN$
-    \item False Negatives ($FN$): Hidden true AMPs incrorrectly extracted as $RN$
+    \item False Negatives ($FN$): Hidden true AMPs incorrectly extracted as $RN$
     \item True Positives ($TP$): Hidden true AMPs correctly rejected as $RN$
     \item False Positives ($FP$): Hidden true non-AMPs incorrectly rejected as $RN$
 \end{itemize}
@@ -537,3 +537,11 @@ The Purity Gain is then calculated as the ratio of the achieved precision to thi
     Purity Gain = \frac{Precision_{neg}}{Prevalence_{neg}} - 1 
 \end{equation}
 A Purity Gain of 0 indicates that the sampling strategy performs no better than uniformly random sampling. Values above 0 quantify the relative improvement in isolating true negatives.
+
+\subsubsection{Principal Component Analysis (PCA)}
+Principal Component Analysis is a linear dimensionality reduction technique that works by finding the directions of maximum variance in the data. Given a dataset of $n$ observations and $p$ features, PCA begins by centering the data (subtracting the mean of each feature), then computing the covariance matrix $\Sigma$ of the centered data. The eigenvectors and eigenvalues of this covariance matrix are then calculated — each eigenvector defines a ``principal component'', and the corresponding eigenvalue tells you how much variance is explained by that component. The principal components are orthogonal to one another, meaning they capture completely uncorrelated directions in the feature space.\\
+To reduce dimensionality, the $k$ eigenvectors with the largest eigenvalues are selected and the original data is projected onto them, producing a new representation with only $k$ dimensions. The key insight is that by keeping the components that explain the most variance, you retain as much information about the data's structure as possible while discarding the dimensions that contribute the least. PCA is an unsupervised method — it has no knowledge of class labels, so the components it finds maximize variance in the data overall rather than separating any particular groups. \cite{Hotelling1933}
+
+\subsubsection{Linear Discriminant Analysis (LDA)}
+Linear Discriminant Analysis is a supervised dimensionality reduction technique that, unlike PCA, uses class label information to find projections that best separate the classes in the data. LDA works by computing two scatter matrices: the within-class scatter matrix $S_W$, which captures how spread out the data is within each class, and the between-class scatter matrix $S_B$, which captures how far apart the class means are from the overall mean. The goal is to find a linear projection $W$ that maximizes the ratio of between-class scatter to within-class scatter. Formally, this means solving the generalized eigenvalue problem $S_B w = \lambda S_W w$.\\
+The eigenvectors of $S_W^{-1} S_B$ give the discriminant directions, and importantly, LDA can produce at most $C-1$ meaningful components, where $C$ is the number of classes, since the between-class scatter matrix has rank at most $C-1$. This is a hard constraint that makes LDA less flexible than PCA for very high-dimensional problems, and LDA also assumes that classes are roughly Gaussian and share a common covariance structure. These assumptions may not hold in practice. When those assumptions are reasonable, however, LDA tends to produce lower-dimensional representations that are far more useful for classification tasks than PCA, because the projection is explicitly optimized for class separability rather than variance alone. \cite{Fisher1936}
