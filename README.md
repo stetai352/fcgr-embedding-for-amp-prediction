@@ -1,3 +1,7 @@
+This is a copy repository for archiving purposes. The original repo can be found at  
+https://zivgitlab.uni-muenster.de/ag-pria/projektseminare/ws-2025-2026-luna/bachelor-2.git
+
+---
 
 # Gruppe 2: Labeling Unsicherheiten
 
